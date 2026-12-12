@@ -70,7 +70,8 @@ const MJ_FIN_EMPILEMENT: u16 = 120;
 const MJ_CHANGE_PASSWORD: u16 = 226;
 
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 34] = [
+pub(crate) const FUNCTIONS: [u16; 35] = [
+    crate::net_lobby::LB_COPY_KEY,
     MJ_MIRROR_TRACK,
     MJ_CIRCUITS_1732,
     MJ_INIT_ECRAN,
@@ -146,6 +147,8 @@ pub(crate) mod options {
     /// Boxes, list entries and player rows.
     pub(crate) const PER_PAGE: usize = 16;
     pub(crate) const ROWS: usize = 8;
+    /// *Port:* the internet host's key copied again.
+    pub(crate) const COPY_KEY: usize = 89;
 }
 
 /// The poly variables.
@@ -291,6 +294,7 @@ impl FrontEnd {
                 self.click_name(self.focus - options::NAMES);
             }
             MJ_CHANGE_PASSWORD if self.networked() => self.type_word(self.focus - options::TEAMS),
+            crate::net_lobby::LB_COPY_KEY => self.copy_key(),
             MJ_INC_TEMPS_VOITURE => self.step_countdown(1),
             MJ_DEC_TEMPS_VOITURE => self.step_countdown(-1),
             // Network only.
@@ -955,6 +959,7 @@ impl FrontEnd {
     pub(crate) fn lobby_texts(&self, menu: i32) -> Vec<TextDraw> {
         let mut texts = self.preview_texts(menu);
         texts.extend(self.countdown_text(menu));
+        texts.extend(self.key_texts(menu));
         texts
     }
 

@@ -188,6 +188,8 @@ impl FrontEnd {
         frame.sprites.extend(self.lobby_preview(menu));
         frame.sprites.extend(self.track_menu_preview(menu));
         frame.texts.extend(self.lobby_texts(menu));
+        frame.spans.extend(self.key_spans(menu));
+        frame.sprites.extend(self.session_sprites(menu));
         frame.texts.extend(self.session_texts(menu));
         self.championship_extras(menu, frame);
         let (plates, titles) = self.graphics_extras(menu);

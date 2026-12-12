@@ -200,7 +200,7 @@ Between cars, **car swap** exchanges a slot for a bonus car.
 
 - **SPLIT:** two players on one screen, top / bottom or side by side (Options → Graphics).
 - **NETWORK:** a LAN game. The port box beside it must be the same on every machine.
-- **INTERNET:** a game across the internet, joined with a ticket passed by the clipboard.
+- **INTERNET:** a game across the internet, joined with a session key passed by the clipboard.
 
 OK opens the **lobby**, where the host sets up the game:
 
@@ -229,10 +229,11 @@ HUD and controls. Championship saves are not available.
 
 **Internet:**
 
-1. Host: INTERNET → OK → **CREATE**. Within ten seconds the session's ticket is copied to the
-   clipboard. Send it to the others, e.g. by chat.
-2. The others copy the ticket and open INTERNET → OK. The game reads the clipboard, and the
-   session appears; click it.
+1. Host: INTERNET → OK → **CREATE**. Within ten seconds the session key is copied to the
+   clipboard, as the lobby says. Send it to the others, e.g. by chat. COPY AGAIN copies it
+   once more.
+2. The others copy the key and open INTERNET → OK. The game reads the clipboard and shows the
+   key; click it to join.
 
 Connections go peer to peer through NATs where possible, and through relays otherwise.
 
@@ -284,7 +285,7 @@ or in the menus:
 | LAN: sessions do not show | Open UDP ports 1616 and 1617 (or your port and the next) in each machine's firewall, e.g. `sudo ufw allow 1616:1617/udp`. All machines need the same port. |
 | LAN: "The host's game data differs from yours" | The `.BL4` / `.BV4` files differ. Copy the host's `DATA`. |
 | "Network play needs the 3dfx data" | Only the Software files are present; network races run on the 3dfx files. |
-| Internet: no session appears | Copy the whole ticket. Bring the game window into focus, since the clipboard is read only then. |
+| Internet: no session key appears | Copy the whole key. Bring the game window into focus, since the clipboard is read only then. |
 | A gamepad does nothing in the race | Bind it under Options → Controls. No pad is bound by default. |
 | Controls reset to defaults | `controls.toml` was unreadable (unknown key or action, or a race key like F2 bound). The log says why. |
 | Settings look wrong | Delete `settings.toml` in the save folder; the defaults return. |

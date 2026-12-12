@@ -326,6 +326,8 @@ impl FrontEnd {
         crate::controls::install(&mut front_end);
         crate::graphics::install(&mut front_end);
         crate::multi_player::install(&mut front_end);
+        crate::sessions::install(&mut front_end);
+        crate::net_lobby::install(&mut front_end);
         front_end.enter(TOP_MENU);
         front_end
     }

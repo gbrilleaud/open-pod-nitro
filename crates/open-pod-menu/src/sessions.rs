@@ -7,20 +7,23 @@
 //!                         [CREATE] [name]  [back]             ─ name ─▶ 51 (host)
 //! ```
 //!
+//! *Port:* over the internet the one session is the host's key in the clipboard: a panel, drawn
+//! from a row's box, covers the rows, asks for the key, then names it and joins on a click.
+//!
 //! The front end owns no socket: it asks the game ([`NetRequest`]), and the game tells it the
 //! sessions heard ([`FrontEnd::set_sessions`]) and when a join is answered ([`FrontEnd::joined`]).
 
 use std::net::SocketAddr;
 
 use open_pod_data::Language;
-use open_pod_formats::menu::OptionKind;
+use open_pod_formats::menu::{Align, Frame, Label, Links, MenuOption, OptionKind};
 use open_pod_hud::{FontId, TextSize};
 
 use crate::edit::Ending;
 use crate::edit::{Edit, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, Flow, SELECTABLE};
-use open_pod_frame::TextDraw;
+use crate::handlers::{DISABLED, Flow, HIDDEN, SELECTABLE};
+use open_pod_frame::{Part, SpriteDraw, TextDraw};
 
 /// The sessions screen.
 pub(crate) const SESSIONS: i32 = 54;
@@ -40,6 +43,33 @@ pub(crate) const FUNCTIONS: [u16; 5] = [
     MJ_SORTIE_SESSIONS,
 ];
 
+/// Adds the key panel, hidden.
+pub(crate) fn install(front_end: &mut FrontEnd) {
+    let screen = front_end.menu_mut(SESSIONS);
+    let activate_sound = screen.options[0].activate_sound;
+    let key = options::KEY as i16;
+    screen.options.push(MenuOption {
+        frame: PANEL,
+        label: Label {
+            text: String::new(),
+            align: Align::Left,
+            size: 0,
+            font: 0,
+        },
+        activate_sound,
+        links: Links {
+            up: key,
+            down: options::CREATE as i16,
+            left: key,
+            right: key,
+        },
+        activate: MJ_JOIN_GAME,
+        repeats: false,
+        state: HIDDEN,
+        kind: OptionKind::Image { images: [-1; 3] },
+    });
+}
+
 /// The screen's options.
 mod options {
     /// The session buttons, two a row.
@@ -47,6 +77,11 @@ mod options {
     pub(super) const CREATE: usize = 8;
     pub(super) const NAME: usize = 9;
     pub(super) const BACK: usize = 10;
+    /// *Port:* the internet's key panel.
+    pub(super) const KEY: usize = 11;
+    /// What CREATE and BACK go up to on the LAN: the last row's buttons.
+    pub(super) const CREATE_UP: usize = 6;
+    pub(super) const BACK_UP: usize = 7;
 }
 
 /// A session's name in its row's box: font 2, from where `TEXT_WIDEST` would stand centred on the
@@ -62,6 +97,28 @@ const NO_SESSION: &str = ".....";
 const NOTICE_FONT: FontId = TEXT_FONT;
 const NOTICE_AT: (i32, i32) = (320, 0x15C);
 
+/// The key panel: over the rows and their buttons, drawn from the first row's box (its frame
+/// `PANEL_CORNER` pixels) in the screen's picture.
+const PANEL: Frame = Frame {
+    top: 140,
+    bottom: 336,
+    left: 36,
+    right: 584,
+};
+const PANEL_BOX: Part = Part {
+    x: 118,
+    y: 144,
+    width: 162,
+    height: 46,
+};
+const PANEL_CORNER: i32 = 10;
+/// The panel's lines: what to do, the key, how to join, or CREATE.
+const PANEL_MIDDLE: i32 = i32::midpoint(PANEL.left, PANEL.right);
+const ASK_LINE: i32 = 190;
+const KEY_LINE: i32 = 228;
+const JOIN_LINE: i32 = 268;
+const CREATE_LINE: i32 = 290;
+
 /// Why this machine cannot play in a session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetNotice {
@@ -72,32 +129,82 @@ pub enum NetNotice {
 }
 
 /// The notices' words: the port's own, without accents, which the menu fonts lack.
-struct Words {
+pub(crate) struct Words {
     no_3dfx_data: &'static str,
     other_data: &'static str,
+    /// The client's key panel.
+    pub(crate) paste_key: &'static str,
+    pub(crate) key_read: &'static str,
+    pub(crate) click_to_join: &'static str,
+    pub(crate) or_create: &'static str,
+    /// The internet host's lobby.
+    pub(crate) getting_key: &'static str,
+    pub(crate) key_copied: &'static str,
+    pub(crate) send_key: &'static str,
+    pub(crate) copy_again: &'static str,
 }
 
-const fn words(language: Language) -> &'static Words {
+pub(crate) const fn words(language: Language) -> &'static Words {
     match language {
         Language::English => &Words {
             no_3dfx_data: "Network play needs the 3dfx data (.BL4, .BV4)",
             other_data: "The host's game data differs from yours",
+            paste_key: "Copy the session key sent by the host to the clipboard",
+            key_read: "Session key read from the clipboard",
+            click_to_join: "Click here to join",
+            or_create: "or create a new session below",
+            getting_key: "Getting the session key...",
+            key_copied: "Session key copied to the clipboard",
+            send_key: "Send it to the other players",
+            copy_again: "Copy again",
         },
         Language::French => &Words {
             no_3dfx_data: "Le jeu en reseau requiert les donnees 3dfx (.BL4, .BV4)",
             other_data: "Les donnees de l'hote different des votres",
+            paste_key: "Copiez la cle de session de l'hote dans le presse-papiers",
+            key_read: "Cle de session lue dans le presse-papiers",
+            click_to_join: "Cliquez ici pour rejoindre",
+            or_create: "ou creez une nouvelle session ci-dessous",
+            getting_key: "Obtention de la cle de session...",
+            key_copied: "Cle de session copiee",
+            send_key: "Envoyez-la aux autres joueurs",
+            copy_again: "Copier a nouveau",
         },
         Language::German => &Words {
             no_3dfx_data: "Netzwerkspiel braucht die 3dfx-Daten (.BL4, .BV4)",
             other_data: "Die Spieldaten des Hosts weichen von deinen ab",
+            paste_key: "Kopiere den Sitzungsschluessel des Hosts in die Zwischenablage",
+            key_read: "Sitzungsschluessel aus der Zwischenablage gelesen",
+            click_to_join: "Hier klicken zum Beitreten",
+            or_create: "oder erstelle unten eine neue Sitzung",
+            getting_key: "Hole den Sitzungsschluessel...",
+            key_copied: "Sitzungsschluessel kopiert",
+            send_key: "Schicke ihn den anderen Spielern",
+            copy_again: "Nochmal kopieren",
         },
         Language::Spanish => &Words {
             no_3dfx_data: "El juego en red requiere los datos 3dfx (.BL4, .BV4)",
             other_data: "Los datos del anfitrion difieren de los tuyos",
+            paste_key: "Copia al portapapeles la clave de sesion del anfitrion",
+            key_read: "Clave de sesion leida del portapapeles",
+            click_to_join: "Haz clic aqui para unirte",
+            or_create: "o crea una nueva sesion abajo",
+            getting_key: "Obteniendo la clave de sesion...",
+            key_copied: "Clave de sesion copiada",
+            send_key: "Enviala a los demas jugadores",
+            copy_again: "Copiar de nuevo",
         },
         Language::Italian => &Words {
             no_3dfx_data: "Il gioco in rete richiede i dati 3dfx (.BL4, .BV4)",
             other_data: "I dati dell'host sono diversi dai tuoi",
+            paste_key: "Copia negli appunti la chiave di sessione dell'host",
+            key_read: "Chiave di sessione letta dagli appunti",
+            click_to_join: "Clicca qui per unirti",
+            or_create: "o crea una nuova sessione qui sotto",
+            getting_key: "Ottengo la chiave di sessione...",
+            key_copied: "Chiave di sessione copiata",
+            send_key: "Inviala agli altri giocatori",
+            copy_again: "Copia di nuovo",
         },
     }
 }
@@ -148,6 +255,18 @@ pub enum NetRequest {
     Leave,
     /// The host throws out the machine driving this slot.
     Kick(u8),
+    /// *Port:* the internet host's key to the clipboard again.
+    CopyKey,
+}
+
+/// *Port:* the internet host's key, as the clipboard has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HostKey {
+    /// The connection is not up yet: no key.
+    #[default]
+    Fetching,
+    /// Copied to the clipboard.
+    Copied,
 }
 
 /// The network's state in the front end.
@@ -159,6 +278,7 @@ pub(crate) struct Net {
     pub(crate) requests: Vec<NetRequest>,
     /// Why the last way into a session was refused.
     notice: Option<NetNotice>,
+    pub(crate) key: HostKey,
     pub(crate) room: crate::net_lobby::Room,
 }
 
@@ -240,11 +360,41 @@ impl FrontEnd {
         self.set_state(options::CREATE, SELECTABLE);
         self.set_state(options::NAME, DISABLED);
         self.set_state(options::BACK, SELECTABLE);
+        // Over the internet the panel stands for the rows.
+        let (rows, panel) = if self.net.transport == Transport::Internet {
+            (HIDDEN, DISABLED)
+        } else {
+            (DISABLED, HIDDEN)
+        };
+        for button in 0..options::BUTTONS {
+            self.set_state(button, rows);
+        }
+        self.set_state(options::KEY, panel);
+        self.link_up([options::CREATE_UP, options::BACK_UP]);
         self.show_sessions();
         self.net.requests.push(NetRequest::Browse);
     }
 
+    /// What CREATE and BACK go up to.
+    fn link_up(&mut self, ups: [usize; 2]) {
+        for (option, up) in [options::CREATE, options::BACK].into_iter().zip(ups) {
+            self.option_mut(option).links.up = up as i16;
+        }
+    }
+
+    /// The sessions on their buttons; over the internet, the panel, which CREATE and BACK go up
+    /// to once it can be chosen (a link to it disabled would wander off).
     fn show_sessions(&mut self) {
+        if self.net.transport == Transport::Internet {
+            let (state, ups) = if self.net.sessions.is_empty() {
+                (DISABLED, [options::CREATE, options::BACK])
+            } else {
+                (SELECTABLE, [options::KEY; 2])
+            };
+            self.set_state(options::KEY, state);
+            self.link_up(ups);
+            return;
+        }
         for button in 0..options::BUTTONS {
             let state = if button < self.net.sessions.len() {
                 SELECTABLE
@@ -258,7 +408,12 @@ impl FrontEnd {
     /// `MJ_JOIN_GAME` (143): the button's session asked; the game answers with
     /// [`Self::joined`].
     fn join_session(&mut self) {
-        if let Some(session) = self.net.sessions.get(self.focus) {
+        let row = if self.focus == options::KEY {
+            0
+        } else {
+            self.focus
+        };
+        if let Some(session) = self.net.sessions.get(row) {
             self.net.requests.push(NetRequest::Join(session.addr));
         }
     }
@@ -288,6 +443,7 @@ impl FrontEnd {
             text.text.clone_from(&edit.text);
         }
         self.net.notice = None;
+        self.net.key = HostKey::Fetching;
         self.net.requests.push(NetRequest::Host(edit.text.clone()));
         self.net.role = Role::Host;
         // The roster seats the host's humans first.
@@ -305,6 +461,13 @@ impl FrontEnd {
     pub(crate) fn session_texts(&self, menu: i32) -> Vec<TextDraw> {
         if menu != SESSIONS {
             return Vec::new();
+        }
+        if self.net.transport == Transport::Internet {
+            return self
+                .panel_texts()
+                .into_iter()
+                .chain(self.notice_text())
+                .collect();
         }
         let (width, height) =
             (self.fonts.get(TEXT_FONT)).measure(TEXT_WIDEST.as_bytes(), TextSize::Full);
@@ -325,6 +488,56 @@ impl FrontEnd {
             })
             .chain(self.notice_text())
             .collect()
+    }
+
+    /// The key panel, over the internet.
+    pub(crate) fn session_sprites(&self, menu: i32) -> Vec<SpriteDraw> {
+        if menu != SESSIONS || self.net.transport != Transport::Internet {
+            return Vec::new();
+        }
+        let background = self.menus[self.current].background;
+        crate::graphics::framed(background, PANEL_BOX, PANEL_CORNER, &PANEL).to_vec()
+    }
+
+    /// The panel's lines, centred: what to do, the key's name (dots until read), how to join, or
+    /// CREATE.
+    fn panel_texts(&self) -> Vec<TextDraw> {
+        let words = words(self.settings.language);
+        let key = self
+            .net
+            .sessions
+            .first()
+            .map(|session| session.name.as_str());
+        let (ask, join) = match key {
+            Some(_) => (words.key_read, Some(words.click_to_join)),
+            None => (words.paste_key, None),
+        };
+        let font = self.fonts.get(TEXT_FONT);
+        let centred = |text: &str, size: TextSize, y: i32| {
+            let (width, height) = font.measure(text.as_bytes(), size);
+            // A full-size text stands on its line, a half-size one centred on it.
+            let y = if size == TextSize::Full {
+                y + height / 2
+            } else {
+                y
+            };
+            TextDraw {
+                font: TEXT_FONT,
+                size,
+                x: PANEL_MIDDLE - width / 2,
+                y,
+                text: text.to_owned(),
+            }
+        };
+        [
+            Some(centred(ask, TextSize::Half, ASK_LINE)),
+            Some(centred(key.unwrap_or(NO_SESSION), TextSize::Full, KEY_LINE)),
+            join.map(|join| centred(join, TextSize::Half, JOIN_LINE)),
+            Some(centred(words.or_create, TextSize::Half, CREATE_LINE)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// The refusal's notice, centred (a half-size text stands centred on its line).
@@ -350,7 +563,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::edit::EditKey;
     use crate::front_end::MenuInput;
-    use crate::navigation::tests::{click, front_end};
+    use crate::handlers::HIDDEN;
+    use crate::navigation::tests::{click, front_end, unreached};
 
     const MULTI_PLAYER: usize = 1;
     const NETWORK: usize = 3;
@@ -515,6 +729,106 @@ pub(crate) mod tests {
                     .get(NOTICE_FONT)
                     .measure(text.as_bytes(), TextSize::Half);
                 assert!(width <= 600, "{text}: {width}");
+            }
+        }
+    }
+
+    /// Main menu → Multi Player → INTERNET → OK: the sessions, the clipboard read.
+    pub(crate) fn internet_sessions() -> Option<FrontEnd> {
+        let mut fe = front_end()?;
+        click(&mut fe, MULTI_PLAYER);
+        click(&mut fe, INTERNET);
+        click(&mut fe, OK);
+        assert_eq!(fe.menu_id(), SESSIONS);
+        fe.take_net_requests();
+        Some(fe)
+    }
+
+    /// Where Up leads from `option`.
+    fn up_from(fe: &mut FrontEnd, option: usize) -> usize {
+        fe.focus_on(option);
+        fe.step(crate::front_end::Action::Up);
+        fe.focus
+    }
+
+    fn texts(fe: &FrontEnd) -> Vec<String> {
+        fe.session_texts(SESSIONS)
+            .into_iter()
+            .map(|t| t.text)
+            .collect()
+    }
+
+    /// The internet's one session is the clipboard's key: one panel instead of the rows, asking
+    /// for the key until read, then naming it; clicking it joins. CREATE is offered either way.
+    #[test]
+    fn the_internet_shows_one_key_panel() {
+        let Some(mut fe) = internet_sessions() else {
+            return;
+        };
+        let words = words(Language::English);
+        for button in 0..options::BUTTONS {
+            assert_eq!(fe.option(button).state, HIDDEN);
+        }
+        assert_eq!(fe.option(options::KEY).state, DISABLED);
+        let shown = texts(&fe);
+        for text in [words.paste_key, words.or_create] {
+            assert!(shown.contains(&text.to_owned()), "{text}");
+        }
+        assert_eq!(fe.session_sprites(SESSIONS).len(), 9);
+        assert_eq!(
+            up_from(&mut fe, options::CREATE),
+            options::CREATE,
+            "no key: nothing up"
+        );
+        assert_eq!(up_from(&mut fe, options::BACK), options::BACK);
+
+        fe.set_sessions(vec![row(1, "abw4qx7z")]);
+        assert_eq!(fe.option(options::KEY).state, SELECTABLE);
+        let shown = texts(&fe);
+        for text in [
+            words.key_read,
+            "abw4qx7z",
+            words.click_to_join,
+            words.or_create,
+        ] {
+            assert!(shown.contains(&text.to_owned()), "{text}");
+        }
+        assert_eq!(up_from(&mut fe, options::CREATE), options::KEY);
+        assert_eq!(up_from(&mut fe, options::BACK), options::KEY);
+        assert_eq!(unreached(&mut fe), [] as [usize; 0]);
+        click(&mut fe, options::KEY);
+        assert_eq!(fe.take_net_requests(), [NetRequest::Join(row(1, "").addr)]);
+    }
+
+    /// The LAN keeps its rows: no panel.
+    #[test]
+    fn the_lan_has_no_key_panel() {
+        let Some(fe) = sessions() else {
+            return;
+        };
+        assert_eq!(fe.option(options::KEY).state, HIDDEN);
+        assert_eq!(fe.session_sprites(SESSIONS), []);
+    }
+
+    /// The panel's lines fit it in every language.
+    #[test]
+    fn the_key_words_fit_the_panel() {
+        let Some(fe) = front_end() else {
+            return;
+        };
+        for language in Language::ALL {
+            let words = words(language);
+            for text in [
+                words.paste_key,
+                words.key_read,
+                words.click_to_join,
+                words.or_create,
+            ] {
+                let (width, _) = fe
+                    .fonts
+                    .get(NOTICE_FONT)
+                    .measure(text.as_bytes(), TextSize::Half);
+                assert!(width <= PANEL.right - PANEL.left - 20, "{text}: {width}");
             }
         }
     }

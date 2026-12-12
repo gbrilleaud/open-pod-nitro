@@ -343,10 +343,11 @@ impl Menus {
         if rl.is_window_focused() && self.lobby.network.wants_paste() {
             self.lobby.network.paste(crate::clipboard::text(rl));
         }
-        if let Some(ticket) = self.lobby.network.take_copy()
-            && let Err(error) = rl.set_clipboard_text(&ticket)
-        {
-            log::warn!("the ticket not copied: {error}");
+        if let Some(ticket) = self.lobby.network.take_copy() {
+            match rl.set_clipboard_text(&ticket) {
+                Ok(()) => self.front_end.key_copied(),
+                Err(error) => log::warn!("the ticket not copied: {error}"),
+            }
         }
     }
 

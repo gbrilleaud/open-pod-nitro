@@ -136,6 +136,49 @@ pub(crate) fn sliced(id: i32, slices: &Slices, frame: &Frame) -> [SpriteDraw; 3]
     ]
 }
 
+/// `part` of picture `id` filling `frame`: its corners kept, its edges and middle stretched.
+///
+/// ```text
+///  ┌c┬───────┬c┐
+///  ├─┼───────┼─┤   c: `corner` pixels, as drawn
+///  └─┴───────┴─┘
+/// ```
+pub(crate) fn framed(id: i32, part: Part, corner: i32, frame: &Frame) -> [SpriteDraw; 9] {
+    // Each axis's three pieces: (source start, source length, drawn start, drawn length).
+    let thirds = |source: i32, drawn_start: i32, drawn_end: i32| {
+        let drawn = drawn_end - drawn_start;
+        [
+            (0, corner, drawn_start, corner),
+            (
+                corner,
+                source - 2 * corner,
+                drawn_start + corner,
+                drawn - 2 * corner,
+            ),
+            (source - corner, corner, drawn_end - corner, corner),
+        ]
+    };
+    let columns = thirds(part.width, frame.left, frame.right);
+    let rows = thirds(part.height, frame.top, frame.bottom);
+    std::array::from_fn(|k| {
+        let (sx, sw, x, w) = columns[k % 3];
+        let (sy, sh, y, h) = rows[k / 3];
+        SpriteDraw {
+            id,
+            x,
+            y,
+            mirror: SpriteMirror::None,
+            part: Some(Part {
+                x: part.x + sx,
+                y: part.y + sy,
+                width: sw,
+                height: sh,
+            }),
+            size: Some((w, h)),
+        }
+    })
+}
+
 /// The menu font of the rows' and values' words, at half size.
 const TEXT_FONT: u8 = 2;
 const HALF: u8 = 1;

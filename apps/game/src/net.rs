@@ -69,8 +69,9 @@ pub(crate) struct Network {
     /// A race's meeting, and when its messages last went out again.
     meeting: Meeting,
     meeting_sent: Option<Instant>,
-    /// An internet host's ticket, until copied.
+    /// An internet host's ticket, until known; then its text, to copy again.
     ticket: Option<Ticket>,
+    key: Option<String>,
     /// The clipboard: what to copy, when it was last read.
     copy: Option<String>,
     pasted: Option<Instant>,
@@ -105,7 +106,7 @@ impl Network {
                         continue;
                     }
                 },
-                NetRequest::Leave | NetRequest::Kick(_) => 0,
+                NetRequest::Leave | NetRequest::Kick(_) | NetRequest::CopyKey => 0,
             };
             match request {
                 NetRequest::Browse => match front_end.transport() {
@@ -130,6 +131,7 @@ impl Network {
                     self.replace(part);
                 }
                 NetRequest::Leave => self.replace(Part::Off),
+                NetRequest::CopyKey => self.copy.clone_from(&self.key),
                 NetRequest::Kick(slot) => {
                     if let Part::Hosting(host) = &mut self.part
                         && let Err(error) = host.kick(slot)
@@ -160,6 +162,7 @@ impl Network {
         self.sent = None;
         self.meeting = Meeting::Off;
         self.ticket = None;
+        self.key = None;
     }
 
     /// A session over the internet: its ticket goes to the clipboard once online.
@@ -189,11 +192,12 @@ impl Network {
         }
     }
 
-    /// What to copy to the clipboard: the host's ticket, once.
+    /// What to copy to the clipboard: the host's ticket once known, and when asked again.
     pub(crate) fn take_copy(&mut self) -> Option<String> {
         if let Some(ticket) = self.ticket.as_ref().and_then(Ticket::get) {
             log::info!("the ticket is in the clipboard");
             self.ticket = None;
+            self.key = Some(ticket.clone());
             self.copy = Some(ticket);
         }
         self.copy.take()

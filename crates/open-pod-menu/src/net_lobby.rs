@@ -10,7 +10,7 @@
 //! (`open_pod_net::Roster`): the host's humans first, then each machine's. The host owns the game and
 //! the team numbers; each machine its own rows.
 
-use open_pod_formats::menu::OptionKind;
+use open_pod_formats::menu::{Align, Frame, Label, Links, MenuOption, OptionKind};
 use open_pod_formats::track::TrackDirection;
 use open_pod_hud::{FontId, TextSize};
 use open_pod_physics::{DamageMode, Difficulty};
@@ -21,8 +21,8 @@ use crate::edit::{Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
 use crate::handlers::{DISABLED, HIDDEN, SELECTABLE};
 use crate::lobby::{Centre, Duel, LOBBY, LobbyGame, options};
-use crate::sessions::{NetRequest, Role, SESSIONS};
-use open_pod_frame::TextDraw;
+use crate::sessions::{HostKey, NetRequest, Role, SESSIONS, Transport};
+use open_pod_frame::{Span, TextDraw};
 
 /// The rows, the most humans.
 pub(crate) const MOST_PLAYERS: usize = 8;
@@ -43,8 +43,68 @@ const HOST_ROW: usize = 0;
 /// After a name its machine's messages go to. *Port's:* the original's mark is not traced.
 const RECIPIENT_MARK: &str = " <";
 
+/// *Port:* copies the internet host's key again.
+pub(crate) const LB_COPY_KEY: u16 = 310;
+
+/// *Port:* the internet host's key, told in the players' last three rows while they are empty:
+/// two lines centred on the rows' middle, and COPY AGAIN on the last row.
+///
+/// ```text
+///   ┌──────────────────────────────┐
+///   │ M  Ann   ...                 │  rows 0–4: the players
+///   │      Session key copied      │  KEY_LINES
+///   │   Send it to the others      │
+///   │          Copy again          │  COPY_FRAME (row 7)
+///   └──────────────────────────────┘
+/// ```
+const KEY_ROWS: std::ops::Range<usize> = 5..MOST_PLAYERS;
+/// COPY AGAIN's outline: the ready boxes' green.
+const COPY_GREEN: [u8; 3] = [24, 255, 0];
+const KEY_MIDDLE: i32 = 331;
+const KEY_LINES: [i32; 2] = [246, 266];
+const COPY_FRAME: Frame = Frame {
+    top: 290,
+    bottom: 315,
+    left: KEY_MIDDLE - 70,
+    right: KEY_MIDDLE + 70,
+};
+
 /// A message to everybody (`(2 << humans) − 1`).
 const EVERYBODY: u8 = 0;
+
+/// Adds COPY AGAIN to the lobby, hidden, between the last row's name and message and what they go
+/// down to: hidden, the arrows pass it by.
+pub(crate) fn install(front_end: &mut FrontEnd) {
+    let lobby = front_end.menu_mut(LOBBY);
+    debug_assert_eq!(lobby.options.len(), options::COPY_KEY);
+    let activate_sound = lobby.options[options::CONTINUE].activate_sound;
+    let copy = options::COPY_KEY as i16;
+    let last_message = options::MESSAGES + options::ROWS - 1;
+    let below = lobby.options[last_message].links.down;
+    for option in [options::NAMES + options::ROWS - 1, last_message] {
+        lobby.options[option].links.down = copy;
+    }
+    lobby.options.push(MenuOption {
+        frame: COPY_FRAME,
+        label: Label {
+            text: String::new(),
+            align: Align::Left,
+            size: 0,
+            font: 0,
+        },
+        activate_sound,
+        links: Links {
+            up: last_message as i16,
+            down: below,
+            left: copy,
+            right: copy,
+        },
+        activate: LB_COPY_KEY,
+        repeats: false,
+        state: HIDDEN,
+        kind: OptionKind::Image { images: [-1; 3] },
+    });
+}
 
 /// What a machine says of one of its humans.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -361,6 +421,9 @@ impl FrontEnd {
     /// The players' rows from the room: every player's name and ready box, its message if meant for
     /// this machine, its team; this machine's own rows to change.
     pub(crate) fn show_room(&mut self) {
+        if self.menu_id() == LOBBY {
+            self.show_key();
+        }
         if !self.networked() || self.menu_id() != LOBBY {
             return;
         }
@@ -411,6 +474,94 @@ impl FrontEnd {
                 };
             }
         }
+    }
+
+    /// The internet host's key is in the clipboard.
+    pub fn key_copied(&mut self) {
+        self.net.key = HostKey::Copied;
+        self.show_room();
+    }
+
+    /// COPY AGAIN: the game copies the key and says so again.
+    pub(crate) fn copy_key(&mut self) {
+        self.net.requests.push(NetRequest::CopyKey);
+    }
+
+    /// Whether the key is told: an internet host's players' centre, its last rows empty.
+    fn key_told(&self) -> bool {
+        self.menu_id() == LOBBY
+            && self.net.role == Role::Host
+            && self.net.transport == Transport::Internet
+            && self.lobby.centre == Centre::Players
+            && self.net.room.players[KEY_ROWS].iter().all(Option::is_none)
+    }
+
+    /// COPY AGAIN, once the key is copied.
+    fn show_key(&mut self) {
+        let state = if self.key_told() && self.net.key == HostKey::Copied {
+            SELECTABLE
+        } else {
+            HIDDEN
+        };
+        self.set_state(options::COPY_KEY, state);
+    }
+
+    /// COPY AGAIN's outline, while it shows.
+    pub(crate) fn key_spans(&self, menu: i32) -> Vec<Span> {
+        let mut spans = Vec::new();
+        if menu == LOBBY && self.option(options::COPY_KEY).state == SELECTABLE {
+            let Frame {
+                top,
+                bottom,
+                left,
+                right,
+            } = COPY_FRAME;
+            crate::focus::outline(
+                left,
+                top,
+                right - left,
+                bottom - top,
+                COPY_GREEN,
+                &mut spans,
+            );
+        }
+        spans
+    }
+
+    /// The key's lines, in the names' font, centred on their lines.
+    pub(crate) fn key_texts(&self, menu: i32) -> Vec<TextDraw> {
+        if menu != LOBBY || !self.key_told() {
+            return Vec::new();
+        }
+        let words = crate::sessions::words(self.settings.language);
+        let lines = match self.net.key {
+            HostKey::Fetching => vec![(words.getting_key, KEY_LINES[0])],
+            HostKey::Copied => vec![
+                (words.key_copied, KEY_LINES[0]),
+                (words.send_key, KEY_LINES[1]),
+                (
+                    words.copy_again,
+                    i32::midpoint(COPY_FRAME.top, COPY_FRAME.bottom),
+                ),
+            ],
+        };
+        let font = FontId(usize::from(self.option(options::NAMES).label.font));
+        lines
+            .into_iter()
+            .map(|(text, y)| {
+                let (width, height) = self
+                    .fonts
+                    .get(font)
+                    .measure(text.as_bytes(), TextSize::Full);
+                TextDraw {
+                    font,
+                    size: TextSize::Full,
+                    x: KEY_MIDDLE - width / 2,
+                    y: y + height / 2,
+                    text: text.to_owned(),
+                }
+            })
+            .collect()
     }
 
     /// A client sees the host's game and changes none of it: only its rows and QUIT.
@@ -561,8 +712,9 @@ impl FrontEnd {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::front_end::Action;
     use crate::navigation::tests::{click, unreached};
-    use crate::sessions::tests::{row, sessions, type_text};
+    use crate::sessions::tests::{internet_sessions, row, sessions, type_text};
 
     const CREATE: usize = 8;
     const HOST: u8 = 0;
@@ -587,6 +739,77 @@ pub(crate) mod tests {
         host.set_roster(&roster);
         sync(&mut host, &mut client);
         Some((host, client))
+    }
+
+    /// Where Down leads from the host's message.
+    fn down_from_message(fe: &mut FrontEnd) -> usize {
+        fe.focus_on(options::MESSAGES);
+        fe.step(Action::Down);
+        fe.focus
+    }
+
+    /// The lobby's texts.
+    fn texts(fe: &FrontEnd) -> Vec<String> {
+        fe.lobby_texts(LOBBY).into_iter().map(|t| t.text).collect()
+    }
+
+    /// *Port:* an internet host is told of its key: fetched, then copied, with a button to copy
+    /// it again. A LAN host has none.
+    #[test]
+    fn the_internet_host_is_told_of_its_key() {
+        let Some((lan, _)) = session() else {
+            return;
+        };
+        assert_eq!(state(&lan, options::COPY_KEY), HIDDEN);
+
+        let Some(mut host) = internet_sessions() else {
+            return;
+        };
+        click(&mut host, CREATE);
+        type_text(&mut host, "Sunday");
+        host.take_net_requests();
+        let words = crate::sessions::words(open_pod_data::Language::English);
+        assert!(texts(&host).contains(&words.getting_key.to_owned()));
+        assert_eq!(state(&host, options::COPY_KEY), HIDDEN);
+        // Hidden, it is passed by: OFF chosen, GLOBAL, as without it.
+        assert_eq!(down_from_message(&mut host), options::DAMAGE[1]);
+
+        host.key_copied();
+        let shown = texts(&host);
+        for text in [words.key_copied, words.send_key, words.copy_again] {
+            assert!(shown.contains(&text.to_owned()), "{text}");
+        }
+        assert_eq!(state(&host, options::COPY_KEY), SELECTABLE);
+        assert_eq!(unreached(&mut host), [] as [usize; 0]);
+        assert_eq!(down_from_message(&mut host), options::COPY_KEY);
+        host.step(Action::Up);
+        assert_eq!(host.focus, options::MESSAGES);
+        click(&mut host, options::COPY_KEY);
+        assert_eq!(host.take_net_requests(), [NetRequest::CopyKey]);
+    }
+
+    /// The key's lines fit the centre in every language.
+    #[test]
+    fn the_key_words_fit_the_centre() {
+        let Some((host, _)) = session() else {
+            return;
+        };
+        let font = FontId(usize::from(host.option(options::NAMES).label.font));
+        for language in open_pod_data::Language::ALL {
+            let words = crate::sessions::words(language);
+            for text in [
+                words.getting_key,
+                words.key_copied,
+                words.send_key,
+                words.copy_again,
+            ] {
+                let (width, _) = host
+                    .fonts
+                    .get(font)
+                    .measure(text.as_bytes(), TextSize::Full);
+                assert!(width <= 270, "{text}: {width}");
+            }
+        }
     }
 
     /// A session's race takes every computer driver, whatever the Options say.
