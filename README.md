@@ -7,10 +7,11 @@ physics and AI, split screen and network races.
 open-pod is not affiliated with or endorsed by the rights holder of POD. It contains none of the
 original game's code or data: it needs a copy of the game to play.
 [GOG](https://www.gog.com/game/pod_gold) and the
-[Ubisoft Store](https://www.ubisoft.com/games/pod-gold-edition) sell it. The first release,
-with 16 tracks, works too.
+[Ubisoft Store](https://www.ubisoft.com/games/pod-gold-edition) sell POD Gold. The original
+16-track POD works as well.
 
-Disclaimer: open-pod was built with AI assistance.
+Disclaimer: open-pod was built with AI assistance. It was initially intended only as a private
+experiment, but I thought that others might enjoy the result.
 
 `car-viewer` and `track-viewer` are interactive 3-D viewers for the car models and the tracks.
 
@@ -92,8 +93,9 @@ the choice. Or pass `--data /path/to/DATA`, or set `OPEN_POD_DATA_DIR`.
 
 ### 3. Start
 
-Run the AppImage, `open-pod`, `open-pod.exe` or `open-pod.app`. The first start is fullscreen at the monitor's
-resolution with V-Sync on. The logo and intro play first; Escape skips them.
+Run the AppImage, `open-pod`, `open-pod.exe` or `open-pod.app`. The first start is
+borderless at the monitor's resolution with V-Sync on. The logo and intro play first; Escape
+skips them.
 
 ## Controls
 
@@ -108,7 +110,7 @@ resolution with V-Sync on. The logo and intro play first; Escape skips them.
 |---|---|
 | Esc / pad Start | pause |
 | Backspace | put player 1's car back on the track |
-| F3 to F9 | HUD: rev counter, dial, radar, damage, ranking, time panel, track map |
+| F3 to F9 | HUD: rev counter, dial, radar, damage, ranking, time panel, track map (after `MAP`) |
 | Ctrl+F / V, Ctrl+G / B | move the camera forward / back, up / down (one view only) |
 | Ctrl+E, Ctrl+R | watch the next racer, in view 1 or view 2 (not online) |
 | Ctrl+Y | restart the race (not online) |
@@ -256,6 +258,8 @@ Type them during a race:
 | Tab, `FOX`*n* | racer *n*'s headlights on or off |
 | `BONZAI` | the HUD's debug keys |
 
+`RETRO`, `MAP` and `LABEL` work in one view only. Network races take only `MAP` and `LABEL`.
+
 or in the menus:
 
 | Code | Effect |
@@ -273,7 +277,7 @@ or in the menus:
 | "POD data directory not found" | Choose the game's folder in the dialog, put the program beside `DATA`, or use `--data` / `OPEN_POD_DATA_DIR`. `DATA` must contain `BINARY/`. |
 | Linux: the AppImage does not start | Install FUSE 2 (`libfuse2`), or run `./open-pod-x86_64.AppImage --appimage-extract-and-run`, or take the `.tar.gz`. Older than glibc 2.35: not supported. |
 | No race music | `Track02.mp3` or `Track02.wav` must be in the folder holding `DATA`. Without it, the music volume is hidden in the options. |
-| Texts in another language than the system's | A GOG copy has only its own language's texts, the first release no English. Others fall back to English. |
+| Texts in another language than the system's | A GOG copy has only its own language's texts, POD has no English. Others fall back to English. |
 | A style missing in Graphics | Its files (`.BL3`/`.BV3` or `.BL4`/`.BV4`) are incomplete. |
 | Windows: HDR off, or colors too saturated | Exclusive fullscreen bypasses the desktop. Choose borderless. If it persists on NVIDIA, set "Vulkan/OpenGL present method" to "Prefer layered on DXGI Swapchain" in its control panel. |
 | Stutter, or frames shown unevenly | Keep V-Sync on with the FPS limit at none, or at a divisor of the monitor's rate (60 at 120 Hz). |
@@ -327,6 +331,7 @@ cargo run -p track-viewer -- --help          # all options
 | Right / Left | next / previous car |
 | D | cycle damage state (intact, damaged, wrecked) |
 | L | cycle detail (full model, LOD 1, LOD 2) |
+| M | switch renderer (Software, 3dfx) |
 | W / S | toggle wheels / shadow |
 | F | toggle wireframe |
 | G | toggle grid and axes |
@@ -340,6 +345,7 @@ cargo run -p track-viewer -- --help          # all options
 |---|---|
 | PgDn / PgUp | next / previous track |
 | V / K | forward–reverse direction / AI-line difficulty |
+| M / N | switch renderer / sky style |
 | 1 / 2 | toggle road / decorations |
 | 3 / 4 / 5 | toggle sky / pause animations / game view (fog and far plane) |
 | G / B / L / Z | toggle starting grid / beacons / AI lines / repair zones |
