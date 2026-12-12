@@ -2,6 +2,34 @@
 
 Each release's section is its release notes on GitHub.
 
+## 1.2.6
+
+Internet games are easier to join. Also new: the `FOX` cheat, and smaller fixes.
+
+### Network
+
+* The session key is explained on screen. The host's lobby says when the key is in the
+  clipboard, and COPY AGAIN copies it once more. The others see one panel instead of the 8
+  slots: it asks for the key, then shows it; a click joins.
+
+### Graphics
+
+* 3dfx and Optimized styles: no distance fog, as in the original's 3dfx version.
+* 3dfx and Optimized styles: faces between light and shade blend as on a Voodoo card.
+* Objects beside the track catch the light by the camera's angle, as in the original. In split
+  screen, each view is lit for its own camera.
+* Headlights cheat: Tab, then `FOX` and a racer's number, turns that racer's
+  headlights on or off.
+
+### Camera
+
+* The chase camera starts at the original's distance and height.
+
+### Menus
+
+* `MIROR` makes the mirror button and the lobby's REVERSE usable at once, not only after the
+  screen is opened again.
+
 ## 1.2.5
 
 open-pod now runs on Macs with Apple Silicon. Linux gets a second package, a plain archive.
