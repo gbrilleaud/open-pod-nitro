@@ -334,13 +334,7 @@ impl FrontEnd {
                 *checked = false;
             }
         }
-        let (reverse, state) = if self.mirrors_unlocked() {
-            (poly::OFF, SELECTABLE)
-        } else {
-            (poly::LOCKED, DISABLED)
-        };
-        self.poly[poly::REVERSE] = reverse;
-        self.set_state(options::REVERSE, state);
+        self.show_reverse();
         self.lobby_levels();
         // *Port:* the race list's Right leads to its box. The original's leads up the list
         // to the first entry, which leads to itself: with the list hidden (a single race)
@@ -584,6 +578,17 @@ impl FrontEnd {
                 None => option.state = HIDDEN,
             }
         }
+    }
+
+    /// REVERSE: with the difficulty's mirrored tracks open it can be chosen; locked it is not.
+    pub(crate) fn show_reverse(&mut self) {
+        let (reverse, state) = if self.mirrors_unlocked() {
+            (poly::OFF, SELECTABLE)
+        } else {
+            (poly::LOCKED, DISABLED)
+        };
+        self.poly[poly::REVERSE] = reverse;
+        self.set_state(options::REVERSE, state);
     }
 
     /// The centre: the players' rows or the previewed track.

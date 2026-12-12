@@ -9,7 +9,8 @@ use open_pod_physics::Views;
 use crate::codes::{Code, Context, Key, Typed};
 use crate::edit::EditKey;
 use crate::front_end::FrontEnd;
-use crate::handlers::{MIRROR_AVAILABLE, MIRROR_VARIABLE, OPTIONS, SELECTABLE, SETUP};
+use crate::handlers::{MIRROR_AVAILABLE, MIRROR_VARIABLE, OPTIONS, SELECTABLE, SETUP, TRACKS};
+use crate::lobby::LOBBY;
 use crate::time_attack::{AttackRun, GameMode};
 use crate::{CarFinish, MirrorUnlocks};
 
@@ -96,11 +97,17 @@ impl FrontEnd {
             Code::Save if menu == crate::championship::STANDINGS => {
                 self.set_state(crate::championship::SAVE_OPTION, SELECTABLE);
             }
-            // The button shows at once; its state follows the track menu's next init.
+            // *Port:* the original sets the button's picture only, so it can be chosen from the
+            // screen's next visit; here the track menu's mirror button and the lobby's REVERSE
+            // at once.
             Code::Mirrored => {
                 let difficulty = self.settings.difficulty;
                 self.cheats.mirrors = self.cheats.mirrors.with(difficulty);
-                self.poly[MIRROR_VARIABLE] = MIRROR_AVAILABLE;
+                match menu {
+                    TRACKS => self.show_mirror_button(),
+                    LOBBY => self.show_reverse(),
+                    _ => self.poly[MIRROR_VARIABLE] = MIRROR_AVAILABLE,
+                }
             }
             Code::Dural if menu == SETUP && self.may_dural() => {
                 self.cheats.dural = Dural::Used {
@@ -179,6 +186,39 @@ mod tests {
         assert_eq!(fe.settings.mirrors, MirrorUnlocks::NONE);
         fe.settings.difficulty = Difficulty::Hard;
         assert!(!fe.mirrors_unlocked());
+    }
+
+    /// `MIROR` on the track menu: the mirror button can be chosen at once, ADD leads to it.
+    #[test]
+    fn miror_opens_the_mirror_button_at_once() {
+        use crate::handlers::{TRACKS, tracks};
+        let Some(mut fe) = front_end() else { return };
+        fe.settings.mirrors = MirrorUnlocks::NONE;
+        fe.enter(TRACKS);
+        assert_eq!(fe.option(tracks::MIRROR).state, crate::handlers::DISABLED);
+
+        type_text(&mut fe, "miror");
+
+        assert_eq!(fe.option(tracks::MIRROR).state, SELECTABLE);
+        fe.focus_on(tracks::ADD);
+        fe.step(crate::front_end::Action::Right);
+        assert_eq!(fe.focus, tracks::MIRROR);
+    }
+
+    /// `MIROR` in the lobby: REVERSE can be chosen at once.
+    #[test]
+    fn miror_opens_reverse_at_once() {
+        use crate::lobby::{LOBBY, options};
+        let Some(mut fe) = crate::lobby::tests::lobby() else {
+            return;
+        };
+        fe.settings.mirrors = MirrorUnlocks::NONE;
+        fe.enter(LOBBY);
+        assert_eq!(fe.option(options::REVERSE).state, crate::handlers::DISABLED);
+
+        type_text(&mut fe, "miror");
+
+        assert_eq!(fe.option(options::REVERSE).state, SELECTABLE);
     }
 
     /// `ROCKET` raises the budget on the setup screen only.
