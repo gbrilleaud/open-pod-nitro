@@ -80,17 +80,53 @@ poste ne contient la variante Software.
 
 ## 2. Plan du jalon Beltane
 
-Décomposition du premier jalon de `ROADMAP-NITRO.md` en lots, dans l'ordre de dépendance.
+Décomposition du premier jalon de `ROADMAP-NITRO.md` (tronçon de piste HD, voiture HD avec
+relief, nitro de rattrapage solo) en lots, dans l'ordre de dépendance. Branches empilées :
+chaque branche part de la précédente ; les fusionner dans `develop` dans cet ordre.
 
 | Lot | Branche | Contenu | Statut |
 | --- | --- | --- | --- |
-| 0 | `feature/nitro-socle` | CLAUDE.md, ROADMAP-NITRO.md, ce journal | en cours |
+| 0 | `feature/nitro-socle` | CLAUDE.md, ROADMAP-NITRO.md, ce journal | **terminé** |
+| 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **non compilée** (B1) |
+| 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil d'export des pages d'origine et des ressources de test | à faire |
+| 3 | à créer | rendu : atlas HD et shader de normales (piste Beltane, tunnel) | **bloqué** (B1 : rien de graphique ne compile ici) |
+| 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
 
-(Les lots suivants sont détaillés au fil de l'avancement.)
+Hors jalon, noté pour plus tard : CI/release Nitro (le `release.yml` hérité publierait une
+release « open-pod » sur un push vers `main`), liaison manette de la touche nitro, variante
+« vitesse de pointe après dégâts ».
+
+### Lot 1 — nitro de rattrapage
+
+Documentation : `docs/nitro/catch-up-nitro.md` (comportement, réglages, points d'intégration,
+déterminisme, scénarios de validation manuelle).
+
+Commits : `96be625` (crate `open-pod-nitro`, crochet physique, tests), `5970f64` (intégration
+jeu, `Hud::damage_place`, `layout_placement`).
+
+Tests exécutés le 13/12/2026 :
+
+| Commande | Résultat |
+| --- | --- |
+| `cargo fmt --all --check` | OK |
+| `cargo clippy -p open-pod-nitro -p open-pod-physics -p open-pod-hud -p open-pod-input --all-targets -- -D warnings` | OK, aucun avertissement |
+| `cargo test` sur les 13 crates compilables (12 amont + `open-pod-nitro`), sans données | **716 réussis, 0 échec** |
+| idem avec `OPEN_POD_DATA_DIR` (GOG FR, 3dfx) | 698 réussis, 18 échecs : **exactement les 18 de la baseline** (environnement) |
+| traces bit à bit `original_trace`, `collisions`, `objects` avec données | vertes |
+| `open-pod-physics --test nitro` (données) | AV1/BELTANE 125,0 → 136,6 km/h après 3 s avec +50 % |
+| `open-pod-nitro --test beltane` (données) | +7 m en 4 s ; voiture intacte identique au bit près |
+
+Non testé : compilation et clippy de `open-pod-render` et `apps/game`, essai en jeu.
 
 ---
 
 ## 3. Point de reprise
 
-- Branche courante : `feature/nitro-socle` (depuis `develop` à `b4ab0cb`).
-- Prochaine étape : voir le tableau du plan.
+- Branche courante : `feature/nitro-boost` (empilée sur `feature/nitro-socle`, depuis `develop`
+  à `b4ab0cb`). Rien n'est poussé sur `origin`.
+- Pour lancer les tests avec données sur ce poste :
+  `OPEN_POD_DATA_DIR="H:/GOG Games/POD GOLD/DATA" cargo test -p <crate>`.
+- Première action une fois B1 levé : `cargo clippy --workspace --all-targets -- -D warnings`
+  puis `cargo test --workspace`, corriger l'intégration du lot 1, puis la validation manuelle de
+  `docs/nitro/catch-up-nitro.md`.
+- Prochaine étape : lot 2.
