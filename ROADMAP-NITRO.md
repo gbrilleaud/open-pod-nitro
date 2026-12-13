@@ -23,6 +23,7 @@ Le projet part d’open-pod, la réimplémentation Rust du jeu. Le premier jalon
 - Commencer en course solo avec une jauge vide. La recharge devient disponible après un seuil de dégâts à régler. Un bouton consomme la charge pour ajouter brièvement du couple moteur. Placer la jauge près de l’indicateur de dégâts.
 - Pour le premier prototype, faire évoluer la charge au pas de la simulation. Prendre la vitesse de pointe avec le réglage de départ comme référence. Une recharge complète en 8 s à 300 km/h donnerait 6,4 s à 240 km/h et 9,6 s à 360 km/h. Utiliser la vitesse de pointe après dégâts comme variante de réglage à comparer si l’on veut accentuer le rattrapage.
 - Tester le seuil, la durée de poussée et le gain réel en sortie de virage. Vérifier notamment si provoquer un choc volontaire peut faire gagner du temps. [Physique, entrées et HUD d’open-pod](https://github.com/wberger/open-pod#layout)
+- *Ajout de Guillaume, 13 décembre 2026.* À l’activation, émettre un nuage de fumée derrière la voiture avec une petite flamme à l’échappement. Choisir l’effet parmi plusieurs variantes présentées. Mutualiser le moteur de particules avec les étincelles et débris des chocs (section 3).
 
 # 3. Chocs, débris et bruit des moteurs
 

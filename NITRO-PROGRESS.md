@@ -56,8 +56,8 @@ Workspace Cargo (Rust 2024, `rust-version` 1.92, CI en 1.99.1), 15 crates et 3 a
 | `cargo fmt --all --check` | OK |
 | `cargo test` sur les 12 crates sans dépendance native, sans données | **696 réussis, 0 échec** |
 | idem avec `OPEN_POD_DATA_DIR` = POD Gold GOG (FR, 3dfx seul) | 678 réussis, **18 échecs environnementaux** (voir ci-dessous) |
-| `open-pod-render`, `open-pod-video`, `apps/*` | **non compilables sur ce poste** (voir blocage B1) |
-| `cargo clippy` | non exécuté sur le workspace complet (même blocage) |
+| `open-pod-render`, `open-pod-video`, `apps/*` | non compilables au départ (blocage B1, levé le 13/12/2026) |
+| `cargo clippy` | non exécuté sur le workspace complet au départ (même blocage) |
 
 Les 18 échecs avec données réelles sont attendus pour cette copie du jeu : la copie GOG
 française ne contient que les fichiers 3dfx (`.BL4`, `.BV4`, `CHROME.CH4`) ; les tests exigent
@@ -67,14 +67,19 @@ poste ne contient la variante Software.
 
 ### Blocages
 
-- **B1 — chaîne native Windows incomplète.** `raylib-sys` et `ffmpeg-sys-next` exécutent
-  `bindgen`, qui exige `libclang.dll` (absent du poste ; Visual Studio 2022 n'a que
-  `clang-format`/`clang-tidy`). `ffmpeg-sys-next` exige aussi les en-têtes et bibliothèques
-  d'import FFmpeg 9.1 (`FFMPEG_DIR`). CMake est disponible dans Visual Studio
-  (`Common7/IDE/CommonExtensions/Microsoft/CMake`). La WSL Ubuntu 24.04 présente a
-  `clang`, `cmake` et `cargo` mais pas `libclang-dev`, `libudev-dev`, `libgl1-mesa-dev` ni
-  FFmpeg. Installer ces outils demande l'accord de Guillaume (CLAUDE.md §7.2). Conséquence :
-  les points d'intégration raylib et `apps/game` ne peuvent être ni compilés ni lancés ici.
+- **B1 — chaîne native Windows incomplète — levé le 13/12/2026.** `raylib-sys` et
+  `ffmpeg-sys-next` exécutent `bindgen` (exige `libclang.dll`) et `ffmpeg-sys-next` exige les
+  en-têtes et bibliothèques d'import FFmpeg 9.1. Avec l'accord de Guillaume, installés par
+  winget : `LLVM.LLVM` 23.1.7 (`C:/Program Files/LLVM`) et `Gyan.FFmpeg.Shared` 9.1 (build
+  « full shared », GPL, avec `.lib` MSVC ; sert uniquement à compiler et tester sur ce poste,
+  jamais redistribué — les paquets restent construits par `packaging/ffmpeg.sh`, LGPL).
+  Variables pour compiler (non persistées dans le système) :
+  `LIBCLANG_PATH=C:/Program Files/LLVM/bin`,
+  `FFMPEG_DIR=%LOCALAPPDATA%/Microsoft/WinGet/Packages/Gyan.FFmpeg.Shared_…/ffmpeg-9.1-full_build-shared`,
+  et dans `PATH` : le `bin` de cmake de Visual Studio
+  (`Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin`) et le `bin` de FFmpeg (DLL pour
+  les tests). En debug, l'éditeur de liens MSVC signale `LNK4098 MSVCRTD` pour raylib
+  (avertissement de l'éditeur de liens, sans effet sur les tests, non bloquant pour clippy).
 
 ---
 
@@ -87,14 +92,17 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | Lot | Branche | Contenu | Statut |
 | --- | --- | --- | --- |
 | 0 | `feature/nitro-socle` | CLAUDE.md, ROADMAP-NITRO.md, ce journal | **terminé** |
-| 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **non compilée** (B1) |
+| 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **compilée** (clippy OK), **pas encore essayée en jeu** |
 | 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil `nitro-pack` (export des pages d'origine, tunnel, pack de test) | **terminé et testé** (partie hors rendu) |
-| 3 | à créer | rendu : atlas HD et shader de normales (piste Beltane, tunnel) | **bloqué** (B1 : rien de graphique ne compile ici) |
+| 3 | à créer | rendu : atlas HD et shader de normales (piste Beltane, tunnel) | à faire (B1 levé) |
 | 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
 
-Hors jalon, noté pour plus tard : CI/release Nitro (le `release.yml` hérité publierait une
-release « open-pod » sur un push vers `main`), liaison manette de la touche nitro, variante
-« vitesse de pointe après dégâts ».
+| CI | `feature/nitro-ci` (depuis `develop`, indépendante) | `release.yml` déclenché à la main seulement (`workflow_dispatch`, depuis `main`), titre « Open-Pod Nitro » ; `ci.yml` vérifie aussi les push sur `main` | **fait**, non exécuté (rien n'est poussé) |
+| 1 bis | à créer | effet visuel du nitro : fumée + petite flamme, moteur de particules partagé avec les futurs étincelles/débris des chocs | conception dans `docs/nitro/particles.md` ; **variante à choisir par Guillaume** (A discrète, B arcade, C postcombustion) |
+
+Hors jalon, noté pour plus tard : liaison manette de la touche nitro, variante « vitesse de
+pointe après dégâts », étincelles et débris des chocs (roadmap §3, sur le même moteur de
+particules).
 
 ### Lot 1 — nitro de rattrapage
 
@@ -116,7 +124,15 @@ Tests exécutés le 13/12/2026 :
 | `open-pod-physics --test nitro` (données) | AV1/BELTANE 125,0 → 136,6 km/h après 3 s avec +50 % |
 | `open-pod-nitro --test beltane` (données) | +7 m en 4 s ; voiture intacte identique au bit près |
 
-Non testé : compilation et clippy de `open-pod-render` et `apps/game`, essai en jeu.
+Après levée de B1 (13/12/2026), sur `feature/nitro-hd-pack` (contient les lots 1 et 2) :
+
+| Commande | Résultat |
+| --- | --- |
+| `cargo clippy --workspace --all-targets -- -D warnings` | OK, aucun avertissement (le code d'intégration du lot 1 compile sans retouche) |
+| `cargo test --workspace` sans données | **901 réussis, 0 échec** |
+| idem avec `OPEN_POD_DATA_DIR` (GOG FR, 3dfx) | 883 réussis, 18 échecs : **les 18 de la baseline** |
+
+Non testé : essai en jeu du nitro (touche, jauge, gain) — validation manuelle à faire.
 
 ### Lot 2 — packs de textures HD (partie hors rendu)
 
@@ -150,14 +166,13 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
   le commit de documentation du lot 2.
 - Pour les tests avec données sur ce poste :
   `OPEN_POD_DATA_DIR="H:/GOG Games/POD GOLD/DATA" cargo test -p <crate>`.
-- **Décision attendue de Guillaume (B1)** : autoriser l'installation de libclang (LLVM) et la
-  mise à disposition des bibliothèques de développement FFmpeg 9.1 pour MSVC, ou l'installation
-  des paquets de développement dans la WSL Ubuntu, ou l'envoi d'une branche Nitro sur `origin`
-  pour que la CI compile. Sans l'un d'eux, aucune partie graphique ne peut être vérifiée.
-- Une fois B1 levé, dans l'ordre :
-  1. `cargo clippy --workspace --all-targets -- -D warnings` puis `cargo test --workspace` ;
-     corriger l'intégration du lot 1 si besoin ;
-  2. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
+- B1 levé (voir §1). Environnement de compilation : variables `LIBCLANG_PATH`, `FFMPEG_DIR`
+  et `PATH` décrites dans B1.
+- **Décision attendue de Guillaume** : variante de l'effet du nitro (A, B ou C).
+- Suite, dans l'ordre :
+  1. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
+  2. moteur de particules partagé et effet du nitro dans la variante choisie
+     (`docs/nitro/particles.md`) ;
   3. lot 3 : chargement du pack et shader de normales (conception dans
      `docs/nitro/hd-texture-packs.md`), comparaison des trois versions dans le tunnel, captures ;
   4. lot 4 : voiture HD.
