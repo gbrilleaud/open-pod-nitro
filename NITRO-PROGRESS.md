@@ -88,7 +88,7 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | --- | --- | --- | --- |
 | 0 | `feature/nitro-socle` | CLAUDE.md, ROADMAP-NITRO.md, ce journal | **terminé** |
 | 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **non compilée** (B1) |
-| 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil d'export des pages d'origine et des ressources de test | à faire |
+| 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil `nitro-pack` (export des pages d'origine, tunnel, pack de test) | **terminé et testé** (partie hors rendu) |
 | 3 | à créer | rendu : atlas HD et shader de normales (piste Beltane, tunnel) | **bloqué** (B1 : rien de graphique ne compile ici) |
 | 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
 
@@ -118,15 +118,46 @@ Tests exécutés le 13/12/2026 :
 
 Non testé : compilation et clippy de `open-pod-render` et `apps/game`, essai en jeu.
 
+### Lot 2 — packs de textures HD (partie hors rendu)
+
+Documentation : `docs/nitro/hd-texture-packs.md` (format, outil, trois versions à comparer,
+conception du rendu du lot 3).
+
+Commit : `af6900a`. Nouvelle dépendance : `png` 0.18 (MIT/Apache-2.0, Rust pur ; entraîne
+`flate2`, `fdeflate`, `miniz_oxide`, `crc32fast`, `bitflags`, toutes sous licences admises par
+`deny.toml`). `cargo deny` n'a pas été exécuté (outil absent du poste).
+
+Tests exécutés le 13/12/2026 :
+
+| Commande | Résultat |
+| --- | --- |
+| `cargo test -p open-pod-nitro` sans données | 24 tests unitaires réussis |
+| idem avec données | + 2 tests Beltane réussis (dont composition d'un atlas HD réel de `N_BELTAN`) |
+| `cargo clippy -p open-pod-nitro -p nitro-pack --all-targets -- -D warnings` | OK |
+| `nitro-pack chapters / tunnel / export / reference` sur Beltane (BL4) | OK : 5 pages 256², secteurs du tunnel 0, 6, 7, 69, 78 ; carte de normales de test vérifiée visuellement |
+
+Ressources : aucune ressource HD définitive. Le pack de test est dérivé localement des
+données du jeu (non versionné, non redistribuable). Les packs libres de la roadmap n'ont pas
+été téléchargés (accord requis).
+
 ---
 
 ## 3. Point de reprise
 
-- Branche courante : `feature/nitro-boost` (empilée sur `feature/nitro-socle`, depuis `develop`
-  à `b4ab0cb`). Rien n'est poussé sur `origin`.
-- Pour lancer les tests avec données sur ce poste :
+- Branche courante : `feature/nitro-hd-pack`, empilée sur `feature/nitro-boost`, elle-même sur
+  `feature/nitro-socle` (depuis `develop` à `b4ab0cb`). Rien n'est poussé sur `origin`.
+- Commits Nitro : `841b2a3` (socle), `96be625` + `5970f64` + `04f129c` (nitro), `af6900a` +
+  le commit de documentation du lot 2.
+- Pour les tests avec données sur ce poste :
   `OPEN_POD_DATA_DIR="H:/GOG Games/POD GOLD/DATA" cargo test -p <crate>`.
-- Première action une fois B1 levé : `cargo clippy --workspace --all-targets -- -D warnings`
-  puis `cargo test --workspace`, corriger l'intégration du lot 1, puis la validation manuelle de
-  `docs/nitro/catch-up-nitro.md`.
-- Prochaine étape : lot 2.
+- **Décision attendue de Guillaume (B1)** : autoriser l'installation de libclang (LLVM) et la
+  mise à disposition des bibliothèques de développement FFmpeg 9.1 pour MSVC, ou l'installation
+  des paquets de développement dans la WSL Ubuntu, ou l'envoi d'une branche Nitro sur `origin`
+  pour que la CI compile. Sans l'un d'eux, aucune partie graphique ne peut être vérifiée.
+- Une fois B1 levé, dans l'ordre :
+  1. `cargo clippy --workspace --all-targets -- -D warnings` puis `cargo test --workspace` ;
+     corriger l'intégration du lot 1 si besoin ;
+  2. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
+  3. lot 3 : chargement du pack et shader de normales (conception dans
+     `docs/nitro/hd-texture-packs.md`), comparaison des trois versions dans le tunnel, captures ;
+  4. lot 4 : voiture HD.
