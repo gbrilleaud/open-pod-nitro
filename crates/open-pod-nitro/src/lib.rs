@@ -5,6 +5,8 @@
 //! - [`boost`]: the catch-up nitro of solo races, stepped with the physics.
 //! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
+//! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
+//!   crashes' sparks and debris); visual only.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
 //! - [`png_io`]: the packs' PNG pictures.
 //!
@@ -14,10 +16,12 @@
 pub mod boost;
 pub mod config;
 pub mod gauge;
+pub mod particles;
 pub mod png_io;
 pub mod texture_pack;
 
 pub use boost::{CatchUpBoost, Gauge, damage_per_mille};
 pub use config::{BoostTuning, ConfigError, NitroConfig};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
+pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use texture_pack::{HdAtlas, Manifest, PackError, PageEntry, TexturePack};

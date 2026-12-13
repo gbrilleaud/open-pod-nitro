@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare, Occluders,
-    Viewport,
+    CarLook, FlareView, GpuParticles, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack,
+    LensFlare, Occluders, Viewport,
 };
 use raylib::prelude::*;
 
@@ -46,6 +46,8 @@ pub(crate) struct Graphics<'a> {
     trails: Vec<(GpuSkidMarks, GpuSmoke)>,
     /// The tick the skid marks and smoke were last moved for.
     trails_tick: Option<u32>,
+    /// Open-Pod Nitro: the sprite of the nitro's flame and smoke.
+    particles: GpuParticles,
     lighting: CarLighting,
     profile: RenderProfile,
     /// The tick and the human whose view the cars were last lit for.
@@ -292,6 +294,7 @@ impl<'a> Graphics<'a> {
             sky,
             trails,
             trails_tick: None,
+            particles: GpuParticles::upload(rl, thread)?,
             lighting: CarLighting::new(track),
             profile,
             lit_for: None,
@@ -604,6 +607,11 @@ impl<'a> Graphics<'a> {
             }
             for (_, smoke) in &mut self.trails {
                 smoke.draw(&mut d3);
+            }
+            // Open-Pod Nitro: the nitro's flame and smoke.
+            if let Some(nitro) = &session.nitro {
+                self.particles
+                    .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
             }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);

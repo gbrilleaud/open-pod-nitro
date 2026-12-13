@@ -98,7 +98,7 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
 
 | CI | `feature/nitro-ci` (depuis `develop`, indépendante) | `release.yml` déclenché à la main seulement (`workflow_dispatch`, depuis `main`), titre « Open-Pod Nitro » ; `ci.yml` vérifie aussi les push sur `main` | **fait**, non exécuté (rien n'est poussé) |
-| 1 bis | à créer | effet visuel du nitro : fumée + petite flamme, moteur de particules partagé avec les futurs étincelles/débris des chocs | conception dans `docs/nitro/particles.md` ; **variante à choisir par Guillaume** (A discrète, B arcade, C postcombustion) |
+| 1 bis | `feature/nitro-particles` (sur `feature/nitro-hd-pack`) | effet visuel du nitro, variante C « postcombustion » choisie par Guillaume : moteur de particules partagé (futurs étincelles/débris), flamme + fumée à l'échappement | **implémenté, testé, vu en jeu sur capture** ; réglage fin à valider par Guillaume |
 
 Hors jalon, noté pour plus tard : liaison manette de la touche nitro, variante « vitesse de
 pointe après dégâts », étincelles et débris des chocs (roadmap §3, sur le même moteur de
@@ -168,11 +168,13 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
   `OPEN_POD_DATA_DIR="H:/GOG Games/POD GOLD/DATA" cargo test -p <crate>`.
 - B1 levé (voir §1). Environnement de compilation : variables `LIBCLANG_PATH`, `FFMPEG_DIR`
   et `PATH` décrites dans B1.
-- **Décision attendue de Guillaume** : variante de l'effet du nitro (A, B ou C).
+- Effet du nitro : variante C retenue et implémentée (branche `feature/nitro-particles`).
+  Workspace au 13/12/2026 sur cette branche : fmt OK, clippy `-D warnings` OK, tests 908
+  réussis sans données ; avec données 890 réussis et les 18 échecs de la baseline. Captures
+  en jeu dans le dossier temporaire de session (non versionnées : images du jeu).
 - Suite, dans l'ordre :
   1. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
-  2. moteur de particules partagé et effet du nitro dans la variante choisie
-     (`docs/nitro/particles.md`) ;
+  2. retour de Guillaume sur l'allure de la flamme et de la fumée en jeu ;
   3. lot 3 : chargement du pack et shader de normales (conception dans
      `docs/nitro/hd-texture-packs.md`), comparaison des trois versions dans le tunnel, captures ;
   4. lot 4 : voiture HD.

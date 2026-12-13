@@ -74,6 +74,10 @@ codée.
 | `apps/game/src/session.rs` | champ `Session::nitro`, pas nitro avant le tick du joueur 1 | +9 lignes |
 | `apps/game/src/race_loop.rs` | création dans `new_session`, verrou des records, lecture de la touche | +8 lignes |
 | `apps/game/src/hud.rs` | dessin de la jauge après le HUD de la vue | +7 lignes |
+| `crates/open-pod-nitro/src/particles.rs` | moteur de particules, recettes flamme et fumée, position de l'échappement | Nitro uniquement |
+| `open-pod-render/src/particles.rs` | `GpuParticles` : sprites ronds face à la caméra | nouveau fichier |
+| `apps/game/src/race_render.rs` | téléversement de `GpuParticles`, dessin après la fumée des pneus | +8 lignes |
+| `apps/game/src/session.rs` | `Session::blend` (position entre deux ticks) | +5 lignes |
 
 Choix autonomes :
 
@@ -114,10 +118,20 @@ Exécutés (Windows, MSVC, rustc 1.99.1), voir `NITRO-PROGRESS.md` pour les rés
 - `open-pod-hud/tests/nitro.rs` (données) : `damage_place` correspond au tracé de l'indicateur
   (boîte 49 × 65 à (569, 288), côté droit, moitié basse).
 
-Non exécuté : compilation de `open-pod-render` et `apps/game`, clippy sur ces crates, essai en
-jeu (blocage B1).
+- Effet visuel (`particles.rs`, 6 tests unitaires ; `beltane.rs` avec données) : cône et
+  vitesses des jets, fin de vie, fumée qui monte, ralentit, grossit et pâlit, fractions et vitesse
+  de l'émetteur, ordre de dessin, plafond de 1 024 particules ; sur BELTANE, l'échappement est
+  derrière la voiture, la flamme la suit (~1,5 unité) et la fumée traîne derrière (~7 unités).
 
-## Validation manuelle à faire (dès que le jeu compile)
+Compilation, clippy et tests de tout le workspace : OK depuis la levée du blocage B1.
+
+**Capture en jeu** (13/12/2026, Beltane, AV1, `--race --drive-ticks 900 --screenshot-every 60`,
+Espace envoyé par script, `nitro.toml` d'essai `charge_seconds = 0.5`, `boost_seconds = 4`) : la
+jauge s'affiche bien à droite de l'indicateur (cyan quand pleine, blanche pendant la poussée) ;
+la flamme bleu-blanc et la traînée de fumée claire sortent à l'arrière pendant la poussée. Les
+captures contiennent des images du jeu : non versionnées.
+
+## Validation manuelle à faire
 
 1. `open-pod --race --track BELTANE --damage local --save-dir <dossier d'essai>` : la jauge grise
    apparaît à droite de l'indicateur de dégâts, ne bouge pas avant le départ.

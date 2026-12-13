@@ -1307,6 +1307,11 @@ impl Session {
         !self.humans[human].camera.hides_car()
     }
 
+    /// Open-Pod Nitro: how far between the last two ticks the cars are drawn now.
+    pub(crate) fn blend(&self) -> f32 {
+        self.clock.blend()
+    }
+
     /// A human's car to draw now, between the last two ticks.
     pub(crate) fn car_pose(&self, human: usize) -> CarPose {
         let pose = &self.humans[human].pose;

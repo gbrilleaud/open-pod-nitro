@@ -6,9 +6,12 @@
 use open_pod_data::{DirSource, GameData};
 use open_pod_hud::{Hud, Players, RaceState};
 use open_pod_input::Key;
-use open_pod_nitro::{CatchUpBoost, Gauge, NitroConfig, Rect, gauge_draw};
+use open_pod_mesh::coords::from_pod_f32;
+use open_pod_nitro::{
+    Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, exhaust, gauge_draw,
+};
 use open_pod_physics::{Car, RunKind};
-use open_pod_render::Viewport;
+use open_pod_render::{ParticleSprite, Viewport};
 use raylib::prelude::*;
 
 use crate::{RaceMode, RaceSetup};
@@ -24,6 +27,9 @@ pub(crate) struct SoloNitro {
     key: Key,
     /// The key went down since the last tick.
     fire: bool,
+    /// The flame and smoke at the exhaust while the nitro runs: visual only.
+    exhaust: Emitter,
+    particles: Particles,
 }
 
 impl SoloNitro {
@@ -74,6 +80,8 @@ impl SoloNitro {
             boost,
             key: tuning.key,
             fire: false,
+            exhaust: Emitter::nitro(),
+            particles: Particles::new(),
         })
     }
 
@@ -86,7 +94,8 @@ impl SoloNitro {
     }
 
     /// Before player 1's tick: the nitro's tick, its drive share into the car. Nothing charges
-    /// or fires before the start.
+    /// or fires before the start. While it runs, the exhaust throws flame and smoke; the
+    /// particles move on every tick, so they clear once it stops.
     pub(crate) fn step(&mut self, car: &mut Car, started: bool) {
         let fire = std::mem::take(&mut self.fire);
         car.drive_boost = if started {
@@ -94,6 +103,27 @@ impl SoloNitro {
         } else {
             open_pod_math::Fixed::ZERO
         };
+        if car.drive_boost > open_pod_math::Fixed::ZERO {
+            let (at, blow) = exhaust(car);
+            self.exhaust.emit(&mut self.particles, at, blow);
+        } else {
+            self.exhaust.pause();
+        }
+        self.particles.step();
+    }
+
+    /// The flame and smoke to draw, in renderer space, `blend` of the way between the last two
+    /// ticks as the cars are drawn. They were thrown before the last tick and moved with it, a
+    /// tick ahead of the car drawn at `blend`, hence the step back.
+    pub(crate) fn sprites(&self, blend: f32) -> impl Iterator<Item = ParticleSprite> + '_ {
+        self.particles
+            .sprites(blend - 1.0)
+            .map(|sprite| ParticleSprite {
+                center: from_pod_f32(sprite.pos),
+                size: sprite.size,
+                rgba: sprite.rgba,
+                additive: sprite.blend == Blend::Additive,
+            })
     }
 
     /// The gauge's state with the car's damage.

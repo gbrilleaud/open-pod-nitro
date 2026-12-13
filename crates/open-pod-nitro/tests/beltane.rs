@@ -168,3 +168,48 @@ fn a_test_pack_replaces_a_route_page() {
     assert_eq!(hd.normal.get(10, 2 * hd_size + 10), FLAT_NORMAL);
     assert!((0..hd_size).any(|x| hd.normal.get(x, 3 * hd_size + 100) != FLAT_NORMAL));
 }
+
+/// The flame comes out at the back of the car, low, and blows backward; while the car drives,
+/// the flame keeps up with it and the smoke falls behind.
+#[test]
+fn the_exhaust_is_behind_the_car_and_its_flame_follows() {
+    use open_pod_nitro::{Emitter, Particles, exhaust};
+    let Some((mut car, world)) = beltane() else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let [forward, _, up] = car.rot.map(open_pod_math::FixedVec3::to_f32_array);
+    let dot = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
+    let centre = car.pos.to_f32_array();
+    let (at, blow) = exhaust(&car);
+    let offset: [f32; 3] = std::array::from_fn(|i| at[i] - centre[i]);
+    assert!(dot(offset, forward) < -0.5, "behind: {offset:?}");
+    assert!(dot(offset, up).abs() < 1.5, "near the chassis: {offset:?}");
+    assert!(dot(blow, forward) < -0.99);
+
+    let mut particles = Particles::new();
+    let mut emitter = Emitter::nitro();
+    for _ in 0..60 {
+        car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        let (at, blow) = exhaust(&car);
+        emitter.emit(&mut particles, at, blow);
+        particles.step();
+    }
+    let (at, _) = exhaust(&car);
+    let behind = |sprite: &open_pod_nitro::Sprite| {
+        -dot(std::array::from_fn(|i| sprite.pos[i] - at[i]), forward)
+    };
+    let flame = particles
+        .sprites(0.0)
+        .filter(|s| s.blend == open_pod_nitro::Blend::Additive)
+        .map(|s| behind(&s))
+        .fold(f32::MIN, f32::max);
+    let smoke = particles
+        .sprites(0.0)
+        .filter(|s| s.blend == open_pod_nitro::Blend::Alpha)
+        .map(|s| behind(&s))
+        .fold(f32::MIN, f32::max);
+    eprintln!("flame reaches {flame:.1} units behind, smoke {smoke:.1}");
+    assert!(flame > 0.0 && flame < 6.0, "{flame}");
+    assert!(smoke > flame, "{smoke} {flame}");
+}

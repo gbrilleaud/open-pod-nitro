@@ -17,6 +17,7 @@ mod fly_camera;
 mod gpu;
 mod hud;
 mod menu;
+mod particles;
 mod projection;
 mod sky;
 mod sprite;
@@ -33,6 +34,7 @@ pub use gpu::{
 };
 pub use hud::{GpuHud, layout_placement, layout_scale};
 pub use menu::{GpuMenu, menu_viewport};
+pub use particles::{GpuParticles, ParticleSprite};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;

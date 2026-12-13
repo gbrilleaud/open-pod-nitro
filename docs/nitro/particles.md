@@ -1,7 +1,8 @@
 # Particules : fumée et flamme du nitro, étincelles et débris des chocs
 
-Statut : **conception**, rien n'est implémenté. Demande de Guillaume du 13 décembre 2026
-(`ROADMAP-NITRO.md` §2) ; les étincelles et débris des chocs sont prévus au §3.
+Statut : **moteur et effet du nitro implémentés** (variante C, choisie par Guillaume le
+13 décembre 2026), testés et vus en jeu sur une capture ; réglage fin à valider par Guillaume.
+Étincelles et débris des chocs (`ROADMAP-NITRO.md` §3) : à faire, sur le même moteur.
 
 ## Ce qui existe dans open-pod
 
@@ -61,8 +62,36 @@ simulation (pas de l'image), donc l'effet a la même allure à 30 ou 144 images 
 - **B, arcade** : grosses bouffées sombres, flamme orange qui vacille, quelques étincelles.
 - **C, postcombustion** : cône de flamme bleu-blanc plus long, fumée claire qui se dissipe vite.
 
-Les trois ne diffèrent que par les réglages des recettes ; la variante retenue sera la valeur
-par défaut, les autres restent possibles via `nitro.toml`.
+Les trois ne diffèrent que par les réglages des recettes. **C est retenue** :
+`NITRO_FLAME` et `NITRO_SMOKE` dans `crates/open-pod-nitro/src/particles.rs`. Les recettes ne
+sont pas (encore) réglables dans `nitro.toml`.
+
+## Implémentation
+
+- `open-pod-nitro::particles` : `Particles` (particules vivantes, générateur xorshift à graine
+  fixe, plafond `MAX_PARTICLES` = 1 024), `Recipe`, `Emitter` (émission continue, fractions de
+  particule reportées d'un tick à l'autre, vitesse de l'émetteur déduite de son déplacement),
+  `exhaust` (milieu de l'essieu arrière, reculé d'un rayon de roue et relevé d'un demi : les
+  voitures POD n'ont pas d'échappement dans leurs données).
+- `open-pod-render::GpuParticles` : une texture ronde dégradée de 64², des billboards raylib,
+  profondeur testée sans écriture, mélange alpha puis additif.
+- `apps/game` : `SoloNitro::step` émet pendant la poussée et fait avancer les particules à
+  chaque tick ; `Graphics::draw_view` les dessine après la fumée des pneus. Les voitures
+  dessinées sont interpolées entre les deux derniers ticks : les particules, émises avant le
+  dernier, sont dessinées un tick en arrière pour rester collées à la voiture.
+
+Recettes de la variante C (unités ≈ mètres, vitesses par tick de ~1/60 s) :
+
+| | Flamme (additive) | Fumée (alpha) |
+| --- | --- | --- |
+| par tick | 8 | 3 |
+| vie (ticks) | 10–15 | 30–45 |
+| vitesse de jet | 0,12–0,20 | 0,04–0,08 |
+| demi-angle du cône | 0,12 rad | 0,5 rad |
+| vitesse héritée de la voiture | 100 % | 50 % |
+| taille début → fin | 0,8 → 0,15 | 0,5 → 2,2 |
+| couleur | blanc bleuté → bleu | gris clair |
+| opacité initiale | 1 | 0,5 |
 
 ## Coût et performances
 
