@@ -34,6 +34,7 @@ mod net_meet;
 mod net_race;
 mod net_start;
 mod net_watch;
+mod nitro;
 mod pads;
 mod race_loop;
 mod race_render;

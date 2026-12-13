@@ -282,6 +282,13 @@ impl GameHud {
             let frame = view.hud.frame(&state, self.dt);
             let seat = view.hud.seat();
             self.gpu.draw(d, viewport, seat, view.hud.fonts(), &frame);
+            // Open-Pod Nitro: the nitro gauge, while the view shows player 1's own car.
+            if let Some(nitro) = &session.nitro
+                && session.watched(human) == 0
+            {
+                let car = &session.cars[0];
+                nitro.draw(d, viewport, &view.hud, &state.race, car, session.ticks);
+            }
         }
     }
 }

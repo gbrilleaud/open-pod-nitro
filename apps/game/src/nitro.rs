@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Open-Pod Nitro in the game: the catch-up nitro of solo single races (`open-pod-nitro`), its
+//! key and its gauge beside the HUD's damage outline. The race keeps it in
+//! [`Session::nitro`](crate::session::Session); without it a race is open-pod's.
+
+use open_pod_data::{DirSource, GameData};
+use open_pod_hud::{Hud, Players, RaceState};
+use open_pod_input::Key;
+use open_pod_nitro::{CatchUpBoost, Gauge, NitroConfig, Rect, gauge_draw};
+use open_pod_physics::{Car, RunKind};
+use open_pod_render::Viewport;
+use raylib::prelude::*;
+
+use crate::{RaceMode, RaceSetup};
+
+/// Ticks a full gauge's blink lasts.
+const BLINK_TICKS: u32 = 15;
+
+/// Player 1's nitro in a solo single race.
+#[derive(Clone, Debug)]
+pub(crate) struct SoloNitro {
+    boost: CatchUpBoost,
+    /// The key that fires it.
+    key: Key,
+    /// The key went down since the last tick.
+    fire: bool,
+}
+
+impl SoloNitro {
+    /// The nitro for a race, if the race is one: a single race (not a test drive, Time Attack,
+    /// championship, network or split screen race), with the nitro on in `nitro.toml`. `car` is
+    /// player 1's, set up and on the grid.
+    pub(crate) fn for_race(
+        data: &GameData<DirSource>,
+        setup: &RaceSetup,
+        views: usize,
+        car: &Car,
+    ) -> Option<Self> {
+        let solo = setup.mode == RaceMode::Race
+            && setup.kind == RunKind::Race
+            && setup.championship.is_none()
+            && setup.network.is_none()
+            && setup.second.is_none()
+            && setup.players == Players::One
+            && views == 1;
+        if !solo {
+            return None;
+        }
+        let config = match data.save_path(open_pod_nitro::config::FILE_NAME) {
+            Some(path) => {
+                let dir = path.parent().map(std::path::Path::to_path_buf)?;
+                NitroConfig::load_or_default(&dir)
+            }
+            None => NitroConfig::default(),
+        };
+        let tuning = config.boost;
+        if !tuning.enabled {
+            return None;
+        }
+        let Some(top) = car.geared_top_speed() else {
+            log::warn!("Nitro: the car has no gears; no nitro");
+            return None;
+        };
+        let boost = CatchUpBoost::new(&tuning, top, car.damage.mode);
+        log::info!(
+            "Nitro: catch-up nitro on {} ({:.0} km/h geared top speed: full in {} ticks), from \
+             {} % damage",
+            tuning.key,
+            top * 3.6,
+            boost.ticks_to_full(),
+            tuning.damage_threshold
+        );
+        Some(Self {
+            boost,
+            key: tuning.key,
+            fire: false,
+        })
+    }
+
+    /// Reads the nitro key this frame; a press waits for the next tick.
+    pub(crate) fn poll(&mut self, rl: &RaylibHandle) {
+        let key = raylib::core::input::key_from_i32(i32::from(self.key.code()));
+        if key.is_some_and(|key| rl.is_key_pressed(key)) {
+            self.fire = true;
+        }
+    }
+
+    /// Before player 1's tick: the nitro's tick, its drive share into the car. Nothing charges
+    /// or fires before the start.
+    pub(crate) fn step(&mut self, car: &mut Car, started: bool) {
+        let fire = std::mem::take(&mut self.fire);
+        car.drive_boost = if started {
+            self.boost.step(fire, &car.damage)
+        } else {
+            open_pod_math::Fixed::ZERO
+        };
+    }
+
+    /// The gauge's state with the car's damage.
+    pub(crate) fn gauge(&self, car: &Car) -> Gauge {
+        self.boost.gauge(&car.damage)
+    }
+
+    /// Draws the gauge beside player 1's damage outline, while the outline shows; `ticks`, the
+    /// race's, time the full gauge's blink.
+    pub(crate) fn draw(
+        &self,
+        d: &mut impl RaylibDraw,
+        viewport: Viewport,
+        hud: &Hud,
+        race: &RaceState,
+        car: &Car,
+        ticks: u32,
+    ) {
+        let Some(place) = hud.damage_place(race) else {
+            return;
+        };
+        let (x0, y0, scale) =
+            open_pod_render::layout_placement(viewport, hud.seat(), place.anchor, place.edge);
+        let outline = Rect {
+            x: place.x as f32,
+            y: (place.y - place.height) as f32,
+            width: place.width as f32,
+            height: place.height as f32,
+        };
+        let blink = (ticks / BLINK_TICKS) % 2 == 1;
+        let draw = gauge_draw(outline, self.gauge(car), blink);
+        for (rect, [r, g, b, a]) in [(draw.frame, draw.frame_color), (draw.fill, draw.fill_color)] {
+            if rect.height <= 0.0 {
+                continue;
+            }
+            let screen = Rectangle::new(
+                x0 + rect.x * scale,
+                y0 + rect.y * scale,
+                rect.width * scale,
+                rect.height * scale,
+            );
+            d.draw_rectangle_rec(screen, Color::new(r, g, b, a));
+        }
+    }
+}

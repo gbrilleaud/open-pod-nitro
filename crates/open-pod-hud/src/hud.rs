@@ -155,6 +155,24 @@ pub struct TextDraw {
 
 /// Solid.
 pub const OPAQUE: u8 = u8::MAX;
+
+/// Open-Pod Nitro: where the damage outline stands: its glyph from `(x, y)` up, `width` ×
+/// `height` layout pixels, kept to `anchor`'s side and `edge`'s half as its draws are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DamagePlace {
+    /// Left.
+    pub x: i32,
+    /// Bottom: a full-size glyph stands on it.
+    pub y: i32,
+    /// Width.
+    pub width: i32,
+    /// Height.
+    pub height: i32,
+    /// The side it keeps to.
+    pub anchor: Anchor,
+    /// The half it keeps to.
+    pub edge: Edge,
+}
 /// A toggled element fades in or out over this long (past `0xFFFF`).
 const FADE_TIME: Fixed = Fixed::ONE;
 
@@ -537,6 +555,33 @@ impl Hud {
             .iter()
             .find(|e| e.class == ElementClass::Damage)?;
         mark_look(e, mark)
+    }
+
+    /// Open-Pod Nitro: the box of the player's damage outline in the layout, with the side and
+    /// half it keeps to, for the nitro gauge beside it; `None` without the outline, or while it
+    /// is hidden.
+    #[must_use]
+    pub fn damage_place(&self, race: &crate::state::RaceState) -> Option<DamagePlace> {
+        let e = (self.elements.iter()).find(|e| e.class == ElementClass::Damage && e.visible)?;
+        let bare = crate::state::RaceState {
+            damage: Vec::new(),
+            ..race.clone()
+        };
+        let mut out = Vec::new();
+        self.damage(e, &bare, &mut out);
+        let outline = out.last()?;
+        let (width, height) = self
+            .fonts
+            .get(outline.font)
+            .measure(&outline.text, outline.size);
+        Some(DamagePlace {
+            x: e.x,
+            y: e.y,
+            width,
+            height,
+            anchor: Anchor::of(e.x),
+            edge: Edge::of(e.y, self.seat.layout_height()),
+        })
     }
 
     /// The player's key combinations, such as `["F4"]`, and the elements each one toggles.

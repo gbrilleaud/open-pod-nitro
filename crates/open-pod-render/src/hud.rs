@@ -177,6 +177,14 @@ pub fn layout_scale(view: Viewport, seat: Seat) -> f32 {
     scale(view, seat)
 }
 
+/// Open-Pod Nitro: where layout drawings kept to `anchor`'s side and `edge`'s half land in a
+/// view, as the HUD's texts do: `screen = offset + layout · scale`, as `(offset x, offset y,
+/// scale)`.
+#[must_use]
+pub fn layout_placement(view: Viewport, seat: Seat, anchor: Anchor, edge: Edge) -> (f32, f32, f32) {
+    placement(view, seat, (anchor, edge))
+}
+
 /// The layout's scale in a view: by the view's height, as far as the layout squeezed to its
 /// least width fits the view's width. Each text keeps to its anchor's edge, so a layout wider
 /// than the view brings its corners together.

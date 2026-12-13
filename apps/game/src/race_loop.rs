@@ -543,6 +543,9 @@ impl RaceLoop {
             }
         }
         self.hud.handle_keys(rl);
+        if let Some(nitro) = &mut session.nitro {
+            nitro.poll(rl);
+        }
         let keys = input::view_keys(rl, setup.language);
         if alone && keys.watch_first {
             session.watch_next(0, ViewSwitch::ByCar);
@@ -742,6 +745,11 @@ fn new_session(
     );
     session.ghosts = ghosts::Ghosts::start(lineup.ghost_runs, setup, difficulty, lineup.damage);
     session.records = race_records(data, lineup.course, setup, lineup.track, &session)?;
+    // Open-Pod Nitro: the catch-up nitro in a solo single race; its times are not records.
+    session.nitro = crate::nitro::SoloNitro::for_race(data, setup, lineup.views, &session.cars[0]);
+    if session.nitro.is_some() {
+        session.records_locked = true;
+    }
     if setup.mode == RaceMode::TestDrive {
         session.start_at_once();
     }

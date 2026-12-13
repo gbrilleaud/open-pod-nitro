@@ -239,6 +239,8 @@ pub(crate) struct Session {
     pub(crate) records: Records,
     /// Nothing is saved to the records: the `RACE` cheat's.
     pub(crate) records_locked: bool,
+    /// Open-Pod Nitro: player 1's catch-up nitro, in a solo single race only.
+    pub(crate) nitro: Option<crate::nitro::SoloNitro>,
     /// The `CRASH` code's: off, no collisions and no damage, for this race.
     collisions: Collisions,
     /// The records and bests that fell since the HUD last took them.
@@ -312,6 +314,7 @@ impl Session {
             race_time: Fixed::ZERO,
             records: Records::default(),
             records_locked: false,
+            nitro: None,
             collisions: Collisions::On,
             new_bests: Vec::new(),
             ghosts: Ghosts::default(),
@@ -536,6 +539,12 @@ impl Session {
         for (racer, steered) in steered.into_iter().enumerate() {
             let human = &mut self.humans[racer];
             let (input, analog) = (human.latch.take(), human.latch.analog());
+            // Open-Pod Nitro: the catch-up nitro's tick, before its car's.
+            if racer == 0
+                && let Some(nitro) = &mut self.nitro
+            {
+                nitro.step(&mut self.cars[0], self.started);
+            }
             match steered {
                 Some(controls) => self.cars[racer].tick_steered(controls, &self.world, TICK_DT),
                 None => self.cars[racer].tick_with(input, analog, &self.world, TICK_DT),

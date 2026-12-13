@@ -14,8 +14,9 @@ pub mod time;
 
 pub use fonts::{FontId, HudFont, HudFonts, PlacedGlyph, TextSize};
 pub use hud::{
-    Anchor, DebugKeys, Edge, GapRequests, Hud, HudFrame, HudSetup, HudTexts, LAYOUT_HEIGHT,
-    LAYOUT_WIDTH, LapMessage, MapMode, ModeWord, OPAQUE, Seat, SpeedUnit, TextDraw, Visibility,
+    Anchor, DamagePlace, DebugKeys, Edge, GapRequests, Hud, HudFrame, HudSetup, HudTexts,
+    LAYOUT_HEIGHT, LAYOUT_WIDTH, LapMessage, MapMode, ModeWord, OPAQUE, Seat, SpeedUnit, TextDraw,
+    Visibility,
 };
 pub use map::{LineDraw, MapPlayer, TrackMap};
 pub use state::{
