@@ -103,3 +103,68 @@ fn the_nitro_charges_fires_and_gains_ground() {
     assert_eq!(never, 0);
     assert_eq!(still.to_bits(), reference.to_bits());
 }
+
+/// A test pack for the route's page 3, made as `nitro-pack reference` makes it, gives an HD atlas
+/// twice the game's, with that page smooth and relieved and the others the game's.
+#[test]
+fn a_test_pack_replaces_a_route_page() {
+    use open_pod_mesh::{RgbaImage, TextureAtlas};
+    use open_pod_nitro::png_io::write_png;
+    use open_pod_nitro::texture_pack::{
+        FLAT_NORMAL, Manifest, PageEntry, TexturePack, normals_from_brightness, smooth_enlarge,
+    };
+
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    let tracks = data.tracks(AssetVariant::Voodoo).expect("tracks");
+    let entry = tracks.iter().find(|t| t.id == "BELTANE").expect("BELTANE");
+    let track = data.load_track(entry).expect("track");
+    let chapter = &track.route.texture_name;
+    let atlas = TextureAtlas::from_chapter(Some(&track.route.textures));
+    let size = atlas.image().width();
+    let mut page = RgbaImage::filled(size, size, [0; 4]);
+    for y in 0..size {
+        for (x, pixel) in page.row_mut(y).iter_mut().enumerate() {
+            *pixel = atlas.image().get(x, 3 * size + y);
+        }
+    }
+
+    let dir = std::env::temp_dir().join("open-pod-nitro-beltane-pack");
+    let _ = std::fs::remove_dir_all(&dir);
+    let color = smooth_enlarge(&page, 2);
+    write_png(&dir.join("03.png"), &color).unwrap();
+    write_png(&dir.join("03_n.png"), &normals_from_brightness(&color, 2.0)).unwrap();
+    let manifest = Manifest {
+        name: "test".to_owned(),
+        scale: 2,
+        pages: vec![PageEntry {
+            chapter: chapter.to_lowercase(),
+            page: 3,
+            color: Some("03.png".into()),
+            normal: Some("03_n.png".into()),
+            roughness: None,
+        }],
+    };
+    let pack = TexturePack::new(&dir, manifest).unwrap();
+    let hd = pack
+        .hd_atlas(chapter, &atlas)
+        .unwrap()
+        .expect("page 3 replaced");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(hd.replaced, vec![3]);
+    assert_eq!(hd.color.width(), 2 * size);
+    assert_eq!(hd.color.height(), 2 * atlas.image().height());
+    let hd_size = 2 * size;
+    // Page 3 is the pack's, page 2 the game's enlarged, its normals flat.
+    assert_eq!(hd.color.get(10, 3 * hd_size + 10), color.get(10, 10));
+    assert_eq!(
+        hd.color.get(10, 2 * hd_size + 10),
+        atlas.image().get(5, 2 * size + 5)
+    );
+    assert_eq!(hd.normal.get(10, 2 * hd_size + 10), FLAT_NORMAL);
+    assert!((0..hd_size).any(|x| hd.normal.get(x, 3 * hd_size + 100) != FLAT_NORMAL));
+}

@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! HD texture packs (`ROADMAP-NITRO.md` §1): pictures outside the game's data that replace
+//! texture pages of the original, matched by a manifest. A page the manifest does not name
+//! keeps the game's texture.
+//!
+//! A pack is a folder with `pack.toml`:
+//!
+//! ```toml
+//! name = "Beltane, essai"
+//! scale = 4                 # every HD page is 4 × the original page (256 → 1024)
+//!
+//! [[page]]
+//! chapter = "BELTANE"       # the texture chapter's name, as `nitro-pack export` lists it
+//! page = 3                  # the page in that chapter, from 0
+//! color = "beltane/03.png"  # colour, optional
+//! normal = "beltane/03_n.png" # tangent-space normals, optional (flat without)
+//! roughness = "beltane/03_r.png" # optional, kept for the renderer to come
+//! ```
+//!
+//! Pages are what the game's faces address (a page index and texel corners), so a replaced
+//! page keeps every face's UVs: the HD atlas is the game's atlas `scale` times larger, laid out
+//! the same way, its UVs unchanged.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use open_pod_mesh::{Rgba, RgbaImage, TextureAtlas};
+use serde::{Deserialize, Serialize};
+
+use crate::png_io::{PngError, read_png};
+
+/// The manifest's file name in a pack's folder.
+pub const MANIFEST: &str = "pack.toml";
+/// The largest scale: 256-texel pages become 2048.
+pub const MAX_SCALE: u32 = 8;
+/// A flat normal: straight out of the surface.
+pub const FLAT_NORMAL: Rgba = [128, 128, 255, 255];
+/// Roughness where a pack gives none: fully rough, the game's matte look.
+pub const FULL_ROUGHNESS: Rgba = [255, 255, 255, 255];
+
+/// Why a pack could not be used.
+#[derive(Debug, thiserror::Error)]
+pub enum PackError {
+    /// The manifest could not be read.
+    #[error("{path}: {source}")]
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: std::io::Error,
+    },
+    /// The manifest is not valid.
+    #[error("{path}: {source}")]
+    Manifest {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: Box<toml::de::Error>,
+    },
+    /// The scale is not a power of two from 1 to [`MAX_SCALE`].
+    #[error("scale {0}: 1, 2, 4 or 8")]
+    Scale(u32),
+    /// A picture could not be read.
+    #[error(transparent)]
+    Png(#[from] PngError),
+    /// A picture is not the HD page's size.
+    #[error("{path}: {width} × {height}, the page needs {size} × {size}")]
+    Size {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+        /// The HD page's side.
+        size: usize,
+    },
+    /// The page is beyond the chapter's.
+    #[error("{chapter} has {count} pages: no page {page}")]
+    Page {
+        /// The chapter.
+        chapter: String,
+        /// The page asked for.
+        page: usize,
+        /// The pages it has.
+        count: usize,
+    },
+}
+
+/// `pack.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// What the pack is, for the log.
+    pub name: String,
+    /// HD pages are this many times the original's side.
+    pub scale: u32,
+    /// The replaced pages.
+    #[serde(default, rename = "page")]
+    pub pages: Vec<PageEntry>,
+}
+
+/// One replaced page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageEntry {
+    /// The texture chapter, by name; case does not matter.
+    pub chapter: String,
+    /// The page, from 0.
+    pub page: usize,
+    /// Colour, relative to the pack's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<PathBuf>,
+    /// Tangent-space normals (OpenGL convention, green up), relative to the pack's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<PathBuf>,
+    /// Roughness in the red channel, relative to the pack's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roughness: Option<PathBuf>,
+}
+
+/// A pack: its folder and its manifest.
+#[derive(Clone, Debug)]
+pub struct TexturePack {
+    root: PathBuf,
+    manifest: Manifest,
+}
+
+/// A chapter's atlases with a pack's pages: colour, normals and roughness, each the game's atlas
+/// `scale` times larger with the same layout, so the game's UVs address them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HdAtlas {
+    /// Colour: the pack's pages, the game's elsewhere (enlarged, texels kept sharp).
+    pub color: RgbaImage,
+    /// Normals: the pack's pages, flat elsewhere.
+    pub normal: RgbaImage,
+    /// Roughness: the pack's pages, fully rough elsewhere.
+    pub roughness: RgbaImage,
+    /// How much larger than the game's atlas.
+    pub scale: u32,
+    /// The pages the pack replaced, any of their pictures.
+    pub replaced: Vec<usize>,
+}
+
+impl TexturePack {
+    /// Reads `pack.toml` in `root`.
+    pub fn load(root: &Path) -> Result<Self, PackError> {
+        let path = root.join(MANIFEST);
+        let text = fs::read_to_string(&path).map_err(|source| PackError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        let manifest = toml::from_str(&text).map_err(|source| PackError::Manifest {
+            path,
+            source: Box::new(source),
+        })?;
+        Self::new(root, manifest)
+    }
+
+    /// A pack from its parts.
+    pub fn new(root: &Path, manifest: Manifest) -> Result<Self, PackError> {
+        let scale = manifest.scale;
+        if !(scale.is_power_of_two() && scale <= MAX_SCALE) {
+            return Err(PackError::Scale(scale));
+        }
+        Ok(Self {
+            root: root.to_owned(),
+            manifest,
+        })
+    }
+
+    /// The manifest.
+    #[must_use]
+    pub const fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// The entries of a chapter, by page; a later entry for a page wins.
+    #[must_use]
+    pub fn chapter(&self, chapter: &str) -> BTreeMap<usize, &PageEntry> {
+        (self.manifest.pages.iter())
+            .filter(|entry| entry.chapter.eq_ignore_ascii_case(chapter))
+            .map(|entry| (entry.page, entry))
+            .collect()
+    }
+
+    /// The chapter's HD atlases from the game's `atlas`; `None` when the pack replaces none of
+    /// its pages.
+    pub fn hd_atlas(
+        &self,
+        chapter: &str,
+        atlas: &TextureAtlas,
+    ) -> Result<Option<HdAtlas>, PackError> {
+        let entries = self.chapter(chapter);
+        if entries.is_empty() {
+            return Ok(None);
+        }
+        let scale = self.manifest.scale as usize;
+        let page_size = atlas.image().width();
+        let hd = page_size * scale;
+        let mut color = enlarge(atlas.image(), scale);
+        let mut normal = RgbaImage::filled(color.width(), color.height(), FLAT_NORMAL);
+        let mut roughness = RgbaImage::filled(color.width(), color.height(), FULL_ROUGHNESS);
+        let count = atlas.page_count();
+        for (&page, entry) in &entries {
+            if page >= count {
+                return Err(PackError::Page {
+                    chapter: chapter.to_owned(),
+                    page,
+                    count,
+                });
+            }
+            for (file, target) in [
+                (&entry.color, &mut color),
+                (&entry.normal, &mut normal),
+                (&entry.roughness, &mut roughness),
+            ] {
+                if let Some(file) = file {
+                    let picture = self.picture(file, hd)?;
+                    paste(target, &picture, page * hd);
+                }
+            }
+        }
+        Ok(Some(HdAtlas {
+            color,
+            normal,
+            roughness,
+            scale: self.manifest.scale,
+            replaced: entries.into_keys().collect(),
+        }))
+    }
+
+    /// A pack picture, which must be the HD page's size.
+    fn picture(&self, file: &Path, size: usize) -> Result<RgbaImage, PackError> {
+        let path = self.root.join(file);
+        let picture = read_png(&path)?;
+        if picture.width() != size || picture.height() != size {
+            return Err(PackError::Size {
+                path,
+                width: picture.width(),
+                height: picture.height(),
+                size,
+            });
+        }
+        Ok(picture)
+    }
+}
+
+/// An image `scale` times larger, each texel a block: the game's pages stay as sharp as they
+/// were, beside the pack's.
+#[must_use]
+pub fn enlarge(image: &RgbaImage, scale: usize) -> RgbaImage {
+    let mut out = RgbaImage::filled(image.width() * scale, image.height() * scale, [0; 4]);
+    for y in 0..out.height() {
+        let source = y / scale;
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            *pixel = image.get(x / scale, source);
+        }
+    }
+    out
+}
+
+/// An image `scale` times larger, smoothly (bilinear, edges clamped): the "agrandissement HD de
+/// référence" a test pack starts from. Texels' centres keep their colours.
+#[must_use]
+pub fn smooth_enlarge(image: &RgbaImage, scale: usize) -> RgbaImage {
+    let (w, h) = (image.width(), image.height());
+    let mut out = RgbaImage::filled(w * scale, h * scale, [0; 4]);
+    let source = |i: usize, n: usize| {
+        let at = ((i as f32 + 0.5) / scale as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+        let low = at.floor() as usize;
+        (low, (low + 1).min(n - 1), at - low as f32)
+    };
+    for y in 0..out.height() {
+        let (y0, y1, fy) = source(y, h);
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let (x0, x1, fx) = source(x, w);
+            let corners = [
+                image.get(x0, y0),
+                image.get(x1, y0),
+                image.get(x0, y1),
+                image.get(x1, y1),
+            ];
+            for (index, channel) in pixel.iter_mut().enumerate() {
+                let [nw, ne, sw, se] = corners.map(|p| f32::from(p[index]));
+                let top = nw + (ne - nw) * fx;
+                let bottom = sw + (se - sw) * fx;
+                *channel = (top + (bottom - top) * fy).round() as u8;
+            }
+        }
+    }
+    out
+}
+
+/// Tangent-space normals (OpenGL convention: green up) from an image's brightness taken as
+/// height, `strength` the slope per unit of brightness across a texel. A stand-in for authored
+/// normals, to test the renderer: it reads paint as relief.
+#[must_use]
+pub fn normals_from_brightness(image: &RgbaImage, strength: f32) -> RgbaImage {
+    let (w, h) = (image.width(), image.height());
+    let height = |x: usize, y: usize| {
+        let [red, green, blue, _] = image.get(x.min(w - 1), y.min(h - 1));
+        (0.299 * f32::from(red) + 0.587 * f32::from(green) + 0.114 * f32::from(blue)) / 255.0
+    };
+    let mut out = RgbaImage::filled(w, h, FLAT_NORMAL);
+    for y in 0..h {
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            // Central differences, clamped at the edges; rows go down, the normal's y up.
+            let dx = (height(x + 1, y) - height(x.saturating_sub(1), y)) / 2.0;
+            let dy_down = (height(x, y + 1) - height(x, y.saturating_sub(1))) / 2.0;
+            let n = [-dx * strength, dy_down * strength, 1.0];
+            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            let encode = |v: f32| ((v / length * 0.5 + 0.5) * 255.0).round() as u8;
+            *pixel = [encode(n[0]), encode(n[1]), encode(n[2]), 255];
+        }
+    }
+    out
+}
+
+/// Copies `picture` into `target` from row `top`, at the left edge.
+fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
+    for y in 0..picture.height() {
+        let row = target.row_mut(top + y);
+        for (x, pixel) in row.iter_mut().take(picture.width()).enumerate() {
+            *pixel = picture.get(x, y);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_pod_formats::common::{ColorFormat, TextureChapter};
+
+    use super::*;
+    use crate::png_io::write_png;
+
+    /// A chapter of `pages` 4 × 4 RGB565 pages, page `p` all of grey level `p`.
+    fn chapter(pages: usize) -> TextureChapter {
+        TextureChapter {
+            regions: vec![Vec::new(); pages],
+            format: ColorFormat::Rgb565,
+            page_size: 4,
+            pages: (0..pages)
+                .map(|p| {
+                    let v = (p as u16) << 11 | (p as u16) << 6 | p as u16;
+                    v.to_le_bytes().repeat(16)
+                })
+                .collect(),
+        }
+    }
+
+    fn pack_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("open-pod-nitro-pack-{name}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn manifest(scale: u32, pages: Vec<PageEntry>) -> Manifest {
+        Manifest {
+            name: "test".to_owned(),
+            scale,
+            pages,
+        }
+    }
+
+    fn entry(page: usize, color: Option<&str>, normal: Option<&str>) -> PageEntry {
+        PageEntry {
+            chapter: "beltane".to_owned(),
+            page,
+            color: color.map(PathBuf::from),
+            normal: normal.map(PathBuf::from),
+            roughness: None,
+        }
+    }
+
+    #[test]
+    fn smooth_enlarging_keeps_flat_colours_and_blends_edges() {
+        let flat = RgbaImage::filled(2, 2, [40, 80, 120, 255]);
+        assert_eq!(
+            smooth_enlarge(&flat, 4),
+            RgbaImage::filled(8, 8, [40, 80, 120, 255])
+        );
+        let mut two = RgbaImage::filled(2, 1, [0, 0, 0, 255]);
+        two.row_mut(0)[1] = [200, 200, 200, 255];
+        let big = smooth_enlarge(&two, 4);
+        let row: Vec<u8> = (0..8).map(|x| big.get(x, 0)[0]).collect();
+        assert_eq!(row[0], 0);
+        assert_eq!(row[7], 200);
+        assert!(row.windows(2).all(|w| w[0] <= w[1]), "{row:?}");
+    }
+
+    #[test]
+    fn brightness_slopes_tilt_the_normals() {
+        let flat = RgbaImage::filled(3, 3, [90, 90, 90, 255]);
+        assert_eq!(normals_from_brightness(&flat, 2.0).get(1, 1), FLAT_NORMAL);
+        // Brighter to the right: the surface rises to the right, its normal leans left.
+        let mut ramp = RgbaImage::filled(3, 1, [0, 0, 0, 255]);
+        ramp.row_mut(0)[1] = [128, 128, 128, 255];
+        ramp.row_mut(0)[2] = [255, 255, 255, 255];
+        let n = normals_from_brightness(&ramp, 2.0).get(1, 0);
+        assert!(n[0] < 128 && n[2] > 128, "{n:?}");
+        assert_eq!(n[1], 128);
+    }
+
+    #[test]
+    fn the_manifest_reads() {
+        let text = "name = \"Beltane\"\nscale = 4\n[[page]]\nchapter = \"BELTANE\"\npage = 3\n\
+                    color = \"b/03.png\"\n";
+        let manifest: Manifest = toml::from_str(text).unwrap();
+        assert_eq!(manifest.scale, 4);
+        assert_eq!(
+            manifest.pages,
+            vec![PageEntry {
+                chapter: "BELTANE".to_owned(),
+                page: 3,
+                color: Some(PathBuf::from("b/03.png")),
+                normal: None,
+                roughness: None,
+            }]
+        );
+        assert!(toml::from_str::<Manifest>("name = \"x\"\nscale = 2\nsize = 3\n").is_err());
+    }
+
+    #[test]
+    fn only_powers_of_two_scale() {
+        for scale in [0, 3, 16] {
+            assert!(TexturePack::new(Path::new("."), manifest(scale, Vec::new())).is_err());
+        }
+        assert!(TexturePack::new(Path::new("."), manifest(8, Vec::new())).is_ok());
+    }
+
+    #[test]
+    fn a_chapter_without_entries_keeps_the_game_s_atlas() {
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(2)));
+        let pack =
+            TexturePack::new(Path::new("."), manifest(2, vec![entry(0, None, None)])).unwrap();
+        assert_eq!(pack.hd_atlas("OTHER", &atlas).unwrap(), None);
+    }
+
+    #[test]
+    fn named_pages_are_replaced_and_the_rest_enlarged() {
+        let dir = pack_dir("replace");
+        let red = RgbaImage::filled(8, 8, [255, 0, 0, 255]);
+        let bumpy = RgbaImage::filled(8, 8, [100, 150, 230, 255]);
+        write_png(&dir.join("p1.png"), &red).unwrap();
+        write_png(&dir.join("p1_n.png"), &bumpy).unwrap();
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(3)));
+        let pack = TexturePack::new(
+            &dir,
+            manifest(2, vec![entry(1, Some("p1.png"), Some("p1_n.png"))]),
+        )
+        .unwrap();
+        let hd = pack
+            .hd_atlas("BELTANE", &atlas)
+            .unwrap()
+            .expect("a page replaced");
+
+        let game = atlas.image();
+        assert_eq!(
+            (hd.color.width(), hd.color.height()),
+            (game.width() * 2, game.height() * 2)
+        );
+        assert_eq!(hd.replaced, vec![1]);
+        // Page 0 and 2 enlarged, page 1 the pack's; the white strip stays white.
+        assert_eq!(hd.color.get(7, 7), game.get(3, 3));
+        assert_eq!(hd.color.get(0, 8), [255, 0, 0, 255]);
+        assert_eq!(hd.color.get(7, 15), [255, 0, 0, 255]);
+        assert_eq!(hd.color.get(5, 17), game.get(2, 8));
+        assert_eq!(hd.color.get(0, hd.color.height() - 1), [255, 255, 255, 255]);
+        assert_eq!(hd.normal.get(3, 12), [100, 150, 230, 255]);
+        assert_eq!(hd.normal.get(3, 3), FLAT_NORMAL);
+        assert_eq!(hd.roughness.get(3, 12), FULL_ROUGHNESS);
+        // The game's UVs address the same page in the larger atlas.
+        let uv = atlas.uv(1, [0, 0]).unwrap();
+        let y = (uv.y * hd.color.height() as f32) as usize;
+        assert_eq!(y / 8, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_sizes_and_pages_are_refused() {
+        let dir = pack_dir("refuse");
+        write_png(&dir.join("small.png"), &RgbaImage::filled(4, 4, [0; 4])).unwrap();
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(2)));
+        let small =
+            TexturePack::new(&dir, manifest(2, vec![entry(0, Some("small.png"), None)])).unwrap();
+        assert!(matches!(
+            small.hd_atlas("BELTANE", &atlas),
+            Err(PackError::Size { .. })
+        ));
+        let beyond = TexturePack::new(&dir, manifest(2, vec![entry(5, None, None)])).unwrap();
+        assert!(matches!(
+            beyond.hd_atlas("BELTANE", &atlas),
+            Err(PackError::Page { .. })
+        ));
+        let missing =
+            TexturePack::new(&dir, manifest(2, vec![entry(0, Some("none.png"), None)])).unwrap();
+        assert!(matches!(
+            missing.hd_atlas("BELTANE", &atlas),
+            Err(PackError::Png(_))
+        ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

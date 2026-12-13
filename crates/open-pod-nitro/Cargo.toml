@@ -9,9 +9,12 @@ publish.workspace = true
 
 [dependencies]
 log.workspace = true
+open-pod-formats.workspace = true
 open-pod-input.workspace = true
 open-pod-math.workspace = true
+open-pod-mesh.workspace = true
 open-pod-physics.workspace = true
+png.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
@@ -21,4 +24,3 @@ workspace = true
 
 [dev-dependencies]
 open-pod-data.workspace = true
-open-pod-formats.workspace = true
