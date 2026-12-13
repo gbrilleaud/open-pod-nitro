@@ -26,6 +26,7 @@ open-pod-frame.workspace = true
 open-pod-math.workspace = true
 open-pod-menu.workspace = true
 open-pod-net.workspace = true
+open-pod-nitro.workspace = true
 open-pod-iroh.workspace = true
 open-pod-mesh.workspace = true
 open-pod-physics.workspace = true

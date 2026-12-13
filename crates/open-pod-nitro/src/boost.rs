@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The catch-up nitro (`ROADMAP-NITRO.md` §2): a solo race starts with an empty gauge; once the
+//! car's damage passes a threshold the gauge fills at the simulation's pace; a full gauge, on the
+//! nitro key, adds a share of engine torque for a short while and empties.
+//!
+//! Everything advances once per physics tick, in integers, so a race with the same inputs runs
+//! the same. The physics only sees [`Car::drive_boost`](open_pod_physics::Car), set from
+//! [`CatchUpBoost::step`] before the car's tick.
+
+use open_pod_math::Fixed;
+use open_pod_physics::damage::{Damage, DamageMode, PIECE_HIT_POINTS, WRECKED, ZONES};
+
+use crate::config::BoostTuning;
+
+/// Simulated seconds per tick: the clock's tick, 1092 units of 1/65 000 s (`TICK_DT`'s raw
+/// value counts the game's time units, see `FrameClock`).
+const TICK_SECONDS: f64 = 1092.0 / 65_000.0;
+/// m/s to km/h.
+const KMH_PER_MS: f64 = 3.6;
+/// What one body piece can lose: its hit points in each of its three states.
+const PIECE_SPAN: i64 = PIECE_HIT_POINTS as i64 * (WRECKED as i64 + 1);
+/// Damage is measured in thousandths.
+const PER_MILLE: i64 = 1000;
+
+/// How damaged a car is, in thousandths: what its six pieces lost of their hit points over their
+/// three states (intact, damaged, wrecked), 0 intact to 1000 every piece wrecked and spent.
+#[must_use]
+pub fn damage_per_mille(damage: &Damage) -> u32 {
+    let lost: i64 = damage
+        .pieces
+        .iter()
+        .map(|piece| {
+            let spent = i64::from(piece.state) * i64::from(PIECE_HIT_POINTS)
+                + i64::from(PIECE_HIT_POINTS - piece.hit_points);
+            spent.clamp(0, PIECE_SPAN)
+        })
+        .sum();
+    (lost * PER_MILLE / (PIECE_SPAN * ZONES as i64)) as u32
+}
+
+/// What the HUD shows of the nitro.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gauge {
+    /// How full, in thousandths.
+    pub fill: u16,
+    /// The damage threshold is passed: the gauge fills.
+    pub charging: bool,
+    /// The gauge is full: the key fires.
+    pub ready: bool,
+    /// The boost runs.
+    pub boosting: bool,
+}
+
+/// One car's catch-up nitro.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CatchUpBoost {
+    /// Ticks from empty to full, from the car's top speed.
+    full: u32,
+    /// Ticks charged, 0 to `full`.
+    charge: u32,
+    /// Ticks a boost lasts.
+    burst: u32,
+    /// Ticks the running boost has left.
+    left: u32,
+    /// The drive share a boost adds.
+    gain: Fixed,
+    /// Damage, in thousandths, from which the gauge fills.
+    threshold: u32,
+    /// The car races without damage: the gauge fills from the start, or never.
+    damage_off: bool,
+    /// With damage off, whether the gauge fills.
+    off_charges: bool,
+}
+
+impl CatchUpBoost {
+    /// The nitro for a car whose starting setup reaches `top_speed` m/s (the setup's geared top
+    /// speed): it fills in `charge_seconds` at `reference_kmh`, in proportion to the top speed.
+    #[must_use]
+    pub fn new(tuning: &BoostTuning, top_speed: f64, mode: DamageMode) -> Self {
+        let kmh = top_speed * KMH_PER_MS;
+        let seconds = tuning.charge_seconds * kmh / tuning.reference_kmh;
+        Self {
+            full: ticks(seconds),
+            charge: 0,
+            burst: ticks(tuning.boost_seconds),
+            left: 0,
+            gain: Fixed::from_f32(tuning.torque_gain as f32),
+            threshold: u32::from(tuning.damage_threshold) * 10,
+            damage_off: mode == DamageMode::Off,
+            off_charges: tuning.charge_without_damage,
+        }
+    }
+
+    /// Ticks from empty to full.
+    #[must_use]
+    pub const fn ticks_to_full(&self) -> u32 {
+        self.full
+    }
+
+    /// One tick: `fire` is the nitro key pressed since the last tick, `damage` the car's damage
+    /// before it. Gives the drive share for this tick's [`Car::drive_boost`].
+    ///
+    /// [`Car::drive_boost`]: open_pod_physics::Car
+    pub fn step(&mut self, fire: bool, damage: &Damage) -> Fixed {
+        if self.left > 0 {
+            self.left -= 1;
+            return self.gain;
+        }
+        if self.charge < self.full && self.charges(damage) {
+            self.charge += 1;
+        }
+        if fire && self.charge == self.full {
+            self.charge = 0;
+            self.left = self.burst.saturating_sub(1);
+            return self.gain;
+        }
+        Fixed::ZERO
+    }
+
+    /// Whether the gauge fills with this damage.
+    fn charges(&self, damage: &Damage) -> bool {
+        if self.damage_off {
+            self.off_charges
+        } else {
+            damage_per_mille(damage) >= self.threshold
+        }
+    }
+
+    /// The gauge for the HUD, with the car's current damage.
+    #[must_use]
+    pub fn gauge(&self, damage: &Damage) -> Gauge {
+        let boosting = self.left > 0;
+        Gauge {
+            fill: (u64::from(self.charge) * 1000 / u64::from(self.full)) as u16,
+            charging: !boosting && self.charges(damage),
+            ready: self.charge == self.full,
+            boosting,
+        }
+    }
+}
+
+/// Seconds as whole ticks, at least one.
+fn ticks(seconds: f64) -> u32 {
+    (seconds / TICK_SECONDS)
+        .round()
+        .clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use open_pod_physics::damage::Piece;
+
+    use super::*;
+
+    fn tuning() -> BoostTuning {
+        BoostTuning::default()
+    }
+
+    /// m/s for a speed in km/h.
+    fn ms(kmh: f64) -> f64 {
+        kmh / KMH_PER_MS
+    }
+
+    fn local() -> Damage {
+        Damage {
+            mode: DamageMode::Local,
+            ..Damage::default()
+        }
+    }
+
+    /// A car with every piece damaged once: a third of the way.
+    fn dented() -> Damage {
+        let mut damage = local();
+        damage.pieces = [Piece {
+            state: 1,
+            hit_points: PIECE_HIT_POINTS,
+        }; ZONES];
+        damage
+    }
+
+    #[test]
+    fn damage_runs_from_intact_to_spent() {
+        assert_eq!(damage_per_mille(&Damage::default()), 0);
+        assert_eq!(damage_per_mille(&dented()), 333);
+        let mut spent = local();
+        spent.pieces = [Piece {
+            state: WRECKED,
+            hit_points: 0,
+        }; ZONES];
+        assert_eq!(damage_per_mille(&spent), 1000);
+    }
+
+    #[test]
+    fn the_charge_time_follows_the_top_speed() {
+        // The roadmap's figures: 8 s at 300 km/h, 6.4 s at 240, 9.6 s at 360.
+        for (kmh, seconds) in [(300.0, 8.0), (240.0, 6.4), (360.0, 9.6)] {
+            let boost = CatchUpBoost::new(&tuning(), ms(kmh), DamageMode::Local);
+            let expected = (seconds / TICK_SECONDS).round() as u32;
+            assert_eq!(boost.ticks_to_full(), expected, "{kmh} km/h");
+        }
+    }
+
+    #[test]
+    fn an_intact_car_never_charges() {
+        let mut boost = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Local);
+        let intact = local();
+        for _ in 0..2 * boost.ticks_to_full() {
+            assert_eq!(boost.step(true, &intact), Fixed::ZERO);
+        }
+        assert_eq!(boost.gauge(&intact), Gauge::default());
+    }
+
+    #[test]
+    fn past_the_threshold_it_fills_then_fires_once() {
+        let mut boost = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Local);
+        let damage = dented();
+        let full = boost.ticks_to_full();
+        // Pressing early does nothing: the gauge must be full.
+        for tick in 0..full - 1 {
+            assert_eq!(boost.step(true, &damage), Fixed::ZERO, "tick {tick}");
+        }
+        assert!(!boost.gauge(&damage).ready);
+        assert_eq!(boost.step(false, &damage), Fixed::ZERO);
+        assert!(boost.gauge(&damage).ready);
+        assert_eq!(boost.gauge(&damage).fill, 1000);
+
+        // The boost lasts its ticks, then the gauge starts again from empty.
+        let burst = ticks(tuning().boost_seconds);
+        let gain = Fixed::from_f32(tuning().torque_gain as f32);
+        for tick in 0..burst {
+            assert_eq!(boost.step(tick == 0, &damage), gain, "boost tick {tick}");
+            if tick + 1 < burst {
+                assert!(boost.gauge(&damage).boosting);
+            }
+        }
+        assert_eq!(boost.step(true, &damage), Fixed::ZERO);
+        let gauge = boost.gauge(&damage);
+        assert!(!gauge.boosting && !gauge.ready && gauge.charging);
+        assert_eq!(gauge.fill, (1000 / full) as u16);
+    }
+
+    #[test]
+    fn without_damage_the_setting_decides() {
+        let off = Damage::default();
+        let mut charging = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Off);
+        charging.step(false, &off);
+        assert!(charging.gauge(&off).charging);
+
+        let still = BoostTuning {
+            charge_without_damage: false,
+            ..tuning()
+        };
+        let mut idle = CatchUpBoost::new(&still, ms(300.0), DamageMode::Off);
+        idle.step(false, &off);
+        assert_eq!(idle.gauge(&off), Gauge::default());
+    }
+
+    #[test]
+    fn mending_below_the_threshold_stops_the_charge() {
+        let mut boost = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Local);
+        boost.step(false, &dented());
+        let fill = boost.gauge(&dented()).fill;
+        boost.step(false, &local());
+        assert_eq!(boost.gauge(&local()).fill, fill);
+        assert!(!boost.gauge(&local()).charging);
+    }
+}

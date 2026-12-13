@@ -2471,6 +2471,7 @@ dependencies = [
  "open-pod-menu",
  "open-pod-mesh",
  "open-pod-net",
+ "open-pod-nitro",
  "open-pod-physics",
  "open-pod-render",
  "open-pod-video",
@@ -2589,6 +2590,21 @@ dependencies = [
  "postcard",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "open-pod-nitro"
+version = "1.2.6"
+dependencies = [
+ "log",
+ "open-pod-data",
+ "open-pod-formats",
+ "open-pod-input",
+ "open-pod-math",
+ "open-pod-physics",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

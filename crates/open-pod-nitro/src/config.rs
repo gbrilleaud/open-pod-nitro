@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `nitro.toml`: Open-Pod Nitro's own settings, beside open-pod's `settings.toml` in the save
+//! folder. A file of its own because open-pod's files refuse unknown keys: a Nitro key in them
+//! would reset an open-pod build sharing the folder to its defaults.
+//!
+//! ```toml
+//! [boost]
+//! enabled = true
+//! damage_threshold = 10        # percent of the car's damage from which the gauge fills
+//! charge_without_damage = true # races without damage: the gauge fills from the start
+//! charge_seconds = 8.0         # empty to full at reference_kmh …
+//! reference_kmh = 300.0        # … in proportion to the car's top speed
+//! boost_seconds = 2.0
+//! torque_gain = 0.5            # +50 % engine drive while boosting
+//! key = "Space"
+//! ```
+//!
+//! Every key is optional; a missing file or key takes the default.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use open_pod_input::Key;
+use serde::{Deserialize, Serialize};
+
+/// The file's name in the save folder.
+pub const FILE_NAME: &str = "nitro.toml";
+/// The nitro key by default.
+const DEFAULT_KEY: Key = Key::from_code(32);
+
+/// Why `nitro.toml` could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    /// The file exists but could not be read.
+    #[error("{path}: {source}")]
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: io::Error,
+    },
+    /// The file is not valid TOML for these settings.
+    #[error("{path}: {source}")]
+    Toml {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: Box<toml::de::Error>,
+    },
+}
+
+/// All of Nitro's settings.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NitroConfig {
+    /// The catch-up nitro.
+    pub boost: BoostTuning,
+}
+
+/// The catch-up nitro's tuning (`ROADMAP-NITRO.md` §2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BoostTuning {
+    /// The nitro in solo single races. Off, races are open-pod's.
+    pub enabled: bool,
+    /// Damage, in percent of the car's, from which the gauge fills (0–100).
+    pub damage_threshold: u8,
+    /// In a race without damage (easy, damage off), whether the gauge fills from the start.
+    pub charge_without_damage: bool,
+    /// Seconds from empty to full for a car whose top speed is `reference_kmh`.
+    pub charge_seconds: f64,
+    /// The top speed the charge time is given for.
+    pub reference_kmh: f64,
+    /// Seconds a boost lasts.
+    pub boost_seconds: f64,
+    /// The share of the engine's drive a boost adds: 0.5 is half as much again.
+    pub torque_gain: f64,
+    /// The key that fires the nitro (player 1).
+    pub key: Key,
+}
+
+impl Default for BoostTuning {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            damage_threshold: 10,
+            charge_without_damage: true,
+            charge_seconds: 8.0,
+            reference_kmh: 300.0,
+            boost_seconds: 2.0,
+            torque_gain: 0.5,
+            key: DEFAULT_KEY,
+        }
+    }
+}
+
+impl BoostTuning {
+    /// The values brought into their ranges, with what was changed, for the log.
+    #[must_use]
+    pub fn checked(mut self) -> (Self, Vec<String>) {
+        let mut notes = Vec::new();
+        let defaults = Self::default();
+        if self.damage_threshold > 100 {
+            notes.push(format!("damage_threshold {} > 100", self.damage_threshold));
+            self.damage_threshold = 100;
+        }
+        for (name, value, default, max) in [
+            (
+                "charge_seconds",
+                &mut self.charge_seconds,
+                defaults.charge_seconds,
+                600.0,
+            ),
+            (
+                "reference_kmh",
+                &mut self.reference_kmh,
+                defaults.reference_kmh,
+                2000.0,
+            ),
+            (
+                "boost_seconds",
+                &mut self.boost_seconds,
+                defaults.boost_seconds,
+                60.0,
+            ),
+        ] {
+            if !(value.is_finite() && *value > 0.0 && *value <= max) {
+                notes.push(format!("{name} {value} not in (0, {max}]: {default}"));
+                *value = default;
+            }
+        }
+        if !(self.torque_gain.is_finite() && (0.0..=4.0).contains(&self.torque_gain)) {
+            notes.push(format!(
+                "torque_gain {} not in [0, 4]: {}",
+                self.torque_gain, defaults.torque_gain
+            ));
+            self.torque_gain = defaults.torque_gain;
+        }
+        if self.key.is_reserved() {
+            notes.push(format!("key {} is a race key: {}", self.key, DEFAULT_KEY));
+            self.key = DEFAULT_KEY;
+        }
+        (self, notes)
+    }
+}
+
+impl NitroConfig {
+    /// `nitro.toml` in `save_dir`.
+    #[must_use]
+    pub fn path(save_dir: &Path) -> PathBuf {
+        save_dir.join(FILE_NAME)
+    }
+
+    /// Reads `nitro.toml` from `save_dir`: the defaults without it.
+    pub fn load(save_dir: &Path) -> Result<Self, ConfigError> {
+        let path = Self::path(save_dir);
+        match fs::read_to_string(&path) {
+            Ok(text) => Self::from_toml(&text).map_err(|source| ConfigError::Toml {
+                path,
+                source: Box::new(source),
+            }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(source) => Err(ConfigError::Io { path, source }),
+        }
+    }
+
+    /// Reads `nitro.toml` from `save_dir`, falling back to the defaults on an error and bringing
+    /// values into range; problems go to the log.
+    #[must_use]
+    pub fn load_or_default(save_dir: &Path) -> Self {
+        let config = Self::load(save_dir).unwrap_or_else(|error| {
+            log::warn!("Nitro settings unreadable, defaults used: {error}");
+            Self::default()
+        });
+        let (boost, notes) = config.boost.checked();
+        for note in notes {
+            log::warn!("{FILE_NAME}: {note}");
+        }
+        Self { boost }
+    }
+
+    /// The settings from a file's text.
+    pub fn from_toml(text: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    /// The settings as a file's text.
+    #[must_use]
+    pub fn to_toml(&self) -> String {
+        toml::to_string(self).expect("Nitro settings serialize")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_file_takes_the_defaults() {
+        assert_eq!(NitroConfig::from_toml("").unwrap(), NitroConfig::default());
+        assert_eq!(
+            NitroConfig::from_toml("[boost]\n").unwrap(),
+            NitroConfig::default()
+        );
+    }
+
+    #[test]
+    fn keys_override_the_defaults() {
+        let config = NitroConfig::from_toml(
+            "[boost]\nenabled = false\ndamage_threshold = 25\nkey = \"Left shift\"\n",
+        )
+        .unwrap();
+        assert!(!config.boost.enabled);
+        assert_eq!(config.boost.damage_threshold, 25);
+        assert_eq!(config.boost.key, Key::from_code(340));
+        assert_eq!(config.boost.charge_seconds, 8.0);
+    }
+
+    #[test]
+    fn a_misspelt_key_is_an_error() {
+        assert!(NitroConfig::from_toml("[boost]\ntorque = 1.0\n").is_err());
+    }
+
+    #[test]
+    fn written_settings_read_back() {
+        let mut config = NitroConfig::default();
+        config.boost.torque_gain = 0.75;
+        config.boost.key = Key::from_code(340);
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+    }
+
+    #[test]
+    fn out_of_range_values_fall_back() {
+        let tuning = BoostTuning {
+            damage_threshold: 150,
+            charge_seconds: -1.0,
+            boost_seconds: f64::NAN,
+            torque_gain: 9.0,
+            key: Key::from_code(256),
+            ..BoostTuning::default()
+        };
+        let (checked, notes) = tuning.checked();
+        assert_eq!(notes.len(), 5, "{notes:?}");
+        assert_eq!(
+            checked,
+            BoostTuning {
+                damage_threshold: 100,
+                ..BoostTuning::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_missing_file_takes_the_defaults() {
+        let dir = std::env::temp_dir().join("open-pod-nitro-config-test-missing");
+        assert_eq!(NitroConfig::load(&dir).unwrap(), NitroConfig::default());
+    }
+}

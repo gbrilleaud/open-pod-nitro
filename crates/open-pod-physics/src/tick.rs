@@ -157,6 +157,7 @@ impl Car {
 
         self.throttle(input, analog.throttle, dt);
         let drive = self.engine_torque(input, analog.throttle, driver);
+        let drive = self.boosted_drive(drive);
         let drive_split = self.split_torque(drive);
         let brake = self.brakes(input, brake_pedal, dt);
         let rolling = self.rolling_resistance();

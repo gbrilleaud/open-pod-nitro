@@ -28,6 +28,8 @@ open-pod-frame = { path = "crates/open-pod-frame" }
 open-pod-video = { path = "crates/open-pod-video" }
 open-pod-net = { path = "crates/open-pod-net" }
 open-pod-iroh = { path = "crates/open-pod-iroh" }
+# Open-Pod Nitro
+open-pod-nitro = { path = "crates/open-pod-nitro" }
 
 # External crates
 anyhow = "1"

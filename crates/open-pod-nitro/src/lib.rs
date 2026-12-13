@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Open-Pod Nitro's own features, kept apart from the upstream open-pod crates so that merges
+//! from upstream touch as little as possible (`CLAUDE.md` §5).
+//!
+//! - [`boost`]: the catch-up nitro of solo races, stepped with the physics.
+//! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
+//! - [`gauge`]: the nitro gauge's place and colours on the HUD.
+//!
+//! The upstream crates carry only narrow hooks: `Car::drive_boost` and `Car::geared_top_speed`
+//! in `open-pod-physics`.
+
+pub mod boost;
+pub mod config;
+pub mod gauge;
+
+pub use boost::{CatchUpBoost, Gauge, damage_per_mille};
+pub use config::{BoostTuning, ConfigError, NitroConfig};
+pub use gauge::{GaugeDraw, Rect, gauge_draw};
