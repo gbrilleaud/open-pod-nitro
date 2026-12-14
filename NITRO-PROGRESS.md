@@ -187,6 +187,15 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      ×8 (Real-ESRGAN en deux passes) ; `car-viewer --pack` ; réglages `parallax`, `cavity`,
      `shine` ; workspace OK, 915 tests sans données, avec données 897 + 18 échecs de la
      baseline. Pack de travail : `pod-fork/nitro-work/packs/beltane-hd2` (hors dépôt).
+  5. lot 5, pack HD de tout le jeu (14/12/2026, `feature/nitro-hd-all` sur
+     `feature/nitro-hd-render`) : `nitro-pack catalog` (55 chapitres différents, 263 pages),
+     `--atlas K` pour `export`/`assemble`, empreinte `hash` par page dans le pack (homonymes ;
+     aucune collision réelle dans POD Gold), pack complet hors dépôt
+     `pod-fork/nitro-work/packs/pod-hd` (754 s, 922 Mo), scripts `pod-fork/nitro-work/hd-all`,
+     captures `pod-fork/nitro-captures/pod-hd`. Workspace fmt/clippy OK ; 918 tests sans
+     données, avec données 900 + les 18 échecs de la baseline. À revoir : chaussées floues
+     (traînées brillantes inventées), peintures tachées lues comme des creux (voir
+     `docs/nitro/hd-texture-packs.md`, lot 5) ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

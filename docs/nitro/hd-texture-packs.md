@@ -39,6 +39,8 @@ page = 3                       # page du chapitre, depuis 0
 color = "n_beltan/03.png"      # facultatif : couleur
 normal = "n_beltan/03_n.png"   # facultatif : normales en espace tangent, convention OpenGL (vert vers le haut)
 roughness = "n_beltan/03_r.png" # facultatif : rugosité dans le canal rouge (gardée pour le rendu à venir)
+scale = 8                      # facultatif : échelle de la page si ce n'est pas celle du pack
+hash = "d4116cd5bff5499d"      # facultatif : empreinte de la page du jeu dont l'image est faite
 ```
 
 - Chaque image doit faire exactement `scale × taille de page` de côté, PNG 8 bits (RGB, RGBA,
@@ -47,6 +49,15 @@ roughness = "n_beltan/03_r.png" # facultatif : rugosité dans le canal rouge (ga
   sa normale est plate et sa rugosité maximale (aspect mat d'origine).
 - Une entrée de page hors du chapitre, une image absente ou de mauvaise taille est une erreur
   explicite (le jeu devra la journaliser et garder les textures d'origine).
+- Un chapitre est trouvé par son **nom** (casse indifférente), et les noms ne sont pas uniques :
+  `lepano` existe dans 15 pistes et sous trois graphies (`lepano`, `LEPANO`, `Lepano`),
+  `Barriere`, `bus` et `PARKCAR` dans plusieurs. Une entrée qui porte un `hash` ne remplace
+  qu'une page du jeu de mêmes texels (`texture_pack::page_hash` : FNV-1a 64 bits des texels RGBA
+  de la page, 16 chiffres hexadécimaux) ; une autre image du même nom, dans une autre piste ou une
+  autre édition du jeu, garde ses textures au lieu d'en recevoir de fausses. Une entrée sans
+  `hash` remplace la page nommée quel que soit son contenu (packs antérieurs, inchangés).
+  `nitro-pack assemble` écrit le `hash` de chaque page et nomme ses fichiers
+  `<chapitre>/<page>_<hash>.png` (`_n`, `_r`) : deux images homonymes ne s'écrasent pas.
 
 Le placement par page plutôt que par région nommée (`murco4.TGA`…) est volontaire : les
 régions ne couvrent pas toujours tout ce que les faces adressent, et une page entière laisse
@@ -260,3 +271,88 @@ Non vérifié : le chrome de `DURAL` avec un pack, les autres voitures (même co
 `--car`), la visionneuse de voitures et le menu (ils ne chargent pas de pack), la salissure sur
 une couche séparée (prévue par la feuille de route, non faite : les pages agrandies gardent la
 salissure peinte).
+
+## Pack HD de tout le jeu (lot 5)
+
+Statut : **pack complet généré, chargé sans erreur, vu sur captures** (14/12/2026, POD Gold GOG,
+fichiers 3dfx). Branche `feature/nitro-hd-all`.
+
+### Inventaire (`nitro-pack catalog`)
+
+`catalog` parcourt toutes les pistes (la route puis chaque décor, numérotés comme les atlas de la
+scène) et toutes les voitures, et écrit une ligne par chapitre (TSV : `track`/`car`, fichier,
+numéro d'atlas, chapitre, pages, taille, empreintes des pages), puis les noms que portent des
+images différentes.
+
+| Contenu | Chapitres | Pages | Agrandissement |
+| --- | --- | --- | --- |
+| Routes des 33 pistes (dont `TEST`) | 33 | 225 de 256² | ×4 (1024²) |
+| Décors (`lepano`, `Barriere`, `bus`, `PARKCAR`, `AZTCDEC`, `CRUNCH`) | 6 différents, 52 atlas | 6 de 128² | ×4 (512²) |
+| Voitures (16) | 16 | 32 de 128² | ×8 (1024²) |
+| **Total** | **55 différents** | **263** | |
+
+Collisions de noms : 85 atlas ne portent que 55 noms (casse ignorée), mais dans cette copie
+chaque nom désigne **une seule image** (les 22 `lepano`/`LEPANO`/`Lepano` ont les mêmes
+texels). Aucune collision réelle donc ; l'empreinte par page (`hash`, voir « Format ») protège
+quand même contre une autre édition (POD Platinum…) ou des homonymes futurs, sans casser les
+packs existants. `export` et `assemble` acceptent `--atlas K` (numéro de `catalog`) pour
+désigner un décor sans ambiguïté.
+
+### Génération
+
+Script hors dépôt `pod-fork/nitro-work/hd-all/make-pod-hd.sh` (bash, Git Bash sous Windows) :
+`catalog` → une tâche par image différente (nom + empreintes) → `export` → Real-ESRGAN
+(`realesrgan-x4plus`, `-s 4`) ; pour les voitures deuxième passe ×4 puis FFmpeg Lanczos ÷2 →
+`assemble` dans un seul pack, pistes d'abord (échelle du pack ×4, voitures `scale = 8` par page).
+Le cœur de la boucle :
+
+```sh
+nitro-pack catalog > catalog.tsv                     # puis une tâche par (nom, empreintes)
+# piste T, atlas K, chapitre C (fichiers en minuscules, non alphanumériques en _) :
+nitro-pack export --track T --atlas K --out export/T-K
+realesrgan-ncnn-vulkan -i export/T-K/<c> -o x4/T-K -n realesrgan-x4plus -s 4 -f png
+nitro-pack assemble --track T --atlas K --from x4/T-K --out packs/pod-hd
+# voiture V :
+nitro-pack export --car V --out export/V
+realesrgan-ncnn-vulkan -i export/V/<c> -o x4/V -n realesrgan-x4plus -s 4 -f png
+realesrgan-ncnn-vulkan -i x4/V -o x16/V -n realesrgan-x4plus -s 4 -f png
+ffmpeg -i x16/V/NN.png -vf scale=iw/2:ih/2:flags=lanczos x8/V/NN.png   # chaque page
+nitro-pack assemble --car V --from x8/V --out packs/pod-hd
+```
+
+Utilisation : `make-pod-hd.sh <nitro-pack.exe> <DATA> <dossier de travail> <dossier du pack>`
+(refuse un dossier qui contient déjà un pack). Résultat sur RTX 5070 : **263 pages en 754 s**
+(export 12 s, Real-ESRGAN + FFmpeg 510 s, `assemble` 208 s ; la première passe de Real-ESRGAN
+prend ~3 min de plus le temps de préparer ses shaders Vulkan), **922 Mo** sur disque.
+
+### Vérifications
+
+Script hors dépôt `pod-fork/nitro-work/hd-all/captures.sh` : 8 pistes (ALDERON, CITY, MINE,
+SEWER, SKYRACE, PARKING, MEGAPOL, ROAD70) en course, AV1, 720 pas, sans puis avec le pack, et 8
+voitures dans `car-viewer` (ALIEN, ARAKN, SABER, TRUCK, DOPPLE, HLRAZOR, SHIVAN, BUFFO), côte à
+côte dans `pod-fork/nitro-captures/pod-hd` (non versionnées : images du jeu).
+
+- Journal : chaque atlas de chaque piste essayée (route et décors) et chaque voiture trouvent
+  leurs pages (`HD textures for atlas k ×4: pages [...], with relief`, `car AV1 ×8`) ; aucun
+  avertissement de pack ni de shader.
+- Bien : murs, structures, panneaux et décors gagnent nettement en détail sur toutes les pistes
+  vues ; les voitures ×8 sont nettes de près (rivets, grilles, logos, jantes).
+- **Moins bien** :
+  - chaussées dont la page d'origine est floue ou étirée (CITY, ALDERON, PARKING) : Real-ESRGAN
+    y invente des traînées en « coups de pinceau » que le relief et les reflets rendent
+    brillantes, comme une surface mouillée ou brossée ; le marquage au sol devient dentelé ;
+  - peintures unies tachées (marquage jaune de SKYRACE, carrosserie jaune de TRUCK) : les taches
+    deviennent des creux, l'aspect « papier froissé » ;
+  - à juger par Guillaume en mouvement (scintillement possible des traînées).
+  Pistes d'amélioration (non faites) : relief et reflets plus faibles ou nuls pour les pages de
+  route (réglage par page dans le pack ou `--strength` par chapitre), un modèle Real-ESRGAN moins
+  inventif pour les surfaces floues, ou garder la route d'origine agrandie et ne remplacer que
+  les murs.
+- Coût : chaque course compose ses atlas HD au chargement (route ×4 : 7 à 9 pages de 1024²,
+  couleur + carte de relief ≈ 60 Mo de texture avec mipmaps ; ~30 Mo par voiture ×8 avec son
+  chrome). Non mesuré : temps de chargement et mémoire avec 7 adversaires de voitures
+  différentes.
+
+Non vérifié : les 25 autres pistes en jeu (même journal attendu, catalogue complet), les
+fichiers Software (`--variant bl3`, absents de cette copie), écran partagé et réseau avec ce
+pack.
