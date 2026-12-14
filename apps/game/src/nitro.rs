@@ -3,10 +3,14 @@
 //! key and its gauge beside the HUD's damage outline. The race keeps it in
 //! [`Session::nitro`](crate::session::Session); without it a race is open-pod's. Also the HD
 //! texture pack of `nitro.toml`'s `[textures]`, for every race ([`hd_pack`]): the track's and
-//! the cars' pictures. And the look of the game's fonts, `nitro.toml`'s `[fonts]`
+//! the cars' pictures, with those the game makes itself while the race loads
+//! (`[textures.generate]`, `docs/nitro/hd-generation.md`). And the look of the game's fonts, `nitro.toml`'s `[fonts]`
 //! ([`glyph_pages`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use open_pod_data::{AssetSource, DirSource, GameData};
 use open_pod_formats::hud::FontFile;
@@ -15,6 +19,7 @@ use open_pod_hud::{Hud, Players, RaceState};
 use open_pod_input::Key;
 use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
+use open_pod_nitro::hd_generate::{self, GenerateError, HdCache, Progress, RealEsrgan};
 use open_pod_nitro::{
     Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, TexturePack, exhaust,
     gauge_draw,
@@ -59,16 +64,18 @@ pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -
 pub(crate) struct HdPack {
     /// The track's atlases.
     pub(crate) track: HdTrack,
-    /// The pack, if one loaded.
-    pack: Option<TexturePack>,
+    /// The packs, first served first: `[textures]`'s pack, then the generated textures' cache.
+    packs: Vec<TexturePack>,
 }
 
 impl HdPack {
     /// The HD pictures of the car whose texture chapter is `chapter`, for its scene's `atlas`
     /// (which may hold a chrome page after the car's); none if the pack has none.
     pub(crate) fn car(&self, chapter: &str, atlas: &TextureAtlas) -> Option<HdTextures> {
-        let pack = self.pack.as_ref()?;
-        match pack.hd_atlas(chapter, atlas) {
+        let found = (self.packs.iter())
+            .map(|pack| pack.hd_atlas(chapter, atlas))
+            .find(|found| !matches!(found, Ok(None)))?;
+        match found {
             Ok(Some(hd)) => {
                 let normals = hd.normals;
                 log::info!(
@@ -102,60 +109,312 @@ fn relief_look(settings: &open_pod_nitro::TextureSettings) -> ReliefLook {
     }
 }
 
-/// `nitro.toml`'s texture pack, with the HD pictures for `track`'s atlases; none without a
-/// pack, or when it cannot be read (logged: the race keeps the game's textures).
-pub(crate) fn hd_pack(data: &GameData<DirSource>, track: &Track) -> HdPack {
+/// `nitro.toml`'s texture pack and the generated textures' cache, with the HD pictures for
+/// `track`'s atlases; none without either, or when they cannot be read (logged: the race keeps
+/// the game's textures). With `[textures.generate]` on, the pictures the cache lacks for the
+/// track and `cars` are made first, `wait` called meanwhile with the progress (it draws the
+/// loading screen; false stops the making, the rest waits for the next race).
+pub(crate) fn hd_pack(
+    data: &GameData<DirSource>,
+    track: &Track,
+    cars: &[&open_pod_formats::car::Car],
+    wait: &mut dyn FnMut(&Progress) -> bool,
+) -> HdPack {
     let (config, dir) = load_config(data);
     let mut hd = HdPack {
         track: HdTrack {
             atlases: Vec::new(),
             relief: relief_look(&config.textures),
         },
-        pack: None,
+        packs: Vec::new(),
     };
-    let Some(pack_dir) = dir.and_then(|dir| config.textures.pack_dir(&dir)) else {
+    let Some(dir) = dir else {
         return hd;
     };
-    let pack = match TexturePack::load(&pack_dir) {
-        Ok(pack) => pack,
-        Err(error) => {
-            log::warn!(
+    if let Some(pack_dir) = config.textures.pack_dir(&dir) {
+        match TexturePack::load(&pack_dir) {
+            Ok(pack) => hd.packs.push(pack),
+            Err(error) => log::warn!(
                 "Nitro: texture pack {} unusable: {error}",
                 pack_dir.display()
-            );
-            return hd;
+            ),
         }
-    };
-    let atlases = open_pod_nitro::track_hd_atlases(&pack, track);
-    hd.pack = Some(pack);
-    match atlases {
-        Ok(atlases) => {
-            for (k, atlas) in atlases.iter().enumerate() {
-                if let Some((atlas, normals)) = atlas {
+    }
+    let settings = &config.textures.generate;
+    if settings.enabled {
+        let cache = HdCache::new(&settings.cache_dir(&dir), &settings.model);
+        make_missing(&cache, settings, hd.packs.first(), track, cars, wait);
+        match cache.pack() {
+            Ok(Some(pack)) => hd.packs.push(pack),
+            Ok(None) => {}
+            Err(error) => log::warn!(
+                "Nitro: generated textures {} unusable: {error}",
+                cache.dir().display()
+            ),
+        }
+    }
+    let mut atlases: Vec<Option<HdTextures>> = Vec::new();
+    for pack in &hd.packs {
+        match open_pod_nitro::track_hd_atlases(pack, track) {
+            Ok(found) => {
+                atlases.resize_with(found.len().max(atlases.len()), || None);
+                for (k, (slot, atlas)) in atlases.iter_mut().zip(found).enumerate() {
+                    // An earlier pack's atlas stays.
+                    let (Some((atlas, normals)), None) = (atlas, &slot) else {
+                        continue;
+                    };
                     log::info!(
-                        "Nitro: HD textures for atlas {k} ×{}: pages {:?}{}",
+                        "Nitro: HD textures for atlas {k} ×{}: pages {:?}{} ({})",
                         atlas.scale,
                         atlas.replaced,
-                        if *normals { ", with relief" } else { "" }
+                        if normals { ", with relief" } else { "" },
+                        pack.manifest().name
                     );
-                }
-            }
-            hd.track.atlases = atlases
-                .into_iter()
-                .map(|atlas| {
-                    atlas.map(|(atlas, normals)| HdTextures {
+                    *slot = Some(HdTextures {
                         relief: normals.then(|| atlas.relief_map()),
                         color: atlas.color,
-                    })
-                })
+                    });
+                }
+            }
+            Err(error) => log::warn!(
+                "Nitro: texture pack {}: track unusable: {error}",
+                pack.manifest().name
+            ),
+        }
+    }
+    hd.track.atlases = atlases;
+    hd
+}
+
+/// Set once the upscaler is missing or failed: later races of this launch do not try again.
+static UPSCALER_UNUSABLE: AtomicBool = AtomicBool::new(false);
+
+/// The folders the upscaler is looked for in by default: the game program's.
+fn beside_game() -> Vec<PathBuf> {
+    (std::env::current_exe().ok())
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .into_iter()
+        .collect()
+}
+
+/// Makes what `cache` lacks for the track's and the cars' pages (but those `pack` already has)
+/// on a thread of its own, calling `wait` while it works.
+fn make_missing(
+    cache: &HdCache,
+    settings: &open_pod_nitro::GenerateSettings,
+    pack: Option<&TexturePack>,
+    track: &Track,
+    cars: &[&open_pod_formats::car::Car],
+    wait: &mut dyn FnMut(&Progress) -> bool,
+) {
+    let mut chapters = hd_generate::track_chapters(track);
+    chapters.extend(cars.iter().filter_map(|car| hd_generate::car_chapter(car)));
+    if let Some(pack) = pack {
+        for chapter in &mut chapters {
+            chapter.skip = pack
+                .entries_for(&chapter.name, &chapter.atlas)
+                .into_keys()
                 .collect();
         }
-        Err(error) => log::warn!(
-            "Nitro: texture pack {}: track unusable: {error}",
-            pack_dir.display()
-        ),
     }
-    hd
+    let plan = match cache.plan(&chapters) {
+        Ok(plan) => plan,
+        Err(error) => {
+            log::warn!("Nitro: generated textures: {error}");
+            return;
+        }
+    };
+    if !plan.has_work() {
+        return;
+    }
+    let pictures = plan.pictures();
+    let Ok(upscaler) = find_upscaler(settings, pictures) else {
+        return;
+    };
+    if pictures > 0 {
+        log::info!(
+            "Nitro: making {pictures} HD pictures into {} (Escape: later)",
+            cache.dir().display()
+        );
+    }
+    let started = Instant::now();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (sender, receiver) = mpsc::channel();
+    let worker = {
+        let (cache, cancel) = (cache.clone(), Arc::clone(&cancel));
+        std::thread::spawn(move || {
+            let upscaler: Box<dyn hd_generate::Upscaler> = match upscaler {
+                Some(upscaler) => Box::new(upscaler),
+                None => Box::new(NoUpscaler),
+            };
+            let relief = hd_generate::Relief::default();
+            cache.generate(plan, upscaler.as_ref(), relief, &cancel, &mut |progress| {
+                let _ = sender.send(progress);
+            })
+        })
+    };
+    let mut latest = Progress {
+        total: pictures,
+        ..Progress::default()
+    };
+    let mut logged = 0;
+    loop {
+        match receiver.recv_timeout(Duration::from_millis(30)) {
+            Ok(progress) => latest = progress,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        let tenth = (latest.fraction * 10.0) as usize;
+        if pictures > 0 && tenth > logged {
+            logged = tenth;
+            log::info!(
+                "Nitro: HD pictures {} / {} ({} %)",
+                latest.done,
+                latest.total,
+                tenth * 10
+            );
+        }
+        if pictures > 0 && !wait(&latest) {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+    log_outcome(worker.join(), pictures, &latest, started);
+}
+
+/// The upscaler for `pictures` to make: none for none; an error (logged) without one.
+fn find_upscaler(
+    settings: &open_pod_nitro::GenerateSettings,
+    pictures: usize,
+) -> Result<Option<RealEsrgan>, ()> {
+    if pictures == 0 {
+        // Only entries to add, if any: no upscaler needed.
+        return Ok(None);
+    }
+    if UPSCALER_UNUSABLE.load(Ordering::Relaxed) {
+        return Err(());
+    }
+    match RealEsrgan::find(settings.tool.as_deref(), &beside_game(), &settings.model) {
+        Ok(mut upscaler) => {
+            upscaler.gpu = settings.gpu;
+            Ok(Some(upscaler))
+        }
+        Err(error) => {
+            log::warn!("Nitro: no HD textures made, the game's are kept: {error}");
+            UPSCALER_UNUSABLE.store(true, Ordering::Relaxed);
+            Err(())
+        }
+    }
+}
+
+/// How the making ended, for the log.
+fn log_outcome(
+    outcome: std::thread::Result<Result<hd_generate::Report, GenerateError>>,
+    pictures: usize,
+    latest: &Progress,
+    started: Instant,
+) {
+    let seconds = started.elapsed().as_secs_f32();
+    match outcome {
+        Ok(Ok(report)) if pictures > 0 || report.named > 0 => log::info!(
+            "Nitro: {} HD pictures made in {seconds:.1} s ({} already made, {} pages named anew)",
+            report.made,
+            report.reused,
+            report.named
+        ),
+        Ok(Ok(_)) => {}
+        Ok(Err(GenerateError::Cancelled)) => log::info!(
+            "Nitro: HD pictures stopped after {seconds:.1} s, {} of {} made; the rest next race",
+            latest.done,
+            latest.total
+        ),
+        Ok(Err(error)) => {
+            log::warn!("Nitro: HD pictures not made, the game's textures are kept: {error}");
+            if matches!(error, GenerateError::Upscaler(_)) {
+                UPSCALER_UNUSABLE.store(true, Ordering::Relaxed);
+            }
+        }
+        Err(_) => log::warn!("Nitro: the HD pictures' thread failed"),
+    }
+}
+
+/// The upscaler of a plan with nothing to enlarge.
+struct NoUpscaler;
+
+impl hd_generate::Upscaler for NoUpscaler {
+    fn describe(&self) -> String {
+        "none".to_owned()
+    }
+
+    fn upscale(
+        &self,
+        _: &Path,
+        _: &Path,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(usize),
+    ) -> Result<(), GenerateError> {
+        Err(GenerateError::Upscaler("nothing to enlarge".to_owned()))
+    }
+}
+
+/// The line shown while HD pictures are made.
+fn progress_note(progress: &Progress) -> String {
+    format!(
+        "Textures HD  {} / {}  ({:.0} %)    Esc",
+        progress.done,
+        progress.total,
+        progress.fraction * 100.0
+    )
+}
+
+/// Draws `note` across the bottom of the screen, over what is there.
+pub(crate) fn draw_note(d: &mut RaylibDrawHandle<'_>, note: &str) {
+    let (width, height) = (d.get_screen_width(), d.get_screen_height());
+    let size = (height / 24).max(12);
+    let x = (width - d.measure_text(note, size)) / 2;
+    let y = height - size * 3;
+    d.draw_rectangle(0, y - size / 2, width, size * 2, Color::new(0, 0, 0, 170));
+    d.draw_text(note, x, y, size, Color::WHITE);
+}
+
+/// [`hd_pack`] for a race: the track and the cars shown (humans', rivals'), the HD pictures
+/// made on the loading screen (a black one without the menus).
+// `run_race` holds them so, and has no line to spare.
+#[expect(clippy::ref_option)]
+pub(crate) fn race_hd_pack(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    data: &GameData<DirSource>,
+    track: &Track,
+    cars: &crate::race_render::Cars<'_, '_>,
+    menus: &mut Option<&mut crate::menus::Menus>,
+    loading: &Option<crate::menus::Loading>,
+) -> HdPack {
+    let shown: Vec<&open_pod_formats::car::Car> =
+        cars.humans.iter().chain(cars.rivals).copied().collect();
+    let loading = loading.as_ref();
+    hd_pack(data, track, &shown, &mut |progress| {
+        generation_screen(rl, thread, menus.as_deref_mut(), loading, progress)
+    })
+}
+
+/// While HD pictures are made: the loading screen (or a black one without the menus) with the
+/// progress. False once the player presses Escape or closes the window.
+pub(crate) fn generation_screen(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    menus: Option<&mut crate::menus::Menus>,
+    loading: Option<&crate::menus::Loading>,
+    progress: &Progress,
+) -> bool {
+    let note = progress_note(progress);
+    if let (Some(menus), Some(loading)) = (menus, loading) {
+        menus.draw_loading_note(rl, thread, loading, &note);
+    } else {
+        let mut d = rl.begin_drawing(thread);
+        d.clear_background(Color::BLACK);
+        draw_note(&mut d, &note);
+    }
+    !(rl.window_should_close() || rl.is_key_pressed(KeyboardKey::KEY_ESCAPE))
 }
 
 /// Ticks a full gauge's blink lasts.

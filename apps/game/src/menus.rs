@@ -656,12 +656,35 @@ impl Menus {
         self.draw_loading(rl, thread, loading, LoadingShown::FillingWaiting);
     }
 
+    /// Open-Pod Nitro: the loading screen with a line of `note` over it (the HD textures made
+    /// while the race loads).
+    pub(crate) fn draw_loading_note(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        loading: &Loading,
+        note: &str,
+    ) {
+        self.draw_loading_with(rl, thread, loading, LoadingShown::Filling, Some(note));
+    }
+
     fn draw_loading(
         &mut self,
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         loading: &Loading,
         shown: LoadingShown,
+    ) {
+        self.draw_loading_with(rl, thread, loading, shown, None);
+    }
+
+    fn draw_loading_with(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        loading: &Loading,
+        shown: LoadingShown,
+        note: Option<&str>,
     ) {
         let waiting = Some(loading.waiting.as_str());
         let (bar, waiting) = match shown {
@@ -680,6 +703,9 @@ impl Menus {
         let screen = (d.get_screen_width(), d.get_screen_height());
         self.gpu
             .draw(&mut d, screen, self.front_end.fonts(), &frame);
+        if let Some(note) = note {
+            crate::nitro::draw_note(&mut d, note);
+        }
     }
 
     /// Whether every machine of the session has loaded the race.
