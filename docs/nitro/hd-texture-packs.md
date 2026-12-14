@@ -12,6 +12,9 @@ Statut :
   pas été téléchargées : un téléchargement demande l'accord de Guillaume, et leur adaptation aux
   pages de POD est un travail d'artiste (Blender, Material Maker).
 
+> Depuis le 14/12/2026, le jeu peut fabriquer lui-même ces packs à partir de la copie du joueur
+> (`[textures.generate]`, même recette qu'`assemble`) : voir `hd-generation.md`.
+
 ## Comment le jeu adresse ses textures
 
 Une face de POD désigne une **page** de texture de son **chapitre** et quatre coins en texels.

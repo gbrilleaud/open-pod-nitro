@@ -220,6 +220,20 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      clippy `-D warnings` OK, 920 tests sans données ; avec données 902 + les 18 échecs de la
      baseline. Non testé : écran partagé, écrans de records et de résultats avec la police ;
      packaging non exécuté (scripts Linux/macOS).
+  8. textures HD fabriquées par le jeu (14/12/2026, `feature/nitro-hd-generate` sur
+     `feature/nitro-essai`) : `[textures.generate]` dans `nitro.toml` (désactivé par défaut) ;
+     au chargement d'une course, les pages de la piste et des voitures absentes du cache sont
+     agrandies par `realesrgan-ncnn-vulkan` (fourni par le joueur) sur un fil à part, écran de
+     chargement avec avancement, Échap pour remettre à plus tard ; cache
+     `<sauvegarde>/hd-cache/<modèle>-r1` indexé par empreinte de page, repris par lots de 12 ;
+     repli sur les textures d'origine sans outil. Module partagé
+     `open_pod_nitro::hd_generate` (recette d'`assemble` déplacée, réduction Lanczos en Rust),
+     commande `nitro-pack generate`. Essai réel Beltane + 3 voitures : 11 images en 23 s,
+     cache réutilisé ensuite (+0,8 s), reprise après arrêt brutal, pages de route identiques au
+     pack fait à la main. Doc `docs/nitro/hd-generation.md` (licences de l'outil, proposition
+     d'intégration bibliothèque non faite). Questions pour Guillaume : fournir l'outil dans les
+     releases (licence des modèles non établie, `vcomp140d.dll` non redistribuable), bouton dans
+     les options, génération en tâche de fond pendant les menus ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
