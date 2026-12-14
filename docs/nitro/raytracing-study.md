@@ -1,0 +1,309 @@
+# Étude : lancer de rayons (ray tracing) et éclairage d'aspect « ray tracing »
+
+Statut : **étude, avec un petit prototype dans raylib** (14/12/2026, branche
+`feature/nitro-raytracing-study`, créée depuis `feature/nitro-essai`).
+
+Rappel de cadre (`CLAUDE.md`) : aucun changement de moteur ni d'API graphique sans la validation
+de Guillaume. Tout ce qui sort de raylib/OpenGL (Vulkan RT, DXR, wgpu, Bevy, moteur maison) n'est
+ici qu'une **proposition chiffrée**. Aucun téléchargement, aucune dépense.
+
+Légende : **mesuré** = exécuté sur cette machine ; **estimé** = jugement d'ingénierie, non vérifié.
+
+---
+
+## 1. État des lieux
+
+### 1.1 Comment le rendu dessine pistes et voitures
+
+Le rendu est raylib 6 (crate `raylib = "6"`, `raylib-sys` construit par défaut en
+**OpenGL 3.3 core**), dans `crates/open-pod-render`.
+
+- **Piste** (`track.rs`, `GpuTrack`) : la `TrackScene` (`open-pod-mesh`) est découpée en modèles
+  de moins de 65 535 sommets, un atlas de textures par chapitre, un seul shader de piste
+  (`TRACK_VS` / `TRACK_FS`) et sa variante `RELIEF` pour les atlas qui ont une carte de relief
+  d'un pack HD. Les faces miroir (3dfx) ont leur propre shader (`MIRROR_VS/FS`).
+- **Voitures** (`gpu.rs`, `GpuScene`) : un modèle par pièce, même shader que la piste (ou le
+  shader relief si le pack HD a des normales ; `GHOST_FS` pour les fantômes), ombres portées
+  comme polygones assombrissants (`SHADOW_FS`), pas de carte d'ombre.
+- Ciel (`sky.rs`), halo du soleil (`flare.rs`), traces de pneus et fumée (`GpuSkidMarks`,
+  `GpuSmoke`), particules du nitro (`particles.rs`) : passes à part, en mélange.
+
+Ce rendu est **direct (forward), une passe**, sans tampon G, sans rendu dans une texture
+intermédiaire pour la vue de course (le rétroviseur est un second rendu de la scène). Il n'y a
+donc aujourd'hui ni tampon de profondeur lisible par un shader, ni tampon de normales : tout
+effet « écran » (SSAO, SSR, bloom) demande d'abord une cible de rendu intermédiaire.
+
+### 1.2 D'où vient la lumière
+
+1. **Lumière des sommets, cuite dans les fichiers de piste.** Chaque sommet de route porte un
+   indice de lumière (tables 16 bits du jeu, `open_pod_mesh::build_lit_mesh`) ; le shader le
+   reçoit en couleur de sommet `s` (1 = la couleur peinte, jusqu'à 2 = blanchie). C'est
+   l'essentiel de l'ambiance des circuits : tunnels sombres, zones éclairées sous les lampes.
+2. **Lumière peinte dans les textures** : ombres, taches de lumière, néons dessinés.
+3. **Sources lumineuses du fichier de piste (`.lum`)** — *constat de cette étude, contraire à
+   l'hypothèse de départ « aucune source réelle »* : `track.lighting`
+   (`open_pod_formats::track::TrackLighting`) contient une direction de lumière (le « soleil »),
+   un ambiant des objets, un niveau « tunnel » des voitures, une liste globale et **une liste de
+   lumières par secteur** : sphère, cylindre ou cône, position, axe, rayon, intensité,
+   décroissance (`open_pod_mesh::light_source`). Le jeu s'en sert pour éclairer **les décors et
+   les voitures** (`CarLighting`, par sommet, à chaque tick), jamais la route, déjà cuite.
+   Mesuré avec le nouvel outil `nitro-pack lights` (§3.3) sur Beltane (BL4) :
+
+   ```text
+   ambient 5000, tunnel level 1000, direction [0.707, 0.0, -0.707]
+     18 lumières, toutes des cônes vers le bas (axe [0, -1, 0]), demi-angle 62,8°,
+     rayon 11,4 (2 à 15,2), intensité 1,07 à 1,55 × la lumière normale, hauteur y ≈ 29 à 34,
+     secteurs 0 à 6 (dont 0 et 6 dans le tunnel) et 65, 66.
+   ```
+
+   Ce sont des plafonniers : la piste a donc déjà une **liste de lampes authored**, utilisable
+   comme point de départ du placement.
+4. **Phares** (`headlights_glsl`, `MAX_HEADLIGHTS = 8`) : cônes dynamiques, évalués **par pixel**
+   dans le shader de piste (le jeu d'origine le faisait par sommet). C'est déjà un petit
+   éclairage dynamique « forward » : le prototype de cette étude s'y greffe.
+5. **Shader de relief Nitro** (`RELIEF`) : normales du pack HD, parallaxe, cavité, brillance
+   spéculaire, grain de détail (`detail.rs`). Sa lumière est **fictive** : elle vient « d'au-dessus
+   de l'œil » (`light = normalize(eye + (0, 1.5, 0))`, en espace vue) et ne fait que moduler la
+   lumière cuite (`shade` autour de 1). Elle donne du relief, pas de direction réelle.
+6. Brouillard de course (assombrit vers le noir), éclair de réparation (`glow`).
+
+Conséquence pour tout « ray tracing » : la géométrie de POD est basse (quelques milliers de
+triangles par secteur), l'éclairage d'origine est cuit et non physique, et il n'y a **pas de
+matériaux** (ni albédo séparé de la lumière, ni rugosité, sauf dans les packs HD). Un rendu
+physique « honnête » demanderait de décuire la lumière des textures : hors de portée. Le gain
+réaliste est **d'ajouter** de la lumière directionnelle crédible (lampes qui éclairent vraiment
+le relief, reflets, ombres de contact) par-dessus l'éclairage d'origine.
+
+### 1.3 Carte graphique de cette machine (mesuré, lecture seule)
+
+| Source | Résultat |
+| --- | --- |
+| `nvidia-smi` | `NVIDIA GeForce RTX 5070, 621.47, 12227 MiB`, compute capability `12.0` (Blackwell) |
+| `dxdiag /t` | `Card name: NVIDIA GeForce RTX 5070`, `Dedicated Memory: 11943 MB`, `Driver Version: 32.0.16.2147`, `DDI Version: 12`, `Feature Levels: 12_2,12_1,…`, `Driver Model: WDDM 3.2` |
+| `vulkaninfo` (1.4.357) | `VK_KHR_acceleration_structure`, `VK_KHR_ray_query`, `VK_KHR_ray_tracing_pipeline`, `maxRayRecursionDepth = 31` |
+| Système | Windows 11 Pro 26300, Ryzen 9 5900X, 64 Go, écran 2560 × 1440 |
+
+Le niveau de fonctionnalités 12_2 implique DirectX Raytracing 1.1 (DXR 1.1 fait partie de
+DX12 Ultimate) ; je ne l'ai pas interrogé directement (pas d'outil D3D12 installé).
+**Conclusion : la machine de Guillaume sait faire du ray tracing matériel**, en Vulkan comme en
+DX12. Ce n'est pas le cas de tous les joueurs : toute option RT doit rester facultative, avec un
+rendu de repli identique à l'actuel (GPU sans RT, macOS, Linux avec pilotes libres anciens).
+
+---
+
+## 2. Options, de la moins chère à la plus profonde
+
+Les coûts de performance sont des **estimations** pour 2560 × 1440 sur la RTX 5070, sauf mention.
+La scène de POD est minuscule pour une carte moderne : le jeu tourne aujourd'hui à des centaines
+d'images par seconde ; le budget réel est donc large, et le facteur limitant est **le travail**,
+pas le GPU.
+
+### 2.a Dans raylib / OpenGL 3.3 (aucun changement de moteur)
+
+| Option | Travail | Risque | Gain visuel attendu | Coût GPU (estimé) |
+| --- | --- | --- | --- | --- |
+| **A1. Lumières placées dynamiques** (point, spot) dans le shader de piste, éclairant le relief HD | **Prototype fait** (§4). Version complète : 3 à 5 j (fichier par pack, voitures éclairées, réglages, tests) | Faible : même mécanisme que les phares ; désactivable | Moyen à fort **avec un pack HD** (les normales prennent enfin une vraie direction ; reflets sous les lampes) ; faible sans relief | < 0,3 ms pour 16 lampes en forward (boucle par pixel) |
+| **A2. Forward+ / clustered** (centaines de lampes, liste par tuile) | 5 à 8 j : nécessite des tampons de lumières ; en GL 3.3 sans SSBO, passer par une texture de données (UBO/TBO) | Moyen | Seulement utile au-delà de ~32 lampes visibles ; POD n'en a pas besoin (Beltane : 18 lampes sur toute la piste) | ~0,5 ms |
+| **A3. Cartes d'ombres** (soleil en cascade ; projecteurs) | Soleil : 4 à 6 j (passe de profondeur, matrices, filtrage PCF, réglage du biais sur la géométrie de POD). Lampes ponctuelles (cubemaps) : +4 j | Moyen : acné, fuites aux joints de secteurs, cohérence avec les ombres cuites ; les ombres de voitures du jeu (polygones) doivent être gardées pour le mode d'origine | **Fort pour les voitures** (ombre réelle sur la route et les murs) ; modéré pour la piste (ses ombres sont déjà peintes) | 1 à 2 ms (2 cascades 2048²) |
+| **A4. SSAO** (occlusion ambiante écran) | 3 à 4 j : rendu dans une cible (couleur + profondeur), passe AO, flou, composition. raylib a `RenderTexture` mais pas de profondeur lisible par défaut : `rlgl` le permet | Faible à moyen : halos, bruit ; s'ajoute à l'AO déjà cuite des textures | Moyen : contact voiture/sol, coins des tunnels | 0,5 à 1 ms (demi-résolution) |
+| **A5. SSR** (reflets écran) | 4 à 6 j, après A4 (même cible + normales) | Moyen : reflets qui disparaissent en bord d'écran, peu crédibles sur une route sèche | Faible à moyen ; joli sur sol mouillé ou métal, rares dans POD | 1 à 2 ms |
+| **A6. Bloom** sur les lampes du tunnel et les néons | 2 à 3 j : cible HDR (RGBA16F), seuil, flou en cascade, composition ; masque d'émission à fournir (textures émissives des packs, ou texels très clairs) | Faible ; désactivable | **Fort pour l'impression « moderne »** dans le tunnel, pour peu de travail | 0,3 à 0,6 ms |
+| **A7. Lightmap / GI précalculée hors ligne** à partir des lampes placées | 8 à 15 j : UV2 uniques (la piste réutilise ses pages en mosaïque), baker CPU (ou Blender/Cycles via export), format de stockage par pack, gestion des secteurs animés | Moyen à fort : coutures, mémoire, la lumière cuite d'origine à mélanger ; outillage | **Le plus « ray tracé » à l'œil** pour un circuit statique (ombres douces, rebonds de couleur) ; coût nul en jeu | ~0 (une lecture de texture) |
+| Variante légère de A7 : **lumière des sommets recalculée** (AO + lampes par lancer de rayons CPU sur les sommets, au chargement ou dans `nitro-pack`) | 3 à 5 j ; ne touche que la couleur de sommet déjà gérée | Faible | Moyen : la route est faite de grands triangles, donc l'ombre est grossière ; bien sur les décors fins | 0 en jeu |
+
+### 2.b Hybride : rayons en compute shader (GL 4.3) contre un BVH de la piste
+
+- **Principe** : construire sur le CPU un BVH des triangles de la piste (statique, chargé une
+  fois ; ~50 000 à 150 000 triangles pour un circuit, à vérifier piste par piste), l'envoyer dans
+  un SSBO, et lancer **quelques rayons par pixel** dans un compute shader (ou directement dans
+  le shader de fragments) pour : ombres des lampes placées (1 rayon par lampe proche), AO à
+  courte portée (2 à 4 rayons), éventuellement reflets nets sur surfaces brillantes.
+- **Faisabilité dans raylib** : `raylib-sys 6` a une fonctionnalité `opengl_43` (vérifié dans son
+  `Cargo.toml`) qui donne `rlLoadComputeShaderProgram`, les SSBO (`rlLoadShaderBuffer`) et
+  `rlComputeShaderDispatch`. Il faut donc **changer la cible GL de 3.3 à 4.3** : ce n'est pas un
+  changement de moteur, mais c'est un changement de plate-forme minimale, **et macOS est bloqué
+  en OpenGL 4.1** (pas de compute shaders) : l'option doit rester facultative, avec repli 3.3.
+  À faire valider par Guillaume avant tout code.
+- **Travail** : 10 à 20 j (BVH et sa sérialisation, traversée GLSL, débruitage temporel ou
+  spatial, rendu dans des cibles intermédiaires, objets animés exclus ou BVH de second niveau,
+  voitures en boîtes englobantes).
+- **Risque** : moyen à fort ; bruit et débruitage sont le vrai chantier ; pilotes GL 4.3 inégaux
+  (Intel ancien) ; maintenance d'un traceur maison.
+- **Gain** : ombres exactes des plafonniers dans le tunnel, AO de contact ; visuellement proche
+  du RT matériel pour une scène aussi simple.
+- **Coût** (estimé) : traversée logicielle sur RTX 5070 ~0,5 à 2 Grayons/s ; 1 rayon d'ombre + 2
+  d'AO par pixel en 1440p ≈ 11 Mrayons par image ⇒ 5 à 20 ms à pleine résolution, 1,5 à 5 ms en
+  demi-résolution avec accumulation temporelle.
+
+### 2.c Ray tracing matériel : Vulkan RT, DXR, wgpu, migration — **changement de moteur**
+
+raylib n'a ni backend Vulkan ni DX12 : le RT matériel impose de **remplacer le rendu** (pas la
+simulation) — c'est une migration de moteur graphique, soumise à l'accord de Guillaume.
+
+| Voie | État (au 14/12/2026) | Travail | Risque |
+| --- | --- | --- | --- |
+| **Vulkan RT direct** (`ash`) | Mûr ; la RTX 5070 expose les trois extensions (§1.3) | Très élevé : 2 à 4 mois pour réécrire `open-pod-render` (fenêtre, swapchain, textures, shaders, HUD, menus) + le RT | Fort ; tout le rendu à revalider face au jeu d'origine |
+| **DXR** (`windows`/D3D12) | Mûr, Windows seulement | Comme Vulkan, et perte de Linux/macOS | Fort ; contraire au §6 (plates-formes) |
+| **wgpu** | Ray queries **expérimentales** (`Features::EXPERIMENTAL_RAY_QUERY`, BLAS/TLAS), pipelines RT pas encore livrés, API « sujette à changement » selon la doc wgpu ; backends Vulkan et DX12 | Élevé : 6 à 10 semaines pour porter le rendu sur wgpu, puis ombres/AO/reflets en ray query avec repli sans RT | Moyen à fort : API instable ; mais wgpu garde Linux/Windows/macOS pour le rendu de base |
+| **Bevy** (Solari, GI temps réel en ray tracing, expérimental) | Bevy est un moteur complet ECS ; Solari exige un GPU RT | Très élevé : réécrire boucle, entrées, audio, menus, HUD dans l'ECS | Très fort : divergence maximale avec Open-Pod amont, contraire au §5 |
+| **Moteur maison** | — | Le plus élevé | Le plus fort |
+
+Gain visuel du RT matériel : ombres douces exactes, reflets, GI à un rebond — **mais sur une
+géométrie de 1997 et des textures dont la lumière est déjà peinte**. L'essentiel de ce gain est
+atteignable par A1 + A3 + A6 + A7 (et 2.b au besoin) sans quitter raylib.
+
+---
+
+## 3. Lumières placées à la main
+
+### 3.1 Format proposé : `lights.toml` (implémenté pour le prototype)
+
+Un fichier par piste, à terme **dans le pack HD** de la piste (à côté de son manifeste) ; pour le
+prototype, désigné par la variable `OPEN_POD_NITRO_LIGHTS`. Module :
+`crates/open-pod-nitro/src/lights.rs` (lecture, contrôle, écriture, tests).
+
+```toml
+track = "BELTANE"          # la piste visée ; ignoré sur une autre
+
+[[light]]
+kind = "spot"              # "point" (défaut) ou "spot"
+position = [-1781.1, 30.3, -67.0]   # espace du rendu : Y en haut ; POD (x, y, z) -> (x, z, -y)
+color = [1.0, 0.85, 0.6]   # 0 à 1, défaut blanc
+intensity = 1.4            # 1 = ajoute une fois la lumière normale au centre ; défaut 1
+radius = 11.4              # portée, en unités (~ mètres)
+direction = [0.0, -1.0, 0.0]        # spot : axe
+angle = 62.8               # spot : demi-angle en degrés
+note = "plafonnier, secteur 0"      # libre
+```
+
+Choix : clés inconnues refusées (comme `nitro.toml`), lumière sans rayon ou intensité positive
+écartée avec un avertissement. Pour la suite : `kind = "area"` (néon rectangulaire, pour le
+bloom et la lightmap), `emissive = true` (sert de masque de bloom), `shadows = true`,
+`sector` (pour éteindre les lampes des secteurs non visibles comme le fait le jeu).
+
+### 3.2 Moyens de placement
+
+1. **Reprise des lumières du jeu** (fait : `nitro-pack lights --track BELTANE --out lights.toml`).
+   Gratuit, exact pour les plafonniers ; il reste à donner une couleur et à ajuster l'intensité.
+2. **Devinette depuis les textures** : repérer les texels très clairs ou les pages « néon /
+   lampe » (noms de pages, par exemple Beltane page 3 du tunnel) et poser une lumière au
+   barycentre de chaque face émissive, décalée selon sa normale. 2 à 3 j dans `nitro-pack`.
+   Bruyant : à relire à la main.
+3. **Mode éditeur dans la visionneuse de pistes** (`apps/track-viewer`, caméra libre déjà
+   présente) : poser/déplacer une lampe sous le réticule, régler couleur/portée au clavier,
+   aperçu immédiat (le shader du prototype suffit), enregistrer `lights.toml`. 4 à 6 j.
+4. **Export Blender** : exporter la piste (OBJ/glTF) et réimporter les lumières d'une scène
+   Blender par un petit script Python. Utile si une lightmap Cycles est décidée (A7). 3 à 4 j,
+   plus l'apprentissage côté auteur.
+
+### 3.3 Effort pour Beltane (estimé)
+
+- Reprendre les 18 lampes du jeu, colorer et régler : **0,5 j** (fait en partie pour le
+  prototype).
+- Compléter le tunnel (néons et gaines de la page 3 qui n'ont pas de lampe dans le fichier) et
+  quelques accents hors tunnel avec le mode éditeur : **1 j** une fois l'éditeur fait.
+- Validation en course (captures avant/après aux mêmes ticks, simulation déterministe) : 0,5 j.
+
+---
+
+## 4. Prototype réalisé (dans raylib, OpenGL 3.3)
+
+### 4.1 Ce qui a été codé
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-nitro/src/lights.rs` | format `lights.toml` (§3.1), lecture contrôlée, écriture, conversion d'une lumière du jeu (`PlacedLight::from_pod`), 4 tests |
+| `apps/nitro-pack/src/main.rs` | commande `lights` : liste les lumières de la piste (ambiant, niveau tunnel, direction, chaque lampe avec son secteur, marquée « tunnel » si besoin) et écrit un `lights.toml` |
+| `crates/open-pod-render/src/track.rs` | bloc GLSL `placed_lamps_glsl` (16 lampes point/spot max, décroissance `(1 − d²/r²)²`, cône adouci, `N·L` + reflet spéculaire selon la brillance du pack) ajouté à `TRACK_FS` ; `PlacedLamp`, `GpuTrack::set_placed_lamps`, `nearest_placed_lamps` |
+| `apps/game/src/nitro.rs`, `race_loop.rs`, `race_render.rs` | lecture de `OPEN_POD_NITRO_LIGHTS` pour la piste courante ; à chaque vue, les 16 lampes les plus proches de l'œil (portée 150 unités) |
+
+Fonctionnement : la contribution des lampes s'ajoute à la lumière `s` du sommet, exactement là où
+s'ajoutent déjà les phares, donc après la lumière cuite et avant le brouillard. Avec un pack HD,
+la normale **bosselée** du relief (repassée de l'espace vue à l'espace monde) et sa brillance
+sont utilisées : les fissures et joints sont éclairés **depuis la lampe réelle**, plus seulement
+« d'au-dessus de l'œil ». Sans relief, la normale de la face (dérivées écran). Profil 3dfx :
+même ajout dans l'α puis le gris, comme les phares.
+
+Limites assumées du prototype : **pas d'ombres** (une lampe derrière un mur l'éclaire aussi :
+d'où le placement à la main) ; voitures, décors miroir et objets animés non éclairés par les
+lampes placées (les voitures gardent la lumière `.lum` du jeu, qui vient des mêmes lampes) ;
+16 lampes par vue ; lecture par variable d'environnement seulement, aucun réglage dans
+`nitro.toml`. Sans la variable : `placedCount = 0`, rendu identique.
+
+### 4.2 Essai réel (mesuré)
+
+Commande (simulation déterministe, mêmes images à chaque tick ; seule la variable change), pack
+`beltane-hd` (Real-ESRGAN + relief) dans un dossier de sauvegarde d'essai isolé :
+
+```sh
+open-pod --race --track BELTANE --car AV1 --difficulty easy --damage off --opponents 0 \
+  --intro skipped --music off --hud hidden --drive-ticks 900 --screenshot-every 60 \
+  --save-dir <essai> --screenshot <sortie.png>
+# puis la même avec OPEN_POD_NITRO_LIGHTS=<lights.toml>
+```
+
+Trois versions : **origine** (sans lampes) ; **lampes du jeu** (les 18 cônes de
+`nitro-pack lights`, teinte chaude `[1.0, 0.8, 0.55]`) ; **réglée** (mêmes lampes, portée ×2,
+intensité ×1,5). Journal : `Nitro: 18 placed lights on BELTANE`, aucune erreur de shader.
+
+Mesure d'écart abandonnée : j'ai comparé les images par PSNR (ffmpeg), mais deux courses
+**identiques** (mêmes lampes) donnent 36 dB au tick 780 : les captures ne sont pas identiques au
+pixel près d'une course à l'autre (la vue est interpolée entre deux ticks selon le temps réel).
+Les écarts avant/après de 36 à 49 dB aux ticks 540 à 840 ne prouvent donc rien. La comparaison
+est visuelle seulement ; une comparaison chiffrée demanderait des captures à pas fixe
+(interpolation figée), à ajouter au mode `--screenshot-every`.
+
+Constat visuel (captures du 14/12/2026, non versionnées car elles contiennent les images du jeu ;
+`pod-fork/nitro-captures/raytracing-lampes-*.png`) :
+
+- avec les valeurs du jeu, l'effet est **discret** : flaques de lumière chaude sur la route et le
+  bas des murs sous les plafonniers ; une portée de 11,4 unités depuis y ≈ 30 atteint à peine la
+  chaussée ;
+- version réglée : flaques plus nettes, le bas des murs se réchauffe, le relief du pack (bord
+  des panneaux lumineux, joints) prend un côté éclairé et un côté sombre orientés vers la lampe ;
+- pas d'artefact visible (pas de couture entre modèles, pas de scintillement sur les images
+  fixes) ; non vérifié en mouvement à l'écran ni en écran partagé ;
+- l'éclairage cuit du jeu est déjà fort dans cette zone (route proche de la saturation `s` ≈ 2) :
+  les lampes placées se verront davantage dans les parties sombres du tunnel et sur des
+  matériaux HD plus contrastés.
+
+Non mesuré : le coût en images par seconde (build de débogage, pas de mesure de temps GPU ;
+estimation < 0,3 ms pour 16 lampes). Non testé : profil logiciel (MMX), écran partagé,
+rétroviseur (il reprend les lampes de la dernière vue), autres pistes, Linux et macOS.
+
+---
+
+## 5. Recommandation et feuille de route par phases
+
+**Recommandation : rester dans raylib/OpenGL et viser un éclairage « d'aspect ray tracing »**
+par couches indépendantes et désactivables, en commençant par ce qui sert le jalon Beltane (le
+tunnel HD). Ne pas migrer vers Vulkan/wgpu/Bevy maintenant : coût de plusieurs mois, divergence
+avec Open-Pod amont, pour un gain marginal sur une géométrie de 1997. Réexaminer le RT matériel
+seulement si wgpu stabilise ses ray queries **et** si Nitro décide un jour de porter tout son
+rendu (décision de Guillaume).
+
+| Phase | Contenu | Effort (estimé) | Dépend de |
+| --- | --- | --- | --- |
+| **0** (fait) | Étude ; `nitro-pack lights` ; prototype de lampes placées par pixel | — | — |
+| **1** | Lampes placées propres : `lights.toml` dans le pack HD de la piste, réglage `[lighting]` dans `nitro.toml` (activé, intensité globale), voitures éclairées par les mêmes lampes, lampes par secteur visible, tests | 3 à 5 j | validation des captures du prototype |
+| **2** | Bloom HDR du tunnel (cible RGBA16F, masque émissif) | 2 à 3 j | phase 1 (lampes « émissives ») |
+| **3** | Ombre du soleil en cascade pour les voitures (et option pour la piste) ; les ombres polygonales d'origine restent en mode classique | 4 à 6 j | — |
+| **4** | Mode éditeur de lampes dans la visionneuse ; lampes complètes sur Beltane | 4 à 6 j + 1 j | phase 1 |
+| **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
+| **6** (option) | Lumière cuite hors ligne : recalcul des couleurs de sommets, puis lightmap si besoin (`nitro-pack bake`) | 3 à 15 j | phases 1 et 4 |
+| **7** (option, **validation requise**) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
+| **8** (proposition seulement) | Portage du rendu sur wgpu avec ray queries | 2 à 3 mois | décision de Guillaume ; wgpu RT stabilisé |
+
+Points d'intégration avec l'amont (pour les fusions) : le shader de piste (`TRACK_FS`, bloc
+`placed_lamps_glsl` à part), `GpuTrack::set_placed_lamps`, `Graphics::relight_track` dans
+`race_render.rs` (qui regroupe le `relight` amont et les lampes), un appel dans `race_loop.rs`
+(et un `#[allow(clippy::too_many_lines)]` sur `run_race`, dépassée d'une ligne) ; le reste vit dans `open-pod-nitro` et
+`nitro-pack`. Sans `lights.toml`, `placedCount = 0` : rendu identique à l'actuel.
+
+Simulation : aucun impact. Tout est graphique ; physique, IA, replays et réseau ne lisent rien de
+ces lampes (les lumières des voitures du jeu, `CarLighting`, sont inchangées).
+
+## Sources externes
+
+- Documentation wgpu, extension ray tracing : <https://wgpu.rs/doc/wgpu/documentation/extensions/ray_tracing/index.html>
+- PR wgpu de 2024 sur le ray tracing (travaux prévus) : <https://github.com/gfx-rs/wgpu/pull/6291>

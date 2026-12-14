@@ -270,3 +270,10 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
      les suites listées plus haut.
+  5. étude ray tracing (14/12/2026, `feature/nitro-raytracing-study`) :
+     `docs/nitro/raytracing-study.md`. RTX 5070 avec RT matériel (Vulkan KHR RT, DX 12_2).
+     Constat : les pistes ont des lumières authored (`.lum`, 18 plafonniers sur Beltane),
+     extraites par `nitro-pack lights`. Prototype de lampes placées par pixel dans le shader de
+     piste (`lights.toml`, variable `OPEN_POD_NITRO_LIGHTS`, inactif sans elle), essayé en course
+     avec captures. Recommandation : rester dans raylib (lampes, bloom, ombres, AO, lumière
+     cuite) ; GL 4.3 et wgpu RT seulement sur validation de Guillaume.
