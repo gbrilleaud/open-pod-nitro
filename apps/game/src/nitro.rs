@@ -3,11 +3,13 @@
 //! key and its gauge beside the HUD's damage outline. The race keeps it in
 //! [`Session::nitro`](crate::session::Session); without it a race is open-pod's. Also the HD
 //! texture pack of `nitro.toml`'s `[textures]`, for every race ([`hd_pack`]): the track's and
-//! the cars' pictures.
+//! the cars' pictures. And the look of the game's fonts, `nitro.toml`'s `[fonts]`
+//! ([`glyph_pages`]).
 
 use std::path::{Path, PathBuf};
 
-use open_pod_data::{DirSource, GameData};
+use open_pod_data::{AssetSource, DirSource, GameData};
+use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
 use open_pod_input::Key;
@@ -18,13 +20,13 @@ use open_pod_nitro::{
     gauge_draw,
 };
 use open_pod_physics::{Car, RunKind};
-use open_pod_render::{HdTextures, HdTrack, ParticleSprite, ReliefLook, Viewport};
+use open_pod_render::{GlyphPages, HdTextures, HdTrack, ParticleSprite, ReliefLook, Viewport};
 use raylib::prelude::*;
 
 use crate::{RaceMode, RaceSetup};
 
 /// `nitro.toml` in the save folder, and that folder; the defaults without one.
-fn load_config(data: &GameData<DirSource>) -> (NitroConfig, Option<PathBuf>) {
+fn load_config<S: AssetSource>(data: &GameData<S>) -> (NitroConfig, Option<PathBuf>) {
     let dir = data
         .save_path(open_pod_nitro::config::FILE_NAME)
         .and_then(|path| path.parent().map(Path::to_path_buf));
@@ -32,6 +34,24 @@ fn load_config(data: &GameData<DirSource>) -> (NitroConfig, Option<PathBuf>) {
         Some(dir) => (NitroConfig::load_or_default(&dir), Some(dir)),
         None => (NitroConfig::default(), None),
     }
+}
+
+/// The glyph pages of a font file in `nitro.toml`'s look; none for the game's (the default).
+/// Pages that cannot be made keep the game's (logged).
+pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -> GlyphPages {
+    let (config, _) = load_config(data);
+    let (pages, notes) = open_pod_nitro::font_pages(file, &config.fonts);
+    for note in notes {
+        log::warn!("Nitro: fonts: {note}");
+    }
+    if !pages.is_empty() {
+        log::info!(
+            "Nitro: fonts {:?}, {} pages replaced",
+            config.fonts.style,
+            pages.len()
+        );
+    }
+    GlyphPages { pages }
 }
 
 /// `nitro.toml`'s texture pack for a race: the track's HD pictures, and the pack for the cars'.

@@ -70,6 +70,9 @@ EOF
 iconutil -c icns "$ICONSET" -o "$CONTENTS/Resources/open-pod.icns"
 
 ffmpeg_license "$OUT" "$CONTENTS/Resources/licenses/ffmpeg"
+# Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
+mkdir -p "$CONTENTS/Resources/licenses/saira"
+cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$CONTENTS/Resources/licenses/saira/"
 
 # Every library loaded must be the system's or shipped: a Homebrew one would be missing on the
 # player's Mac.

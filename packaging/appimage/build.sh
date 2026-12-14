@@ -49,6 +49,9 @@ cp "$HERE/AppRun" "$HERE/open-pod.desktop" "$HERE/open-pod.png" "$APPDIR/"
 chmod +x "$APPDIR/AppRun"
 
 ffmpeg_license "$OUT" "$APPDIR/usr/share/licenses/ffmpeg" "linked into it"
+# Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
+mkdir -p "$APPDIR/usr/share/licenses/saira"
+cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$APPDIR/usr/share/licenses/saira/"
 
 # 4. The image, and FFmpeg's source beside it.
 if [ ! -x "$TOOL" ]; then
@@ -62,5 +65,6 @@ rm -rf "$DIST"
 mkdir -p "$DIST/licenses"
 cp "$APPDIR/usr/bin/open-pod" "$DIST/"
 cp -r "$APPDIR/usr/share/licenses/ffmpeg" "$DIST/licenses/"
+cp -r "$APPDIR/usr/share/licenses/saira" "$DIST/licenses/"
 tar -czf "$ARCHIVE" --owner=0 --group=0 -C "$OUT" open-pod
 echo "built $IMAGE, $ARCHIVE (ship $OUT/ffmpeg-$FFMPEG_VERSION.tar.xz with it)"

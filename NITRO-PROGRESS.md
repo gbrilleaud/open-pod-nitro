@@ -100,6 +100,8 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | CI | `feature/nitro-ci` (depuis `develop`, indépendante) | `release.yml` déclenché à la main seulement (`workflow_dispatch`, depuis `main`), titre « Open-Pod Nitro » ; `ci.yml` vérifie aussi les push sur `main` | **fait**, non exécuté (rien n'est poussé) |
 | 1 bis | `feature/nitro-particles` (sur `feature/nitro-hd-pack`) | effet visuel du nitro, variante C « postcombustion » choisie par Guillaume : moteur de particules partagé (futurs étincelles/débris), flamme + fumée à l'échappement | **implémenté, testé, vu en jeu sur capture** ; réglage fin à valider par Guillaume |
 
+| Polices | `feature/nitro-fonts` (sur `feature/nitro-hd-render`) | textes des menus et du HUD : variante D « police vectorielle » (Saira Semi Condensed, OFL) choisie par Guillaume le 14/12/2026, `nitro.toml` `[fonts]` | **implémenté, testé, vu en jeu sur captures** ; désactivé par défaut |
+
 Hors jalon, noté pour plus tard : liaison manette de la touche nitro, variante « vitesse de
 pointe après dégâts », étincelles et débris des chocs (roadmap §3, sur le même moteur de
 particules).
@@ -187,6 +189,15 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      ×8 (Real-ESRGAN en deux passes) ; `car-viewer --pack` ; réglages `parallax`, `cavity`,
      `shine` ; workspace OK, 915 tests sans données, avec données 897 + 18 échecs de la
      baseline. Pack de travail : `pod-fork/nitro-work/packs/beltane-hd2` (hors dépôt).
+  4 ter. polices (14/12/2026, `feature/nitro-fonts`) : variantes Real-ESRGAN, lissage par
+     champ de distances et police vectorielle montrées (`pod-fork/nitro-captures/polices-*.png`) ;
+     Guillaume retient la police vectorielle (Saira Semi Condensed SemiBold, OFL, intégrée au
+     binaire, licence copiée par les scripts de packaging) ; B et C retirées du code. Constat :
+     les libellés fixes des menus sont peints dans les images d'écran, pas dans les polices
+     (piste séparée : agrandir ces images). Doc `docs/nitro/fonts.md`. Workspace : fmt OK,
+     clippy `-D warnings` OK, 920 tests sans données ; avec données 902 + les 18 échecs de la
+     baseline. Non testé : écran partagé, écrans de records et de résultats avec la police ;
+     packaging non exécuté (scripts Linux/macOS).
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

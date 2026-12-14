@@ -17,6 +17,12 @@ FFmpeg (https://ffmpeg.org), LGPL-2.1-or-later.
   libraries, built without GPL parts, with its licence and configure line under
   licenses/ffmpeg/ and its source tarball beside the package. The libraries can be replaced.
 
+Saira Semi Condensed SemiBold (https://github.com/Omnibus-Type/Saira), SIL Open Font
+License 1.1, Copyright 2016 The Saira Project Authors, Reserved Font Name "Saira".
+  Open-Pod Nitro embeds the unmodified font in the game for its optional vector look of the
+  game's fonts. Its licence: crates/open-pod-nitro/fonts/OFL.txt, and licenses/saira/ in the
+  packages.
+
 raylib (https://www.raylib.com), Zlib.
   Built from source and linked statically through the raylib-sys crate.
 
