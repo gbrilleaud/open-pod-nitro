@@ -14,6 +14,8 @@ Statut :
 
 > Depuis le 14/12/2026, le jeu peut fabriquer lui-même ces packs à partir de la copie du joueur
 > (`[textures.generate]`, même recette qu'`assemble`) : voir `hd-generation.md`.
+> Repeindre un modèle en 3D (Blender, projection IA) puis revenir à un pack :
+> `nitro-pack export-mesh` / `split-atlas`, voir `ai-retexture.md`.
 
 ## Comment le jeu adresse ses textures
 
