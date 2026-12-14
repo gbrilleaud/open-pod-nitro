@@ -77,6 +77,28 @@ shine = 1.0                   # éclat des reflets sur les surfaces brillantes
 
 
 # --------------------------------------------------------------------------------------------
+#  [textures.generate] : les textures HD fabriquées par le jeu
+# --------------------------------------------------------------------------------------------
+#
+#  Le jeu agrandit lui-même les textures de votre copie de POD avec Real-ESRGAN (livré dans le
+#  dossier realesrgan à côté du jeu ; carte graphique Vulkan nécessaire) : tout le jeu en tâche
+#  de fond pendant les menus, et ce qui manque à une course pendant son chargement (Échap :
+#  plus tard). Tout va dans un cache, jamais refait. Le bouton « GENERER LES TEXTURES HD »
+#  (Options > Graphismes) écrit lui-même enabled = true ici.
+#
+#  Le pack de [textures] (pack = ...) passe toujours en premier, page par page : le jeu ne
+#  fabrique que ce qu'il ne couvre pas.
+
+[textures.generate]
+enabled = false               # true : le jeu fabrique les textures HD qui manquent
+# tool = "C:/chemin/realesrgan-ncnn-vulkan.exe"  # l'outil (ou son dossier), s'il n'est pas
+                              #   dans realesrgan à côté du jeu
+model = "realesrgan-x4plus"   # modèle d'IA : models/<nom>.param et .bin à côté de l'outil
+cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegarde
+# gpu = 0                     # numéro de la carte graphique (sans ligne : choix de l'outil)
+
+
+# --------------------------------------------------------------------------------------------
 #  [fonts] : les polices des menus et du tableau de bord
 # --------------------------------------------------------------------------------------------
 #
