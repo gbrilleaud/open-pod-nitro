@@ -2,7 +2,9 @@
 
 Statut (14/12/2026, branche `feature/nitro-hd-generate`) : **implémenté, testé, essayé en jeu**
 sur Beltane avec AV1 et deux adversaires (BAKAR, DOPPLE), Windows 11, RTX 5070, POD Gold GOG
-(fichiers 3dfx). Désactivé par défaut.
+(fichiers 3dfx). Désactivé par défaut. Deuxième lot du même jour, sur décision de Guillaume :
+outil livré dans les paquets, génération en tâche de fond pendant les menus, bouton des options,
+priorité page par page du pack fait main.
 
 ## Pourquoi
 
@@ -35,8 +37,25 @@ liste fixe.
   pistes ×4 en une passe de Real-ESRGAN ; voitures ×8 en deux passes ×4 réduites de moitié
   (Lanczos 3, en Rust : plus besoin de FFmpeg) ; couleur clé rétablie, normales et hauteur tirées
   du détail, rugosité devinée de la couleur, calculées en Rust en parallèle.
-- **Avec un pack** : un `pack` réglé dans `[textures]` garde ses pages (il est servi en premier) ;
-  le cache ne fabrique que les pages qu'il n'a pas.
+- **Pendant les menus** : avec `enabled = true`, une génération de tout le jeu (toutes les pistes
+  et voitures des fichiers du style graphique choisi) démarre seule, sur un fil à part, dès que
+  les menus s'affichent ; les menus ne l'attendent jamais. Au départ d'une course, elle s'arrête
+  (ce qui est fait reste) : l'écran de chargement fait ce qui manque à la piste et aux voitures
+  de la course, puis la génération reprend au retour dans les menus. Elle s'arrête aussi à la
+  fermeture du jeu, sans laisser l'outil tourner.
+- **Bouton des options** : *Options → Graphismes*, en bas à gauche, à gauche de RETOUR. Il
+  affiche l'état : `GENERER LES TEXTURES HD`, `TEXTURES HD 42 % (ARRETER)`,
+  `TEXTURES HD 42 % (REPRENDRE)`, `TEXTURES HD PRETES`, `TEXTURES HD, OUTIL ABSENT` (en anglais
+  hors français : `MAKE THE HD TEXTURES`, `HD TEXTURES 42 % (STOP)`…). Appuyer lance la
+  génération de tout le jeu, ou l'arrête si elle tourne (elle ne repart alors plus seule pendant
+  cette partie ; un nouvel appui la reprend). S'il était désactivé, l'appui active
+  `[textures.generate] enabled = true` dans `nitro.toml` (le reste du fichier est gardé tel quel)
+  et pour la partie en cours. Après un échec de l'outil, l'appui le recherche à nouveau.
+- **Avec un pack fait main** : un `pack` réglé dans `[textures]` prime **page par page** sur le
+  cache (`texture_pack::layered_hd_atlas`, test `an_earlier_pack_keeps_its_pages_over_a_later_one`) :
+  ses pages restent, le cache remplit les autres pages du même chapitre et ne fabrique que
+  celles-là. Si le pack fait main a une autre échelle pour un chapitre, les pages du cache de ce
+  chapitre sont laissées de côté.
 - **Repli** : outil ou modèle introuvable, échec de l'outil (pas de carte ou de pilote Vulkan),
   image inattendue : un avertissement clair dans le journal, la course garde les textures du jeu
   pour ce qui manque, et l'outil n'est plus relancé jusqu'à la fin de la partie.
@@ -52,9 +71,9 @@ cache = "hd-cache"                  # défaut ; absolu ou relatif au dossier de 
 gpu = 0                             # facultatif : la carte graphique, numérotée par l'outil
 ```
 
-Sans `tool`, l'outil est cherché à côté du programme du jeu, puis dans son sous-dossier
-`realesrgan`. Les réglages du relief (`relief`, `parallax`, `cavity`, `shine`) restent ceux de
-`[textures]`.
+L'outil est cherché d'abord à l'endroit indiqué par `tool` (s'il y est), puis à côté du
+programme du jeu, puis dans son sous-dossier `realesrgan` (là où les paquets le livrent). Les
+réglages du relief (`relief`, `parallax`, `cavity`, `shine`) restent ceux de `[textures]`.
 
 Pour tout préparer d'avance (hors jeu) :
 
@@ -99,49 +118,82 @@ Gain réel : pas d'exécutable à côté du jeu. Coût : une nouvelle grosse dé
 `CLAUDE.md` réserve à l'accord de Guillaume. Recommandation : garder (a) ; ne reconsidérer (b)
 que si la redistribution de l'outil pose problème.
 
-## Licences, si l'outil est un jour fourni avec les releases (question ouverte)
+## Outil livré dans les paquets (décision de Guillaume, 14/12/2026)
 
-Aujourd'hui l'outil n'est **ni versionné ni distribué** : le joueur l'installe (build officiel
-`realesrgan-ncnn-vulkan-20220424-windows.zip`, lien dans le README de
-`xinntao/Real-ESRGAN-ncnn-vulkan`). Vérifié sur les dépôts le 14/12/2026 :
+L'outil n'est **jamais versionné** : les scripts de packaging le copient, au moment de la
+construction, depuis le build officiel décompressé pour la plateforme du paquet
+(`realesrgan-ncnn-vulkan-20220424-windows.zip`, `-ubuntu.zip`, `-macos.zip`, release v0.2.5.0 de
+`xinntao/Real-ESRGAN`), désigné par une variable d'environnement :
 
-| Composant | Licence | À fournir avec le binaire |
+```sh
+NITRO_REALESRGAN_DIR=/chemin/realesrgan-ncnn-vulkan-20220424-windows packaging/windows/build.sh
+# NITRO_REALESRGAN_MODEL=realesrgan-x4plus (défaut) ; NITRO_REALESRGAN_REQUIRED=1 : erreur si absent
+```
+
+| Paquet | Outil | Licences |
 | --- | --- | --- |
-| `realesrgan-ncnn-vulkan` (Xintao Wang, 2021) | MIT | son `LICENSE`, qui contient aussi le MIT de realsr-ncnn-vulkan (nihui, 2019) |
-| ncnn (Tencent, 2017), lié dans le programme | BSD-3-Clause, avec parties zlib et BSD-2 | `LICENSE.txt` de ncnn (avis et clauses reproduits dans la documentation) |
-| libwebp, stb, dirent (cités par le README de l'outil) | BSD / domaine public-MIT / MIT (non vérifiés ici) | leurs avis |
-| Modèles `realesrgan-x4plus` (`.param`/`.bin`) | **non établie** : le dépôt Real-ESRGAN est BSD-3-Clause pour le code, sans mention pour les poids | à confirmer auprès de l'auteur avant toute redistribution |
-| `vcomp140.dll` (OpenMP de Microsoft) | redistribuable Visual C++, sous réserve de la liste REDIST | à vérifier ; ou exiger le « Visual C++ Redistributable » |
-| `vcomp140d.dll` (version debug) | **non redistribuable** (Microsoft) | ne jamais l'inclure |
+| Windows (`packaging/windows/build.sh`) | `open-pod/realesrgan/` : `realesrgan-ncnn-vulkan.exe`, `vcomp140.dll`, `models/realesrgan-x4plus.{param,bin}` | `open-pod/licenses/realesrgan/` |
+| AppImage et archive Linux (`packaging/appimage/build.sh`) | `usr/bin/realesrgan/` (archive : `open-pod/realesrgan/`) | `usr/share/licenses/realesrgan/` (archive : `licenses/realesrgan/`) |
+| macOS (`packaging/macos/build.sh`) | `Contents/MacOS/realesrgan/`, signé ad hoc avec le reste | `Contents/Resources/licenses/realesrgan/` |
+
+Fonction commune : `packaging/realesrgan/ship.sh` (`ship_realesrgan`) ; seul le modèle utilisé est
+copié (33 Mo). Sans `NITRO_REALESRGAN_DIR`, le paquet est construit sans l'outil (avertissement) ;
+le jeu garde alors ses textures sauf si le joueur en apporte un. Licences versionnées dans
+`packaging/realesrgan/licenses/` et résumées dans `NOTICE` :
+
+| Composant | Licence | Fichier |
+| --- | --- | --- |
+| `realesrgan-ncnn-vulkan` (Xintao Wang, 2021), avec realsr-ncnn-vulkan (nihui, 2019) | MIT ×2 | `realesrgan-ncnn-vulkan.txt` (texte du dépôt) |
+| ncnn (Tencent, 2017), lié dans le programme | BSD-3-Clause, parties zlib et BSD-2 | `ncnn.txt` (texte du dépôt) |
+| Real-ESRGAN et le modèle `realesrgan-x4plus` | BSD-3-Clause pour le code ; **licence des poids non établie** (aucune mention dans le dépôt), supposée la même, à confirmer auprès de l'auteur (Guillaume en a connaissance) | `Real-ESRGAN.txt` |
+| `vcomp140.dll` (OpenMP de Microsoft) | code distribuable de Visual Studio : présent sur ce poste dans `VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.OpenMP`, que la page de redistribution de VS 2022 autorise (tout `VC\redist` sauf `debug_nonredist`) | `README.txt` |
+| `vcomp140d.dll` (OpenMP debug) | **non redistribuable** (dans `debug_nonredist`) : jamais copiée | — |
+
+La copie de `vcomp140.dll` vient du zip officiel (le script Windows tourne sous Linux, sans
+Visual Studio) ; c'est le même runtime redistribuable. Non vérifié : les licences de libwebp,
+stb et dirent que cite le README de l'outil (BSD et MIT selon leurs dépôts, non relues) ; les
+builds Linux et macOS de l'outil (non essayés : seul Windows l'a été). Les scripts de packaging
+n'ont pas été exécutés (Linux/macOS, MinGW) : seule la fonction `ship_realesrgan` a été essayée
+sur ce poste avec le build Windows, et le jeu lancé depuis le dossier qu'elle produit trouve
+l'outil sans réglage.
 
 Compatibilité : MIT et BSD-3 se distribuent à côté d'un jeu GPL-3.0 (programme séparé, lancé
-comme outil). La clause 3 de BSD interdit de se servir du nom de l'auteur pour promouvoir Nitro.
-Il faudrait ajouter ces textes au `NOTICE` et aux scripts de packaging, pour Windows, Linux et
-macOS (trois builds différents de l'outil). **Décision à prendre par Guillaume.**
+comme outil). La clause 3 de BSD interdit de se servir du nom des auteurs pour promouvoir Nitro.
 
 ## Points d'intégration (maintenance upstream)
 
 - `crates/open-pod-nitro/src/hd_generate.rs` : tout le mécanisme (sans raylib, testé sans GPU).
 - `crates/open-pod-nitro/src/config.rs` : `GenerateSettings` dans `TextureSettings`.
 - `apps/nitro-pack/src/main.rs` : `assemble` utilise la recette partagée ; commande `generate`.
-- `apps/game/src/nitro.rs` : `hd_pack` (plusieurs packs, génération sur un fil à part),
-  `race_hd_pack`, `generation_screen`, `draw_note`.
+- `crates/open-pod-nitro/src/texture_pack.rs` : `layered_hd_atlas`, `layered_track_hd_atlases`
+  (plusieurs packs page par page ; `hd_atlas` en est le cas d'un seul pack).
+- `apps/game/src/nitro.rs` : `hd_pack` (packs empilés, génération sur un fil à part),
+  `race_hd_pack`, `generation_screen`, `draw_note`, recherche de l'outil.
+- `apps/game/src/nitro_background.rs` : la génération des menus et le bouton.
+- `packaging/realesrgan/` : licences et `ship.sh` ; une ligne par script de packaging.
 - Cœur amont touché : `apps/game/src/race_loop.rs` (1 ligne, l'appel), `apps/game/src/menus.rs`
-  (`draw_loading_note` : l'écran de chargement avec une ligne de texte).
+  (`draw_loading_note`, et une ligne par image des menus : `nitro_background::menu_frame`),
+  `apps/game/src/main.rs` (3 lignes), `crates/open-pod-menu/src/graphics.rs` (le bouton : une
+  option de plus, cachée tant que le jeu ne lui donne pas de texte, `FrontEnd::set_hd_label`,
+  `FrontEnd::take_hd_press` ; l'écran d'open-pod est inchangé sans Nitro).
 
 ## Limites et vérifications restantes
 
-- Non essayé : avec les menus (écran de chargement réel et touche Échap ; testés seulement par la
-  ligne sur écran noir de `--race` et l'arrêt brutal), écran partagé, réseau, Linux et macOS, une
-  machine sans Vulkan (simulée par un outil absent), les fichiers Software (`bl3`).
+- Essayé en jeu : génération seule pendant les menus (263 images à faire pour tout le jeu, reprise
+  au lancement suivant : 239 restantes), outil trouvé dans `realesrgan/` à côté de l'exécutable,
+  bouton affiché et à jour (captures `hd-gen-options.png`, outil absent, et
+  `hd-gen-options-running.png`, génération en cours).
+- Non essayé en jeu (aucune saisie automatique possible ici) : l'appui sur le bouton (couvert par
+  le test des menus et celui de l'écriture de `nitro.toml`), une course lancée depuis les menus
+  pendant la génération, l'écran de chargement réel avec Échap ; écran partagé, réseau, Linux et
+  macOS, une machine sans Vulkan (simulée par un outil absent), les fichiers Software (`bl3`).
 - La première passe de Real-ESRGAN d'une machine peut prendre ~3 min de plus (préparation de ses
   shaders Vulkan, constat du lot 5) : le premier chargement paraîtra long ; Échap reste possible.
 - Un arrêt brutal du jeu laisse l'outil finir seul son lot (quelques secondes) ; son dossier de
   travail est vidé au lancement suivant.
 - Mêmes réserves de rendu que le pack fait à la main (chaussées floues aux traînées brillantes,
   taches lues comme des creux : voir `hd-texture-packs.md`, lot 5) : la recette est la même.
-- Pas encore de génération en tâche de fond pendant les menus, ni de bouton « Générer les
-  textures HD » dans les options (le menu des options appartient au lot des menus en cours) ;
-  `nitro-pack generate --all` en tient lieu.
+- La génération des menus suit le style graphique au moment où elle démarre ; changer de style
+  ne la relance qu'après la fin ou un arrêt.
 - Le cache grossit avec les pistes jouées (~900 Mo pour tout le jeu, ~1,9 Go de plus avec
   Platinum) ; rien ne le purge.
