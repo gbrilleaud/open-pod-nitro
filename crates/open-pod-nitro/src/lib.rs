@@ -31,6 +31,6 @@ pub use fonts::{FontSettings, FontStyle, font_pages};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use texture_pack::{
-    HdAtlas, Manifest, PackError, PageEntry, TexturePack, page_hash, track_atlas_chapters,
-    track_hd_atlases,
+    HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,
+    layered_track_hd_atlases, page_hash, track_atlas_chapters, track_hd_atlases,
 };
