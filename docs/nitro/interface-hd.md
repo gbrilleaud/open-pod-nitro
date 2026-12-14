@@ -128,8 +128,8 @@ contrastées. Écart médian des images retenues : 0,03.
 Génération (RTX 5070) : export 4 s ; Real-ESRGAN par taille 296 s (`anime`) et 538 s (`x4plus`),
 surtout l'initialisation Vulkan de chacun des 191 lots ; `interface-assemble` ~5 s.
 
-Le choix du modèle est laissé à Guillaume : les deux packs restent disponibles, il suffit de
-changer `[interface] pack`.
+Décision de Guillaume (14/12/2026) : **garder les deux**, sans modèle par défaut ; on choisit en
+pointant `[interface] pack` vers `anime/` ou `x4plus/`.
 
 ## Résultats et captures
 
