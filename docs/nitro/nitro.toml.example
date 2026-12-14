@@ -99,6 +99,20 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 
 
 # --------------------------------------------------------------------------------------------
+#  [interface] : les menus et le tableau de bord en HD
+# --------------------------------------------------------------------------------------------
+#
+#  Un pack d'interface remplace les images des menus (fonds, boutons, libellés peints,
+#  aperçus) et du tableau de bord en course (panneaux, cadrans, silhouette des dégâts) par des
+#  versions 4 fois plus fines. Tout reste à la même place. Indépendant du pack de [textures].
+#  Les menus le prennent au lancement du jeu ; le tableau de bord, à chaque course.
+
+[interface]
+# pack = "../NITRO/INTERFACE/x4plus"   # dossier du pack (avec pack.toml), absolu ou relatif
+                                       #   au dossier de sauvegarde ; sans ligne : d'origine
+
+
+# --------------------------------------------------------------------------------------------
 #  [fonts] : les polices des menus et du tableau de bord
 # --------------------------------------------------------------------------------------------
 #

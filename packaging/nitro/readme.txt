@@ -33,6 +33,7 @@ Contenu du dossier :
   DATA\                   copie des données de POD (+ ajouts Platinum)
   SAVES\                  réglages, records, nitro.toml
   NITRO\TEXTURES\         packs de textures HD faits à la main
+  NITRO\INTERFACE\        packs d'interface HD (menus et tableau de bord)
   realesrgan\             l'agrandisseur IA Real-ESRGAN (textures HD faites par
                           le jeu) et ses licences
   Lancer POD-Nitro.cmd    le lanceur
@@ -180,6 +181,51 @@ Préparer tout d'avance en ligne de commande (code source) :
 
 
 --------------------------------------------------------------------------------
+ 4 ter. INTERFACE HD : MENUS ET TABLEAU DE BORD
+--------------------------------------------------------------------------------
+
+Les images des menus (fonds, boutons, libellés comme « UN JOUEUR » ou
+« OPTIONS », aperçus des pistes et des voitures, écran de chargement) et le
+tableau de bord en course (panneaux, cadrans, vitesse, rapport, silhouette de
+la voiture et marques de dégâts) peuvent être remplacés par des versions
+4 fois plus fines, agrandies par Real-ESRGAN à partir de VOTRE copie du jeu.
+Seule la netteté change : tout reste à la même place et à la même taille.
+
+Désactivé par défaut. Pour l'activer, dans SAVES\nitro.toml :
+
+  [interface]
+  pack = "../NITRO/INTERFACE/x4plus"
+
+  pack   dossier du pack d'interface (celui qui contient pack.toml), chemin
+         absolu ou relatif au dossier SAVES. Sans cette ligne : images
+         d'origine. Indépendant de [textures] pack (pistes et voitures).
+
+Deux variantes existent (fabriquées sur le poste de développement, dans
+nitro-work\packs\ui-hd) :
+  x4plus   modèle realesrgan-x4plus : plus de grain, un peu de bruit
+           (celle installée ici)
+  anime    modèle realesrgan-x4plus-anime : contours et textes très propres,
+           rouille et textures lissées (aspect peint)
+
+Le réglage prend effet au prochain lancement du jeu (menus) ou à la prochaine
+course (tableau de bord). Avec [fonts] style = "vector", la police nette se
+dessine par-dessus les panneaux du pack.
+
+Fabriquer un pack d'interface (code source, docs/nitro/interface-hd.md) :
+nitro-pack interface-export, Real-ESRGAN lot par lot, puis
+nitro-pack interface-assemble. Le jeu ne le fabrique pas encore tout seul.
+
+Limites :
+  - les images sont devinées par une IA : textes nets mais parfois arrondis ;
+  - quelques très petites icônes (boutons ronds de 9 x 9 pixels) gardent
+    leur image d'origine ;
+  - le tracé de la carte en course reste celui d'origine ;
+  - environ 220 à 260 Mo sur le disque par variante ;
+  - vu uniquement sur POD Gold en français, en solo ; écran partagé, autres
+    langues et pistes Platinum non vérifiés.
+
+
+--------------------------------------------------------------------------------
  5. VOITURES ET PISTES DE POD PLATINUM
 --------------------------------------------------------------------------------
 
@@ -214,10 +260,11 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              thrust_kmh_per_s, torque_gain
   [textures]  textures HD  : pack, relief, parallax, cavity, shine
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
+  [interface] interface HD : pack (chapitre 4 ter)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
 
 [boost] et [textures] sont relus à chaque course (revenir au menu et
-repartir suffit). [fonts] : relancer le jeu.
+repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal
 écrite ou inconnue rend tout le fichier illisible : le jeu prend alors toutes
@@ -245,7 +292,7 @@ pas : ce sont des images.
 
 Le script nitro-work\installer-pod-nitro.ps1 (poste de développement)
 recompile le jeu et recopie le programme, Real-ESRGAN et ce fichier. Il
-garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO\TEXTURES :
+garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
 
   powershell -ExecutionPolicy Bypass -File installer-pod-nitro.ps1
 
@@ -257,7 +304,6 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO\TEXTURES :
   - Nitro : pas de bouton de manette ; course simple à un joueur seulement.
   - Textures HD : certaines chaussées restent floues ou rayées, des taches de
     peinture sont lues comme des creux.
-  - Les images des menus et du tableau de bord ne sont pas encore en HD.
   - Textures fabriquées : la licence des poids du modèle realesrgan-x4plus
     reste à confirmer auprès de son auteur avant une diffusion publique.
   - Testé sous Windows seulement pour l'instant.
