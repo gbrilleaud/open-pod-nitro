@@ -588,6 +588,7 @@ impl HdCache {
                 pages: Vec::new(),
                 pictures: Vec::new(),
                 glyph_pages: Vec::new(),
+                skies: Vec::new(),
             }),
             Err(source) => Err(GenerateError::Io { path, source }),
         }

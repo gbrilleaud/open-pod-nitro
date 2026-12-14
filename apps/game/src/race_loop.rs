@@ -343,7 +343,7 @@ pub(crate) fn run_race(
     };
     // Open-Pod Nitro: `nitro.toml`'s texture pack and the HD textures the game makes.
     let hd = crate::nitro::race_hd_pack(rl, thread, data, &track, &cars, &mut menus, &loading);
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, setup.style, &hd)?;
+    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup, &hd)?;
     let lineup = Lineup {
         track: &track,
         sim_track,

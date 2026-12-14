@@ -14,7 +14,7 @@ use crate::track::filtering;
 use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError, convert};
 
 /// Vertex shader of sky and panorama: passes the world position on.
-const SKY_VS: &str = r"#version 330
+pub(crate) const SKY_VS: &str = r"#version 330
 in vec3 vertexPosition;
 uniform mat4 mvp;
 uniform mat4 matModel;
@@ -217,17 +217,19 @@ const CYLINDER_SEGMENTS: usize = 48;
 /// Distance at which the sun's screen position is projected.
 const SUN_DISTANCE: f32 = 1000.0;
 
-struct Pass {
-    model: GpuModel,
-    shader: Shader,
-    eye: i32,
-    _texture: GpuTexture,
+pub(crate) struct Pass {
+    pub(crate) model: GpuModel,
+    pub(crate) shader: Shader,
+    pub(crate) eye: i32,
+    pub(crate) _texture: GpuTexture,
 }
 
 /// Sky plane, panorama and the 3dfx flare page on the GPU.
 pub struct GpuSky {
-    plane: Option<(Pass, SkyPlane)>,
-    panorama: Option<Pass>,
+    pub(crate) plane: Option<(Pass, SkyPlane)>,
+    pub(crate) panorama: Option<Pass>,
+    /// Open-Pod Nitro: a pack's picture in place of the plane (`pack_sky`).
+    pub(crate) picture: Option<Pass>,
     /// BL4: the flare page and its shader.
     flare: Option<(GpuTexture, Shader)>,
 }
@@ -268,6 +270,7 @@ impl GpuSky {
         Ok(Self {
             plane,
             panorama,
+            picture: None,
             flare,
         })
     }
@@ -324,6 +327,11 @@ impl GpuSky {
     pub fn draw<D: RaylibDraw3D + RaylibDraw>(&mut self, d: &mut D, eye: Vec3, seconds: f32) {
         d.rl_disable_depth_test();
         d.rl_disable_backface_culling();
+        if let Some(pass) = &mut self.picture {
+            pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
+            pass.model.set_transform(Mat4::from_translation(eye));
+            pass.model.draw(d, Fill::Solid);
+        }
         if let Some((pass, plane)) = &mut self.plane
             && plane.is_visible_from(eye)
         {
@@ -463,7 +471,7 @@ fn upload_panorama(
 }
 
 /// A quad as two triangles; the shaders compute everything from the position.
-fn flat_mesh(corners: &[Vec3; 4]) -> TriMesh {
+pub(crate) fn flat_mesh(corners: &[Vec3; 4]) -> TriMesh {
     TriMesh {
         positions: corners.to_vec(),
         normals: vec![Vec3::Y; 4],
