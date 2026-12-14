@@ -126,6 +126,8 @@ devient vite exagéré) :
   parallax  profondeur des creux quand la vue bouge
   cavity    assombrissement des creux
   shine     reflets
+  detail    grain fin (bitume, béton) sur la piste vue de près ; ne touche
+            que les pistes d'un pack HD, pas les voitures
 
 Fabriquer ou refaire un pack : outil nitro-pack (voir docs/nitro/
 hd-texture-packs.md dans le code source).
@@ -258,7 +260,8 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              charge_without_damage, charge_seconds,
                              reference_kmh, boost_seconds, kick_kmh,
                              thrust_kmh_per_s, torque_gain
-  [textures]  textures HD  : pack, relief, parallax, cavity, shine
+  [textures]  textures HD  : pack, relief, parallax, cavity, shine,
+                             detail
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)

@@ -64,7 +64,7 @@ torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le do
 #  absolu, ou relatif au dossier de sauvegarde ("../" remonte d'un dossier). Sans pack : les
 #  textures d'origine du jeu. Les pistes et voitures sans page dans le pack gardent les leurs.
 #
-#  Les quatre réglages du relief vont de 0 (effet coupé) à 4 (quatre fois le réglage normal) ;
+#  Les cinq réglages du relief vont de 0 (effet coupé) à 4 (quatre fois le réglage normal) ;
 #  1 est le réglage prévu. Au-delà de 2, l'effet devient vite exagéré (surtout parallax, qui
 #  donne l'impression que les reliefs flottent quand la vue bouge).
 
@@ -74,6 +74,7 @@ relief = 1.0                  # force du relief éclairé (creux et bosses selon
 parallax = 1.0                # profondeur apparente des creux quand la vue bouge
 cavity = 1.0                  # assombrissement du fond des creux
 shine = 1.0                   # éclat des reflets sur les surfaces brillantes
+detail = 1.0                  # grain fin de la piste vue de près (pas les voitures)
 
 
 # --------------------------------------------------------------------------------------------
