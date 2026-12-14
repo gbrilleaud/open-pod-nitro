@@ -123,6 +123,44 @@ pub(crate) fn hd_pictures<S: AssetSource>(data: &GameData<S>) -> Option<HdPictur
     }))
 }
 
+/// Open-Pod Nitro, ray-tracing study (prototype): the file of placed lights, `lights.toml`.
+const LIGHTS_VAR: &str = "OPEN_POD_NITRO_LIGHTS";
+
+/// The placed lights of [`LIGHTS_VAR`]'s file for the track of file name `track`: none without
+/// the variable, for another track, or if the file is unreadable (logged).
+pub(crate) fn placed_lamps(track: &str) -> Vec<open_pod_render::PlacedLamp> {
+    let Some(path) = std::env::var_os(LIGHTS_VAR) else {
+        return Vec::new();
+    };
+    let file = match open_pod_nitro::lights::LightsFile::load(Path::new(&path)) {
+        Ok(file) => file,
+        Err(e) => {
+            log::warn!("Nitro: placed lights not used: {e}");
+            return Vec::new();
+        }
+    };
+    if !file.is_for(track) {
+        log::info!("Nitro: placed lights are for {}, not {track}", file.track);
+        return Vec::new();
+    }
+    let lamps: Vec<_> = (file.lights.iter())
+        .map(|light| open_pod_render::PlacedLamp {
+            position: glam::Vec3::from_array(light.position),
+            color: glam::Vec3::from_array(light.color) * light.intensity,
+            radius: light.radius,
+            spot: match (light.kind, light.direction, light.angle) {
+                (open_pod_nitro::lights::LightShape::Spot, Some(axis), Some(angle)) => Some((
+                    glam::Vec3::from_array(axis).normalize_or(glam::Vec3::NEG_Y),
+                    angle.clamp(1.0, 89.0).to_radians(),
+                )),
+                _ => None,
+            },
+        })
+        .collect();
+    log::info!("Nitro: {} placed lights on {track}", lamps.len());
+    lamps
+}
+
 /// `nitro.toml`'s texture pack for a race: the track's HD pictures, and the pack for the cars'.
 #[derive(Debug, Default)]
 pub(crate) struct HdPack {

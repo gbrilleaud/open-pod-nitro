@@ -19,7 +19,7 @@ use open_pod_mesh::{
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
     CarLook, FlareView, GpuParticles, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack,
-    LensFlare, Occluders, Viewport,
+    LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
 };
 use raylib::prelude::*;
 
@@ -58,6 +58,8 @@ pub(crate) struct Graphics<'a> {
     split: Split,
     /// The track animations' playback: per machine, out of the race's lockstep.
     animations: AnimationPlayer,
+    /// Open-Pod Nitro, ray-tracing study: the track's placed lights (`lights.toml`).
+    placed_lamps: Vec<PlacedLamp>,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
     /// By human, their view's wrong-way sign.
@@ -315,7 +317,26 @@ impl<'a> Graphics<'a> {
             split,
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
+            placed_lamps: Vec::new(),
         })
+    }
+
+    /// Open-Pod Nitro, ray-tracing study: the track's placed lights; each view draws with the
+    /// nearest.
+    pub(crate) fn set_placed_lamps(&mut self, lamps: Vec<PlacedLamp>) {
+        self.placed_lamps = lamps;
+    }
+
+    /// Relights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
+    /// placed lights nearest to its `eye`.
+    fn relight_track(&mut self, forward: glam::Vec3, eye: glam::Vec3) {
+        /// How far from the eye a placed light still counts.
+        const PLACED_REACH: f32 = 150.0;
+        self.track.relight(&self.scene, forward);
+        if !self.placed_lamps.is_empty() {
+            let near = nearest_placed_lamps(&self.placed_lamps, eye, PLACED_REACH);
+            self.track.set_placed_lamps(&near);
+        }
     }
 
     /// Lights the cars for the newest tick, seen by `human`: the game does it per vertex as they
@@ -493,7 +514,7 @@ impl<'a> Graphics<'a> {
             // Cars and objects in this view's light (their highlight follows its camera).
             self.light_cars(session, human);
             let forward = from_pod_f32(session.latest_view_forward(human));
-            self.track.relight(&self.scene, forward);
+            self.relight_track(forward, shot.eye);
             self.draw_view(
                 &mut d,
                 session,

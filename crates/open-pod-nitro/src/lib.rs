@@ -8,6 +8,7 @@
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
 //! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
 //!   that is a texture pack.
+//! - [`lights`]: placed lights of a track, `lights.toml` (ray-tracing study, prototype).
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
 //!   crashes' sparks and debris); visual only.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
@@ -22,6 +23,7 @@ pub mod config;
 pub mod fonts;
 pub mod gauge;
 pub mod hd_generate;
+pub mod lights;
 pub mod particles;
 pub mod png_io;
 pub mod texture_pack;

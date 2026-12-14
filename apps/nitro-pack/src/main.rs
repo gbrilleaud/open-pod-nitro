@@ -3,6 +3,7 @@
 //!
 //! - `chapters`: a track's texture chapters, their pages and named regions.
 //! - `tunnel`: the route sectors at a track's tunnel beacons and the pages they use.
+//! - `lights`: the track's own light sources, written as a first `lights.toml` (ray-tracing study).
 //! - `export`: a chapter's pages as PNG files, the artists' starting point, with a manifest
 //!   template.
 //! - `reference`: a test pack: the pages enlarged smoothly ("agrandissement HD de référence")
@@ -87,6 +88,15 @@ enum Command {
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
+    },
+    /// List the track's own light sources and write them as a first `lights.toml`.
+    Lights {
+        /// Track, by file name.
+        #[arg(long, default_value = "BELTANE")]
+        track: String,
+        /// File to write the lights to [default: only list them].
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// Write a chapter's pages as PNG files, with a manifest template.
     Export {
@@ -266,6 +276,7 @@ fn main() -> Result<()> {
             }
             println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
         }
+        Command::Lights { track, out } => lights(&data, variant, &track, out.as_deref())?,
         Command::Export {
             car,
             atlas,
@@ -588,6 +599,68 @@ fn tunnel_sectors(track: &Track) -> BTreeMap<usize, Vec<usize>> {
         }
     }
     out
+}
+
+/// `lights`: [`write_lights`] for the track of file name `name`.
+fn lights(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    name: &str,
+    out: Option<&Path>,
+) -> Result<()> {
+    write_lights(&load_track(data, variant, name)?, &name.to_uppercase(), out)
+}
+
+/// Lists the track's light sources (global list, then per sector) and writes them, with `out`,
+/// as a `lights.toml` draft (`open_pod_nitro::lights`).
+fn write_lights(track: &Track, name: &str, out: Option<&Path>) -> Result<()> {
+    let Some(lighting) = &track.lighting else {
+        println!("no light part");
+        return Ok(());
+    };
+    println!(
+        "ambient {}, tunnel level {}, direction {:?}",
+        lighting.object_ambient,
+        lighting.object_tunnel,
+        lighting.direction.to_f32_array()
+    );
+    let tunnel = tunnel_sectors(track);
+    let lists = std::iter::once((None, &lighting.global)).chain(
+        lighting
+            .sectors
+            .iter()
+            .enumerate()
+            .map(|(s, l)| (Some(s), l)),
+    );
+    let mut lights = Vec::new();
+    for (sector, list) in lists {
+        for light in list {
+            let placed = open_pod_nitro::lights::PlacedLight::from_pod(light, sector);
+            let in_tunnel = sector.is_some_and(|s| tunnel.contains_key(&s));
+            println!(
+                "{:>10} {:?} {:?} at {:?} radius {:.1} intensity {:.2}{}",
+                sector.map_or_else(|| "global".to_owned(), |s| format!("sector {s}")),
+                light.kind,
+                light.diffusion,
+                placed.position.map(|v| (v * 10.0).round() / 10.0),
+                placed.radius,
+                placed.intensity,
+                if in_tunnel { " (tunnel)" } else { "" }
+            );
+            lights.push(placed);
+        }
+    }
+    println!("{} lights", lights.len());
+    if let Some(out) = out {
+        let file = open_pod_nitro::lights::LightsFile {
+            track: name.to_owned(),
+            lights,
+        };
+        std::fs::write(out, file.to_toml())
+            .with_context(|| format!("writing {}", out.display()))?;
+        println!("written to {}", out.display());
+    }
+    Ok(())
 }
 
 fn tunnel_pages(sectors: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {
