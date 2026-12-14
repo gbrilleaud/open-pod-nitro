@@ -32,6 +32,38 @@ pub(crate) struct Cli {
     /// Render a single frame into this PNG file and exit.
     #[arg(long, value_name = "FILE")]
     pub(crate) screenshot: Option<PathBuf>,
+
+    /// Open-Pod Nitro: an HD texture pack's folder (with its pack.toml), for the cars it holds.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) pack: Option<PathBuf>,
+
+    /// Open-Pod Nitro: how strongly the pack's normals shade, 0 to 4.
+    #[arg(long, default_value_t = 1.0)]
+    pub(crate) relief: f32,
+
+    /// Open-Pod Nitro: how deep the pack's heights look, 0 to 4.
+    #[arg(long, default_value_t = 1.0)]
+    pub(crate) parallax: f32,
+
+    /// Open-Pod Nitro: how much the pack's hollows darken, 0 to 4.
+    #[arg(long, default_value_t = 1.0)]
+    pub(crate) cavity: f32,
+
+    /// Open-Pod Nitro: how bright the reflections on the pack's glossy texels, 0 to 4.
+    #[arg(long, default_value_t = 1.0)]
+    pub(crate) shine: f32,
+
+    /// The camera's turn around the car to start with, in degrees [default: a three-quarter view].
+    #[arg(long, value_name = "DEGREES")]
+    pub(crate) yaw: Option<f32>,
+
+    /// The camera's height to start with, in degrees above the car [default: 20].
+    #[arg(long, value_name = "DEGREES")]
+    pub(crate) pitch: Option<f32>,
+
+    /// How much closer than the framing the camera starts, e.g. 2 for twice as close.
+    #[arg(long, default_value_t = 1.0)]
+    pub(crate) zoom: f32,
 }
 
 impl Cli {

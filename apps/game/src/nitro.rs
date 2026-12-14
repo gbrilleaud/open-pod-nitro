@@ -18,7 +18,7 @@ use open_pod_nitro::{
     gauge_draw,
 };
 use open_pod_physics::{Car, RunKind};
-use open_pod_render::{HdTextures, HdTrack, ParticleSprite, Viewport};
+use open_pod_render::{HdTextures, HdTrack, ParticleSprite, ReliefLook, Viewport};
 use raylib::prelude::*;
 
 use crate::{RaceMode, RaceSetup};
@@ -57,9 +57,10 @@ impl HdPack {
                     hd.replaced,
                     if normals { ", with relief" } else { "" }
                 );
+                let relief = normals.then(|| hd.relief_map());
                 Some(HdTextures {
                     color: hd.color,
-                    normal: normals.then_some(hd.normal),
+                    relief,
                 })
             }
             Ok(None) => None,
@@ -71,6 +72,16 @@ impl HdPack {
     }
 }
 
+/// How `nitro.toml` wants the relief maps shown.
+fn relief_look(settings: &open_pod_nitro::TextureSettings) -> ReliefLook {
+    ReliefLook {
+        relief: settings.relief,
+        parallax: settings.parallax,
+        cavity: settings.cavity,
+        shine: settings.shine,
+    }
+}
+
 /// `nitro.toml`'s texture pack, with the HD pictures for `track`'s atlases; none without a
 /// pack, or when it cannot be read (logged: the race keeps the game's textures).
 pub(crate) fn hd_pack(data: &GameData<DirSource>, track: &Track) -> HdPack {
@@ -78,7 +89,7 @@ pub(crate) fn hd_pack(data: &GameData<DirSource>, track: &Track) -> HdPack {
     let mut hd = HdPack {
         track: HdTrack {
             atlases: Vec::new(),
-            relief: config.textures.relief,
+            relief: relief_look(&config.textures),
         },
         pack: None,
     };
@@ -113,8 +124,8 @@ pub(crate) fn hd_pack(data: &GameData<DirSource>, track: &Track) -> HdPack {
                 .into_iter()
                 .map(|atlas| {
                     atlas.map(|(atlas, normals)| HdTextures {
+                        relief: normals.then(|| atlas.relief_map()),
                         color: atlas.color,
-                        normal: normals.then_some(atlas.normal),
                     })
                 })
                 .collect();

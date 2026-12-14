@@ -145,6 +145,7 @@ fn a_test_pack_replaces_a_route_page() {
             page: 3,
             color: Some("03.png".into()),
             normal: Some("03_n.png".into()),
+            scale: None,
             roughness: None,
         }],
     };

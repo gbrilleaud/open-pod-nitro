@@ -124,14 +124,16 @@ enum Command {
         /// Folder of the enlarged pages; pages missing there keep the game's.
         #[arg(long)]
         from: PathBuf,
-        /// How steep the relief is.
-        #[arg(long, default_value_t = 24.0)]
+        /// How steep the relief is, per texel of the game's page (whatever the enlargement).
+        #[arg(long, default_value_t = 6.0)]
         strength: f32,
-        /// Texels the height is smoothed over (noise), 0 for none.
-        #[arg(long, default_value_t = 1)]
-        smooth: usize,
-        /// Texels of the broad light painted in the pages, taken out of the height; 0 keeps it.
-        #[arg(long, default_value_t = 24)]
+        /// Enlarged texels the height is smoothed over (noise), 0 for none [default: a quarter
+        /// of the enlargement, at least 1].
+        #[arg(long)]
+        smooth: Option<usize>,
+        /// Texels of the game's page over which the light painted in the pages is taken out of
+        /// the height; 0 keeps it.
+        #[arg(long, default_value_t = 6)]
         flatten: usize,
         /// Folder to write the pack to.
         #[arg(long)]
@@ -468,6 +470,7 @@ fn reference(
             page,
             color: Some(color_file),
             normal: Some(normal_file),
+            scale: None,
             roughness: None,
         });
     }
@@ -485,7 +488,7 @@ fn reference(
 #[derive(Clone, Copy, Debug)]
 struct Relief {
     strength: f32,
-    smooth: usize,
+    smooth: Option<usize>,
     flatten: usize,
 }
 
@@ -522,24 +525,29 @@ fn assemble(
         }
         let original = page_image(&atlas, page);
         let color = open_pod_nitro::texture_pack::keep_color_key(&enlarged, &original, page_scale);
+        // The settings are per game texel: as steep and as broad at any enlargement.
         let normal = open_pod_nitro::texture_pack::normals_from_detail(
             &color,
-            relief.strength,
-            relief.smooth,
-            relief.flatten,
+            relief.strength * page_scale as f32,
+            relief.smooth.unwrap_or((page_scale / 4).max(1)),
+            relief.flatten * page_scale,
         );
-        let (color_file, normal_file) = (
+        let roughness = open_pod_nitro::texture_pack::roughness_from_color(&color);
+        let (color_file, normal_file, roughness_file) = (
             PathBuf::from(format!("{stem}/{page:02}.png")),
             PathBuf::from(format!("{stem}/{page:02}_n.png")),
+            PathBuf::from(format!("{stem}/{page:02}_r.png")),
         );
         write_png(&out.join(&color_file), &color)?;
         write_png(&out.join(&normal_file), &normal)?;
+        write_png(&out.join(&roughness_file), &roughness)?;
         pages.push(PageEntry {
             chapter: name.to_owned(),
             page,
             color: Some(color_file),
             normal: Some(normal_file),
-            roughness: None,
+            scale: None,
+            roughness: Some(roughness_file),
         });
     }
     let Some(scale) = scale else {
@@ -559,13 +567,13 @@ fn assemble(
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)
             .with_context(|| format!("reading {}", out.join(MANIFEST).display()))?;
+        // Pages of another scale than the pack's say theirs.
         if existing.scale != scale {
-            bail!(
-                "{} is a pack ×{}: these pages are ×{scale}",
-                out.display(),
-                existing.scale
-            );
+            for entry in &mut pages {
+                entry.scale = Some(scale);
+            }
         }
+        manifest.scale = existing.scale;
         manifest.name = format!("{} + {name}", existing.name);
         manifest.pages = (existing.pages.into_iter())
             .filter(|entry| !entry.chapter.eq_ignore_ascii_case(name))

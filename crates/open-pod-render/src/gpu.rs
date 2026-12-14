@@ -4,7 +4,10 @@ use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene};
 use raylib::prelude::*;
 
-use crate::track::{HdTextures, TRACK_FS, TRACK_VS, filtering, hd_filtering, track_relief_shaders};
+use crate::track::{
+    HdTextures, ReliefLook, TRACK_FS, TRACK_VS, filtering, hd_filtering, set_relief_look,
+    track_relief_shaders,
+};
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
@@ -411,12 +414,20 @@ impl GpuScene {
         profile: RenderProfile,
         look: CarLook,
     ) -> Result<Self, RenderError> {
-        Self::upload_hd(rl, thread, scene, profile, look, None, 0.0)
+        Self::upload_hd(
+            rl,
+            thread,
+            scene,
+            profile,
+            look,
+            None,
+            ReliefLook::default(),
+        )
     }
 
     /// As [`Self::upload`], Open-Pod Nitro: with `hd`, an HD pack's pictures for the scene's
     /// atlas, in place of the game's (same layout, so every UV holds); with its normal map the
-    /// faces shade by it, `relief` strong (0 to 4), unless they are a ghost's.
+    /// faces shade by it as `relief` says, unless they are a ghost's.
     pub fn upload_hd(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
@@ -424,13 +435,13 @@ impl GpuScene {
         profile: RenderProfile,
         look: CarLook,
         hd: Option<&HdTextures>,
-        relief: f32,
+        relief: ReliefLook,
     ) -> Result<Self, RenderError> {
         let atlas = match hd {
             Some(hd) => GpuTexture::upload(rl, thread, &hd.color, hd_filtering(profile))?,
             None => GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?,
         };
-        let normal = match (hd.and_then(|hd| hd.normal.as_ref()), look) {
+        let normal = match (hd.and_then(|hd| hd.relief.as_ref()), look) {
             (Some(normal), CarLook::Solid) => Some(GpuTexture::upload(
                 rl,
                 thread,
@@ -445,8 +456,7 @@ impl GpuScene {
             (CarLook::Solid, Some(_)) => {
                 let (vs, fs) = track_relief_shaders();
                 let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
-                let loc = shader.get_shader_location("relief");
-                shader.set_shader_value(loc, relief);
+                set_relief_look(&mut shader, relief);
                 shader
             }
             (CarLook::Solid, None) => {

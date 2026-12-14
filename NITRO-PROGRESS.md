@@ -183,6 +183,10 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
   3. lot 3 fait (14/12/2026) : workspace fmt/clippy OK, 910 tests sans données ; avec
      données 892 + les 18 échecs de la baseline. Suite : matériaux HD réels (décision et
      éventuelles dépenses : Guillaume), touche de bascule en course, visionneuse ;
+  4 bis. relief v2 (14/12/2026) : parallaxe, creux, reflets dans le shader de relief ; voiture
+     ×8 (Real-ESRGAN en deux passes) ; `car-viewer --pack` ; réglages `parallax`, `cavity`,
+     `shine` ; workspace OK, 915 tests sans données, avec données 897 + 18 échecs de la
+     baseline. Pack de travail : `pod-fork/nitro-work/packs/beltane-hd2` (hors dépôt).
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

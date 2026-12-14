@@ -76,6 +76,9 @@ pub enum PackError {
         /// The HD page's side.
         size: usize,
     },
+    /// A chapter's pages do not agree on their scale.
+    #[error("{0}: every page of a chapter must have the same scale")]
+    MixedScales(String),
     /// The page is beyond the chapter's.
     #[error("{chapter} has {count} pages: no page {page}")]
     Page {
@@ -112,9 +115,14 @@ pub struct PageEntry {
     /// Colour, relative to the pack's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<PathBuf>,
-    /// Tangent-space normals (OpenGL convention, green up), relative to the pack's folder.
+    /// Tangent-space normals (OpenGL convention, green up), relative to the pack's folder; the
+    /// alpha channel is the height (255 the top, 0 the deepest), for parallax and cavities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub normal: Option<PathBuf>,
+    /// How much larger than the game's page this page is, if not the pack's `scale`: a track
+    /// and its cars may differ. A chapter's pages must agree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<u32>,
     /// Roughness in the red channel, relative to the pack's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roughness: Option<PathBuf>,
@@ -133,7 +141,7 @@ pub struct TexturePack {
 pub struct HdAtlas {
     /// Colour: the pack's pages, the game's elsewhere (enlarged, texels kept sharp).
     pub color: RgbaImage,
-    /// Normals: the pack's pages, flat elsewhere.
+    /// Normals, height in alpha: the pack's pages, flat elsewhere.
     pub normal: RgbaImage,
     /// Roughness: the pack's pages, fully rough elsewhere.
     pub roughness: RgbaImage,
@@ -160,9 +168,12 @@ impl TexturePack {
 
     /// A pack from its parts.
     pub fn new(root: &Path, manifest: Manifest) -> Result<Self, PackError> {
-        let scale = manifest.scale;
-        if !(scale.is_power_of_two() && scale <= MAX_SCALE) {
-            return Err(PackError::Scale(scale));
+        let scales = std::iter::once(manifest.scale)
+            .chain(manifest.pages.iter().filter_map(|entry| entry.scale));
+        for scale in scales {
+            if !(scale.is_power_of_two() && scale <= MAX_SCALE) {
+                return Err(PackError::Scale(scale));
+            }
         }
         Ok(Self {
             root: root.to_owned(),
@@ -205,7 +216,12 @@ impl TexturePack {
         if entries.is_empty() {
             return Ok(None);
         }
-        let scale = self.manifest.scale as usize;
+        let scale_of = |entry: &PageEntry| entry.scale.unwrap_or(self.manifest.scale);
+        let first = scale_of(entries.values().next().expect("not empty"));
+        if entries.values().any(|entry| scale_of(entry) != first) {
+            return Err(PackError::MixedScales(chapter.to_owned()));
+        }
+        let scale = first as usize;
         let page_size = atlas.image().width();
         let hd = page_size * scale;
         let mut color = enlarge(atlas.image(), scale);
@@ -235,7 +251,7 @@ impl TexturePack {
             color,
             normal,
             roughness,
-            scale: self.manifest.scale,
+            scale: first,
             replaced: entries.into_keys().collect(),
         }))
     }
@@ -366,7 +382,8 @@ fn box_blur(values: &[f32], width: usize, height: usize, radius: usize) -> Vec<f
 /// enlargement: the height is the brightness smoothed over `smooth` texels, less its mean over
 /// `flatten` texels (0: kept whole), so that the light painted into the picture (dark corners,
 /// glows) does not tilt whole panels while cracks, joints and rivets stand out; `strength` the
-/// slope per unit of height across a texel. Sobel gradients.
+/// slope per unit of height across a texel. Sobel gradients. The height goes in alpha (255 the
+/// top), for the parallax and the cavities.
 #[must_use]
 pub fn normals_from_detail(
     image: &RgbaImage,
@@ -389,6 +406,16 @@ pub fn normals_from_detail(
         let row = row.saturating_add_signed(dy.into()).min(height - 1);
         heights[row * width + col]
     };
+    // The height in alpha: the median surface on top (255), what lies above it too, the hollows
+    // below spread down to the 2nd percentile (0).
+    let mut sorted = heights.clone();
+    sorted.sort_by(f32::total_cmp);
+    let high = sorted[sorted.len() / 2];
+    // Few hollows (under 2 % of the page): the deepest.
+    let low = Some(sorted[sorted.len() / 50])
+        .filter(|&low| low < high)
+        .unwrap_or(sorted[0]);
+    let span = (high - low).max(1e-6);
     let mut out = RgbaImage::filled(width, height, FLAT_NORMAL);
     for row in 0..height {
         for (col, pixel) in out.row_mut(row).iter_mut().enumerate() {
@@ -400,7 +427,13 @@ pub fn normals_from_detail(
             let normal = [-across * strength, down * strength, 1.0];
             let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
             let encode = |v: f32| ((v / length * 0.5 + 0.5) * 255.0).round() as u8;
-            *pixel = [encode(normal[0]), encode(normal[1]), encode(normal[2]), 255];
+            let top = ((h(0, 0) - low) / span).clamp(0.0, 1.0);
+            *pixel = [
+                encode(normal[0]),
+                encode(normal[1]),
+                encode(normal[2]),
+                (top * 255.0).round() as u8,
+            ];
         }
     }
     out
@@ -423,6 +456,49 @@ pub fn keep_color_key(enlarged: &RgbaImage, original: &RgbaImage, scale: usize) 
         }
     }
     out
+}
+
+/// Roughness guessed from colour, for pages enlarged without one: bare metal (unsaturated and
+/// light) smooth, rust, paint and dark grime rough. Roughness in red, as packs store it.
+#[must_use]
+pub fn roughness_from_color(image: &RgbaImage) -> RgbaImage {
+    let mut out = RgbaImage::filled(image.width(), image.height(), FULL_ROUGHNESS);
+    for y in 0..image.height() {
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let [red, green, blue, _] = image.get(x, y).map(|c| f32::from(c) / 255.0);
+            let high = red.max(green).max(blue);
+            let saturation = if high > 0.0 {
+                (high - red.min(green).min(blue)) / high
+            } else {
+                0.0
+            };
+            let luma = 0.299 * red + 0.587 * green + 0.114 * blue;
+            let light = ((luma - 0.2) / 0.5).clamp(0.0, 1.0);
+            let gloss = (1.0 - saturation * 2.5).clamp(0.0, 1.0) * light * light * 0.85;
+            let rough = ((1.0 - gloss) * 255.0).round() as u8;
+            *pixel = [rough, rough, rough, 255];
+        }
+    }
+    out
+}
+
+impl HdAtlas {
+    /// The one picture the relief shader reads (`open-pod-render`'s `HdTextures::relief`): the
+    /// normal's x and y in red and green (its z follows), the height in blue, the gloss (1 −
+    /// roughness) in alpha.
+    #[must_use]
+    pub fn relief_map(&self) -> RgbaImage {
+        let mut out = self.normal.clone();
+        for y in 0..out.height() {
+            for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+                let [_, _, _, height] = self.normal.get(x, y);
+                let [rough, _, _, _] = self.roughness.get(x, y);
+                pixel[2] = height;
+                pixel[3] = 255 - rough;
+            }
+        }
+        out
+    }
 }
 
 /// Copies `picture` into `target` from row `top`, at the left edge.
@@ -512,6 +588,7 @@ mod tests {
             page,
             color: color.map(PathBuf::from),
             normal: normal.map(PathBuf::from),
+            scale: None,
             roughness: None,
         }
     }
@@ -558,6 +635,7 @@ mod tests {
                 page: 3,
                 color: Some(PathBuf::from("b/03.png")),
                 normal: None,
+                scale: None,
                 roughness: None,
             }]
         );
@@ -676,5 +754,38 @@ mod tests {
         assert_eq!(kept.get(1, 1), [0, 0, 0, 255]);
         assert_eq!(kept.get(2, 0), [3, 0, 0, 255]);
         assert_eq!(kept.get(3, 1), [1, 1, 1, 255]);
+    }
+
+    #[test]
+    fn detail_heights_go_in_alpha_and_cracks_are_deep() {
+        let mut image = RgbaImage::filled(64, 64, [120, 120, 120, 255]);
+        for pixel in image.row_mut(32) {
+            *pixel = [10, 10, 10, 255];
+        }
+        let normals = normals_from_detail(&image, 8.0, 0, 8);
+        let [.., crack] = normals.get(20, 32);
+        let [.., plain] = normals.get(20, 10);
+        assert!(crack < 40 && plain > 200, "{crack} {plain}");
+    }
+
+    #[test]
+    fn bare_metal_is_glossier_than_rust() {
+        let mut image = RgbaImage::filled(2, 1, [180, 185, 190, 255]);
+        image.row_mut(0)[1] = [150, 70, 30, 255];
+        let rough = roughness_from_color(&image);
+        assert!(rough.get(0, 0)[0] < 150, "{:?}", rough.get(0, 0));
+        assert!(rough.get(1, 0)[0] > 240, "{:?}", rough.get(1, 0));
+    }
+
+    #[test]
+    fn the_relief_map_packs_normal_height_and_gloss() {
+        let atlas = HdAtlas {
+            color: RgbaImage::filled(1, 1, [0; 4]),
+            normal: RgbaImage::filled(1, 1, [10, 20, 250, 77]),
+            roughness: RgbaImage::filled(1, 1, [200, 200, 200, 255]),
+            scale: 1,
+            replaced: Vec::new(),
+        };
+        assert_eq!(atlas.relief_map().get(0, 0), [10, 20, 77, 55]);
     }
 }

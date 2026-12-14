@@ -17,6 +17,9 @@
 //! [textures]
 //! pack = "packs/beltane-hd"    # an HD texture pack's folder, relative to the save folder
 //! relief = 1.0                 # how strongly the pack's normal maps shade (0: flat)
+//! parallax = 1.0               # how deep the heights look as the view moves (0: none)
+//! cavity = 1.0                 # how much the hollows darken (0: none)
+//! shine = 1.0                  # how bright the reflections on glossy texels (0: none)
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -74,6 +77,12 @@ pub struct TextureSettings {
     pub pack: Option<PathBuf>,
     /// How strongly the pack's normal maps shade the light, 0 (flat) to 4.
     pub relief: f32,
+    /// How deep the pack's heights look as the view moves (parallax), 0 (none) to 4.
+    pub parallax: f32,
+    /// How much the hollows of the pack's heights darken, 0 (none) to 4.
+    pub cavity: f32,
+    /// How bright the reflections on the pack's glossy texels, 0 (none) to 4.
+    pub shine: f32,
 }
 
 impl Default for TextureSettings {
@@ -81,6 +90,9 @@ impl Default for TextureSettings {
         Self {
             pack: None,
             relief: 1.0,
+            parallax: 1.0,
+            cavity: 1.0,
+            shine: 1.0,
         }
     }
 }
@@ -92,13 +104,20 @@ impl TextureSettings {
         self.pack.as_ref().map(|pack| save_dir.join(pack))
     }
 
-    /// The relief brought into range, with a note if it was not.
+    /// The relief's settings brought into range, with a note for each that was not.
     #[must_use]
     pub fn checked(mut self) -> (Self, Vec<String>) {
         let mut notes = Vec::new();
-        if !(self.relief.is_finite() && (0.0..=4.0).contains(&self.relief)) {
-            notes.push(format!("relief {} not in [0, 4]: 1", self.relief));
-            self.relief = 1.0;
+        for (name, value) in [
+            ("relief", &mut self.relief),
+            ("parallax", &mut self.parallax),
+            ("cavity", &mut self.cavity),
+            ("shine", &mut self.shine),
+        ] {
+            if !(value.is_finite() && (0.0..=4.0).contains(value)) {
+                notes.push(format!("{name} {value} not in [0, 4]: 1"));
+                *value = 1.0;
+            }
         }
         (self, notes)
     }
@@ -319,6 +338,8 @@ mod tests {
             textures: TextureSettings {
                 pack: Some(PathBuf::from("hd")),
                 relief: 0.5,
+                parallax: 2.0,
+                ..TextureSettings::default()
             },
             ..NitroConfig::default()
         }

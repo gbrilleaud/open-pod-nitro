@@ -96,6 +96,9 @@ Dans `nitro.toml` (dossier de sauvegarde) :
 [textures]
 pack = "packs/beltane-hd"   # dossier du pack (avec pack.toml), absolu ou relatif au dossier de sauvegarde
 relief = 1.0                # force du relief des cartes de normales, 0 (plat) à 4
+parallax = 1.0              # profondeur apparente des creux quand la vue bouge, 0 à 4
+cavity = 1.0                # assombrissement des creux, 0 à 4
+shine = 1.0                 # reflets sur les texels brillants, 0 à 4
 ```
 
 Le pack vaut pour toutes les courses (solo, championnat, écran partagé, réseau) : c'est un
@@ -165,9 +168,13 @@ nitro-pack assemble --track BELTANE --from work/esrgan --out work/packs/beltane-
 - rétablit la couleur clé du jeu (noir pur des texels transparents) que l'agrandissement brouille
   (`texture_pack::keep_color_key`) ;
 - dessine les normales du relief à partir du détail agrandi (`texture_pack::normals_from_detail`) :
-  luminosité lissée sur `--smooth` texels (1), moins sa moyenne sur `--flatten` texels (24) pour
-  ne pas lire les dégradés de lumière peints comme des pentes, gradients de Sobel, pente
-  `--strength` (24 par défaut, réglé sur captures).
+  luminosité lissée sur `--smooth` texels agrandis (un quart de l'agrandissement), moins sa
+  moyenne sur `--flatten` texels du jeu (6) pour ne pas lire les dégradés de lumière peints
+  comme des pentes, gradients de Sobel, pente `--strength` par texel du jeu (6, réglé sur
+  captures) : même relief quel que soit l'agrandissement ;
+- met la hauteur dans l'alpha de la carte de normales (255 la surface courante, 0 les creux les
+  plus profonds) et devine une rugosité de la couleur (`texture_pack::roughness_from_color` :
+  métal nu clair lisse, rouille et peinture rugueuses).
 
 Constats : les murs du tunnel (panneaux, rivets, rouille, grilles) gagnent nettement en détail ;
 la chaussée reste douce de près (la page d'origine est floue), mais fissures et veinage ont un
@@ -183,6 +190,48 @@ Raccords et bords d'atlas (bilinéaire entre pages voisines : prévoir une marge
 HD), scintillement à vitesse réelle avec de vrais matériaux, coût mémoire (5 pages × 1024² ×
 2 cartes ≈ 40 Mo pour la route de Beltane), visionneuse de pistes, une touche de bascule en
 course pour comparer sans relancer.
+
+## Relief, deuxième version (14/12/2026)
+
+Statut : **implémenté, testé, vu sur captures** (course et visionneuse) ; à juger en mouvement.
+
+À la demande de Guillaume (« pas ou pas assez de relief »), une couche de relief complète dans le
+shader des pistes et des voitures (`#define RELIEF`), qui lit une seule carte par atlas
+(`HdTextures::relief`, composée par `HdAtlas::relief_map`) : x et y de la normale, hauteur,
+brillance.
+
+- **Parallaxe** (*parallax occlusion mapping*) : le rayon de vue descend dans la hauteur, 8 à 32
+  pas selon l'incidence ; les creux se décalent quand la vue bouge. Le décalage des UV vient du
+  même repère tiré des dérivées écran, en vraies unités : profondeur maximale 2 cm à
+  `parallax = 1`.
+- **Creux assombris** (*cavity*) : jusqu'à −45 % au plus profond à `cavity = 1`.
+- **Reflets** (Blinn-Phong) : sur les texels brillants, lumière au-dessus de l'œil, éteints
+  avec l'éclairage du texel (phares, brouillard).
+- **Normales** : comme avant, `relief`.
+
+Un pack sans hauteur (alpha 255) ni rugosité donne exactement le relief de la première version :
+pas de parallaxe, pas de creux, pas de reflet.
+
+Échelle par chapitre : une page peut porter son `scale` (`[[page]] scale = 8`), une piste ×4 et
+ses voitures ×8 tiennent dans un même pack. `assemble` l'écrit quand il complète un pack d'une
+autre échelle.
+
+Voiture ×8 : deux passes de Real-ESRGAN ×4 (×16) réduites de moitié (Lanczos) donnent des
+contours plus propres qu'un ×4 direct.
+
+```sh
+realesrgan-ncnn-vulkan -i work/car-export/av1 -o work/car-esrgan -n realesrgan-x4plus -s 4 -f png
+realesrgan-ncnn-vulkan -i work/car-esrgan -o work/car-x16 -n realesrgan-x4plus -s 4 -f png
+ffmpeg -i work/car-x16/00.png -vf scale=iw/2:ih/2:flags=lanczos work/car-x8/00.png   # idem 01
+nitro-pack assemble --car AV1 --from work/car-x8 --out work/packs/beltane-hd2
+```
+
+Visionneuse de voitures : `car-viewer --variant bv4 --car AV1 --pack <pack> [--relief …
+--parallax … --cavity … --shine …] [--yaw 150 --pitch 25 --zoom 1.6]`, pour juger de près et en
+tournant autour (souris).
+
+Limites : hauteur et brillance devinées de la couleur (une tache sombre est lue comme un creux) ;
+pas d'ombre portée du relief sur lui-même ; la parallaxe ne se juge qu'en mouvement.
 
 ## Voiture HD (lot 4)
 

@@ -108,15 +108,29 @@ uniform int glide;
 uniform vec3 glow;
 out vec4 finalColor;
 #ifdef RELIEF
-// Open-Pod Nitro: an HD pack's normal map (track_relief_shaders).
+// Open-Pod Nitro: an HD pack's relief map (track_relief_shaders, HdTextures::relief): the
+// normal's x and y, the height (1 the top) and the gloss.
 in vec3 fragView;
 uniform sampler2D texture2;
+// How strongly the normals shade, the hollows' depth in units, how much they darken, how bright
+// the reflections.
 uniform float relief;
-// The light's change across the relief: 1 on a flat normal. The light comes from above the
-// eye (the view's up), as from a tunnel's ceiling lamps, so that a crack or a joint has a lit
-// and a shaded side whichever way it runs. The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
-// frame), so the meshes need no tangents; the face's own normal from those of the place.
-float reliefShade() {
+uniform float parallaxDepth;
+uniform float cavity;
+uniform float shine;
+struct Relief {
+    // Where to read the pictures: shifted by the parallax.
+    vec2 uv;
+    // What the light is multiplied by: 1 on a flat, full-height texel.
+    float shade;
+    // The reflection added.
+    float spec;
+};
+// The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
+// frame), so the meshes need no tangents; the face's own normal from those of the place. The
+// light comes from above the eye (the view's up), as from a tunnel's ceiling lamps, so that a
+// crack or a joint has a lit and a shaded side whichever way it runs.
+Relief reliefAt() {
     vec3 dpx = dFdx(fragView);
     vec3 dpy = dFdy(fragView);
     vec3 eye = normalize(-fragView);
@@ -130,12 +144,51 @@ float reliefShade() {
     vec3 px = cross(n, dpx);
     vec3 t = py * duvx.x + px * duvy.x;
     vec3 b = py * duvx.y + px * duvy.y;
+    // t and b are the gradients of u and v times this.
+    float area = dot(n, cross(dpx, dpy));
+    // Parallax occlusion: down the view ray to where it meets the height. A point `h` units
+    // deep lies `h / (eye · n)` along the ray, which moves the UVs by its dot with the gradients.
+    float facing = max(dot(eye, n), 0.2);
+    vec2 reach = abs(area) > 1e-12
+        ? -parallaxDepth / facing * vec2(dot(t, eye), dot(b, eye)) / area
+        : vec2(0.0);
+    float layers = mix(32.0, 8.0, facing);
+    float step = 1.0 / layers;
+    vec2 uv = fragTexCoord;
+    float layer = 0.0;
+    float depth = 1.0 - textureGrad(texture2, uv, duvx, duvy).b;
+    vec2 lastUv = uv;
+    float lastLayer = 0.0;
+    float lastDepth = depth;
+    for (int i = 0; i < 32; i++) {
+        if (layer >= depth) {
+            break;
+        }
+        lastUv = uv;
+        lastLayer = layer;
+        lastDepth = depth;
+        layer += step;
+        uv = fragTexCoord + reach * layer;
+        depth = 1.0 - textureGrad(texture2, uv, duvx, duvy).b;
+    }
+    // Between the last two steps, where the ray crossed the height.
+    float after = depth - layer;
+    float before = lastDepth - lastLayer;
+    float weight = abs(after - before) > 1e-6 ? after / (after - before) : 0.0;
+    uv = mix(uv, lastUv, clamp(weight, 0.0, 1.0));
+
+    vec4 m = textureGrad(texture2, uv, duvx, duvy);
+    vec2 xy = m.xy * 2.0 - 1.0;
     float scale = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
     // Pictures are stored top row first: their green points up, against growing V.
-    vec3 m = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
-    vec3 bumped = normalize(mat3(t * scale, b * scale, n) * vec3(m.x, -m.y, m.z));
+    vec3 tangent = vec3(xy.x, -xy.y, sqrt(max(1.0 - dot(xy, xy), 0.0)));
+    vec3 bumped = normalize(mat3(t * scale, b * scale, n) * tangent);
     vec3 light = normalize(eye + vec3(0.0, 1.5, 0.0));
-    return clamp(1.0 + relief * (dot(bumped, light) - dot(n, light)), 0.3, 1.7);
+    float shade = clamp(1.0 + relief * (dot(bumped, light) - dot(n, light)), 0.3, 1.7);
+    shade *= 1.0 - cavity * (1.0 - m.b);
+    vec3 half = normalize(light + eye);
+    float spec = shine * m.a * pow(max(dot(bumped, half), 0.0), mix(12.0, 80.0, m.a));
+    return Relief(uv, shade, spec);
 }
 #endif
 // Glide (PODX3DFX): above the plain colour the light adds grey, 4 per row of 1/32.
@@ -145,7 +198,12 @@ const vec2 STIPPLE_BAND = vec2(0.1, 0.25);
 const float PLAIN_LIGHT = 8192.0;
 const float FULL_LIGHT = 2.0;
 void main() {
+#ifdef RELIEF
+    Relief surface = reliefAt();
+    vec4 texel = textureGrad(texture0, surface.uv, dFdx(fragTexCoord), dFdy(fragTexCoord));
+#else
     vec4 texel = texture(texture0, fragTexCoord);
+#endif
     if (fragColor.a < 0.5 && max(texel.r, max(texel.g, texel.b)) < 0.5 / 255.0) {
         discard;
     }
@@ -173,7 +231,9 @@ void main() {
         lit = texel.rgb * min(s, 1.0) + (1.0 - texel.rgb) * above;
     }
 #ifdef RELIEF
-    lit = min(lit * reliefShade(), 1.0);
+    // The reflection follows the light the texel gets (lamps, fog), as its colour does.
+    float level = dot(lit, vec3(1.0)) / max(dot(texel.rgb, vec3(1.0)), 0.15);
+    lit = min(lit * surface.shade + surface.spec * clamp(level, 0.0, 1.0), 1.0);
 #endif
     finalColor = vec4(lit * colDiffuse.rgb, colDiffuse.a);
 }
@@ -259,8 +319,54 @@ const MAX_VERTICES: usize = u16::MAX as usize;
 pub struct HdTextures {
     /// Colour.
     pub color: RgbaImage,
-    /// Tangent-space normals (OpenGL convention, green up); `None`: flat, no relief shader.
-    pub normal: Option<RgbaImage>,
+    /// The relief map: the tangent-space normal's x and y (OpenGL convention, green up) in red
+    /// and green, the height in blue (255 the top), the gloss in alpha; `None`: flat, no relief
+    /// shader.
+    pub relief: Option<RgbaImage>,
+}
+
+/// Open-Pod Nitro: how the relief maps show, each 0 (off) to 4, 1 as tuned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReliefLook {
+    /// How strongly the normals shade the light.
+    pub relief: f32,
+    /// How deep the heights look as the view moves.
+    pub parallax: f32,
+    /// How much the hollows darken.
+    pub cavity: f32,
+    /// How bright the reflections on glossy texels.
+    pub shine: f32,
+}
+
+impl Default for ReliefLook {
+    fn default() -> Self {
+        Self {
+            relief: 1.0,
+            parallax: 1.0,
+            cavity: 1.0,
+            shine: 1.0,
+        }
+    }
+}
+
+/// The deepest hollow at `parallax` 1, in units (about metres): a deep crack or panel joint.
+const PARALLAX_DEPTH: f32 = 0.02;
+/// How much the deepest hollow darkens at `cavity` 1.
+const CAVITY: f32 = 0.45;
+/// The brightest reflection at `shine` 1.
+const SHINE: f32 = 0.6;
+
+/// Sets a relief shader's uniforms (`track_relief_shaders`) for `look`.
+pub(crate) fn set_relief_look(shader: &mut Shader, look: ReliefLook) {
+    for (name, value) in [
+        ("relief", look.relief),
+        ("parallaxDepth", PARALLAX_DEPTH * look.parallax),
+        ("cavity", CAVITY * look.cavity),
+        ("shine", SHINE * look.shine),
+    ] {
+        let at = shader.get_shader_location(name);
+        shader.set_shader_value(at, value);
+    }
 }
 
 /// Open-Pod Nitro: HD textures for a track, by index into `TrackScene::atlases`.
@@ -268,8 +374,8 @@ pub struct HdTextures {
 pub struct HdTrack {
     /// Per atlas, its HD pictures; missing or `None`: the game's.
     pub atlases: Vec<Option<HdTextures>>,
-    /// How strongly the normal maps shade, 0 (flat) to 4.
-    pub relief: f32,
+    /// How the relief maps show.
+    pub relief: ReliefLook,
 }
 
 /// The track shaders with `RELIEF` defined (`TRACK_VS`, `TRACK_FS`).
@@ -704,7 +810,7 @@ impl Looks {
         let mut normal_of = Vec::new();
         for a in 0..scene.atlases.len() {
             normal_of.push(
-                match hd_of(a).and_then(|pictures| pictures.normal.as_ref()) {
+                match hd_of(a).and_then(|pictures| pictures.relief.as_ref()) {
                     Some(normal) => {
                         normals.push(GpuTexture::upload(rl, thread, normal, hd_filtering)?);
                         Some(normals.len() - 1)
@@ -751,21 +857,20 @@ fn set_depth_test(switch: Switch) {
 }
 
 /// The shader of the track's road and objects, set for `profile`, outside the game view; with
-/// `relief`, Open-Pod Nitro's variant that shades by a normal map that strongly.
+/// `relief`, Open-Pod Nitro's variant that shades by a relief map so.
 fn load_track_shader(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     draw_distance: f32,
     profile: RenderProfile,
-    relief: Option<f32>,
+    relief: Option<ReliefLook>,
 ) -> (Shader, Locations) {
     let mut shader = match relief {
         None => rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS)),
-        Some(strength) => {
+        Some(look) => {
             let (vs, fs) = track_relief_shaders();
             let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
-            let at = shader.get_shader_location("relief");
-            shader.set_shader_value(at, strength);
+            set_relief_look(&mut shader, look);
             shader
         }
     };
