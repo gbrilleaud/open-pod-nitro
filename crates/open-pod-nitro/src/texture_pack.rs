@@ -572,7 +572,7 @@ fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
 
 /// The texture chapter of each of a track's atlases, in the order `TrackScene::from_track`
 /// builds them (`open-pod-mesh`): the route's, then one per decoration descriptor.
-fn track_chapters(
+pub(crate) fn track_chapters(
     track: &open_pod_formats::track::Track,
 ) -> impl Iterator<Item = (&str, &open_pod_formats::common::TextureChapter)> {
     let descriptors = track.environment.iter().flat_map(|env| &env.descriptors);
