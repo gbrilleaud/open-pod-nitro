@@ -7,6 +7,8 @@
 #    av*.dll, sw*.dll       replaceable (LGPL)
 #    licenses/ffmpeg/
 #    licenses/saira/        Open-Pod Nitro: the vector font's licence (SIL OFL 1.1)
+#    realesrgan/            Open-Pod Nitro: the HD textures' upscaler, with NITRO_REALESRGAN_DIR
+#    licenses/realesrgan/   its licences (packaging/realesrgan/ship.sh)
 #
 # Needs: rustup's x86_64-pc-windows-gnu target, x86_64-w64-mingw32-gcc (win32 threads), make, curl,
 # zip. Downloads FFmpeg's source once. OPEN_POD_PACKAGE_OUT replaces target/windows.
@@ -24,6 +26,8 @@ ZIP=$OUT/open-pod-windows-x86_64.zip
 
 # shellcheck source=../ffmpeg.sh
 . "$HERE/../ffmpeg.sh"
+# shellcheck source=../realesrgan/ship.sh
+. "$HERE/../realesrgan/ship.sh"
 
 # 1. FFmpeg, built once. Windows threads and a static libgcc: no MinGW DLLs to ship.
 build_ffmpeg "$OUT" \
@@ -51,6 +55,8 @@ cp "$FFMPEG"/bin/*.dll "$DIST/"
 ffmpeg_license "$OUT" "$DIST/licenses/ffmpeg"
 # Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
 mkdir -p "$DIST/licenses/saira" && cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$DIST/licenses/saira/"
+# Open-Pod Nitro: the upscaler the game finds in realesrgan/ beside it.
+ship_realesrgan realesrgan-ncnn-vulkan.exe "$DIST/realesrgan" "$DIST/licenses/realesrgan"
 
 # Every DLL needed must be Windows' own or shipped: a MinGW one would be missing on the player's PC.
 for file in "$DIST"/*.exe "$DIST"/*.dll; do

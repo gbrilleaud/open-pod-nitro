@@ -355,21 +355,24 @@ impl RealEsrgan {
         format!("{REAL_ESRGAN}{}", std::env::consts::EXE_SUFFIX)
     }
 
-    /// Finds the program: `configured` (the program, or a folder holding it), else in one of
-    /// `folders` or their `realesrgan` subfolder. Its `models` folder must hold `model`.
+    /// Finds the program: `configured` (the program, or a folder holding it) if it is there,
+    /// else in one of `folders` or their `realesrgan` subfolder (where the packages ship it,
+    /// beside the game). Its `models` folder must hold `model`.
     pub fn find(
         configured: Option<&Path>,
         folders: &[PathBuf],
         model: &str,
     ) -> Result<Self, GenerateError> {
         let name = Self::file_name();
-        let candidates: Vec<PathBuf> = match configured {
+        let mut candidates: Vec<PathBuf> = match configured {
             Some(path) if path.is_dir() => vec![path.join(&name)],
             Some(path) => vec![path.to_owned()],
-            None => (folders.iter())
-                .flat_map(|folder| [folder.join(&name), folder.join("realesrgan").join(&name)])
-                .collect(),
+            None => Vec::new(),
         };
+        candidates.extend(
+            (folders.iter())
+                .flat_map(|folder| [folder.join(&name), folder.join("realesrgan").join(&name)]),
+        );
         let Some(program) = candidates.iter().find(|path| path.is_file()) else {
             let looked: Vec<String> = candidates.iter().map(|p| p.display().to_string()).collect();
             return Err(GenerateError::Upscaler(format!(
@@ -1105,8 +1108,17 @@ mod tests {
             RealEsrgan::find(None, std::slice::from_ref(&root), "realesrgan-x4plus").unwrap();
         assert_eq!(
             (found.program, found.models),
-            (program, root.join("models"))
+            (program.clone(), root.join("models"))
         );
+        // A configured program that is not there: the one shipped beside the game.
+        let missing = root.join("elsewhere.exe");
+        let found = RealEsrgan::find(
+            Some(&missing),
+            std::slice::from_ref(&root),
+            "realesrgan-x4plus",
+        )
+        .unwrap();
+        assert_eq!(found.program, program);
     }
 
     #[test]
