@@ -437,3 +437,9 @@ ajoute les pages.
   de carrosserie, jantes, plaque de la DELOREAN).
 - Mêmes réserves que pour le jeu : relief deviné de la luminosité, traînées possibles sur les
   chaussées floues, à juger en mouvement. Les 104 chapitres n'ont pas tous été regardés.
+
+## Ciels
+
+Un pack peut aussi remplacer le ciel d'une piste par une image équirectangulaire : entrées
+`[[sky]]` de `pack.toml`, commandes `nitro-pack skies` et `nitro-pack sky`. Voir
+[skies.md](skies.md).
