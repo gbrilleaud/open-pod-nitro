@@ -11,6 +11,7 @@
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
 //!   crashes' sparks and debris); visual only.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
+//! - [`ui_pack`]: the same packs' pictures for the interface: menus and the HUD's cockpit.
 //! - [`png_io`]: the packs' PNG pictures.
 //!
 //! The upstream crates carry only narrow hooks: `Car::drive_boost` and `Car::geared_top_speed`
@@ -24,10 +25,13 @@ pub mod hd_generate;
 pub mod particles;
 pub mod png_io;
 pub mod texture_pack;
+pub mod ui_pack;
 
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
-pub use config::{BoostTuning, ConfigError, GenerateSettings, NitroConfig, TextureSettings};
-pub use fonts::{FontSettings, FontStyle, font_pages};
+pub use config::{
+    BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, NitroConfig, TextureSettings,
+};
+pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use texture_pack::{

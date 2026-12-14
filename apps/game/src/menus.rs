@@ -189,6 +189,7 @@ impl Menus {
             thread,
             &font_file,
             &glyphs,
+            crate::nitro::hd_pictures(data),
             previews.iter().map(|(id, picture)| (*id, picture)),
         )
         .context("menu pictures")?;

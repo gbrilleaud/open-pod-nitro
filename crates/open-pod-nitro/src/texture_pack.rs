@@ -82,6 +82,18 @@ pub enum PackError {
         /// The HD page's side.
         size: usize,
     },
+    /// An interface picture is not the size its entry needs ([`crate::ui_pack`]).
+    #[error("{path}: {width} × {height}, the picture needs {} × {}", wanted.0, wanted.1)]
+    PictureSize {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+        /// The size it needs.
+        wanted: (usize, usize),
+    },
     /// A chapter's pages do not agree on their scale.
     #[error("{0}: every page of a chapter must have the same scale")]
     MixedScales(String),
@@ -108,6 +120,13 @@ pub struct Manifest {
     /// The replaced pages.
     #[serde(default, rename = "page")]
     pub pages: Vec<PageEntry>,
+    /// Open-Pod Nitro's interface: the menus' pictures replaced ([`crate::ui_pack`]).
+    #[serde(default, rename = "picture", skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<crate::ui_pack::PictureEntry>,
+    /// The interface: the fonts' glyph pages replaced, the HUD's pictures among them
+    /// ([`crate::ui_pack`]).
+    #[serde(default, rename = "glyph_page", skip_serializing_if = "Vec::is_empty")]
+    pub glyph_pages: Vec<crate::ui_pack::GlyphPageEntry>,
 }
 
 /// One replaced page.
@@ -182,7 +201,9 @@ impl TexturePack {
     /// A pack from its parts.
     pub fn new(root: &Path, manifest: Manifest) -> Result<Self, PackError> {
         let scales = std::iter::once(manifest.scale)
-            .chain(manifest.pages.iter().filter_map(|entry| entry.scale));
+            .chain(manifest.pages.iter().filter_map(|entry| entry.scale))
+            .chain(manifest.pictures.iter().filter_map(|entry| entry.scale))
+            .chain(manifest.glyph_pages.iter().filter_map(|entry| entry.scale));
         for scale in scales {
             if !(scale.is_power_of_two() && scale <= MAX_SCALE) {
                 return Err(PackError::Scale(scale));
@@ -198,6 +219,12 @@ impl TexturePack {
     #[must_use]
     pub const fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// The pack's folder, which its pictures' paths start from.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// The entries of a chapter, by page, whatever their `hash`; a later entry for a page wins.
@@ -342,16 +369,34 @@ pub fn layered_hd_atlas(
 pub fn page_hash(atlas: &TextureAtlas, page: usize) -> String {
     assert!(page < atlas.page_count(), "no page {page}");
     let size = atlas.image().width();
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut hash = Fnv::new();
     for y in page * size..(page + 1) * size {
         for x in 0..size {
-            for byte in atlas.image().get(x, y) {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
+            hash.write(&atlas.image().get(x, y));
         }
     }
-    format!("{hash:016x}")
+    hash.hex()
+}
+
+/// FNV-1a, 64 bits: the packs' fingerprints of the game's pictures.
+pub(crate) struct Fnv(u64);
+
+impl Fnv {
+    pub(crate) const fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    pub(crate) fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 ^= u64::from(byte);
+            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    /// The hash in 16 hex digits.
+    pub(crate) fn hex(&self) -> String {
+        format!("{:016x}", self.0)
+    }
 }
 
 /// An image `scale` times larger, each texel a block: the game's pages stay as sharp as they
@@ -672,6 +717,8 @@ mod tests {
             name: "test".to_owned(),
             scale,
             pages,
+            pictures: Vec::new(),
+            glyph_pages: Vec::new(),
         }
     }
 

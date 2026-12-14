@@ -18,8 +18,14 @@
 //!   chosen tracks and cars or the whole game ahead of time: pages enlarged by
 //!   `realesrgan-ncnn-vulkan` into the same cache (`open_pod_nitro::hd_generate`).
 //!
+//! - `interface-export` / `interface-assemble`: the menus' pictures and the fonts' glyph pages
+//!   (the HUD's cockpit among them) for an interface pack, enlarged by another tool in between
+//!   (`interface`).
+//!
 //! Everything written comes from the game's data: keep it out of the repository and of any
 //! release.
+
+mod interface;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -159,6 +165,38 @@ enum Command {
     /// the atlas number, the chapter, its pages, their size and their hashes; then the names
     /// that different pictures share.
     Catalog,
+    /// Write every menu picture and every glyph page (menus' and HUD's fonts) as PNG files for
+    /// an interface pack: `pictures/`, `glyphs/` (see-through texels bled), `glyph-alpha/`
+    /// (their coverage), and `interface.toml`.
+    InterfaceExport {
+        /// Folder to write to.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Make an interface pack from `interface-export`'s folder and its enlargement (the same
+    /// folders, the pictures `scale` times larger); a pack already there keeps its track pages.
+    InterfaceAssemble {
+        /// `interface-export`'s folder.
+        #[arg(long)]
+        export: PathBuf,
+        /// The enlarged copy: `pictures/`, `glyphs/` and, optionally, `glyph-alpha/`.
+        #[arg(long)]
+        from: PathBuf,
+        /// How much larger the enlarged pictures are: 2, 4 or 8.
+        #[arg(long, default_value_t = 4)]
+        scale: u32,
+        /// How much steeper than the enlarged coverage the glyph pages' edges are (1 keeps it).
+        #[arg(long, default_value_t = 2.0)]
+        sharpness: f32,
+        /// The most an enlarged picture, reduced back, may differ from the game's (mean colour
+        /// difference, 0 to 1) to be taken: beyond, the enlarger's output is broken and the
+        /// picture keeps the game's.
+        #[arg(long, default_value_t = 0.08)]
+        max_deviation: f32,
+        /// Folder to write the pack to.
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Make HD textures into the game's cache (`[textures.generate]`), as races do while they
     /// load: for the tracks and cars named, or every one with --all.
     Generate(GenerateArgs),
@@ -208,9 +246,12 @@ impl From<Variant> for AssetVariant {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
+    if let Some(done) = without_data(&cli.command) {
+        return done;
+    }
     let root = locate_data_dir(cli.data.as_deref())
         .context("POD data directory not found: pass --data or set OPEN_POD_DATA_DIR")?;
-    let data = GameData::new(DirSource::new(root));
+    let data = GameData::new(DirSource::new(root.clone()));
     let variant = cli.variant.into();
     match cli.command {
         Command::Chapters { track } => list_chapters(&load_track(&data, variant, &track)?),
@@ -295,8 +336,32 @@ fn main() -> Result<()> {
         }
         Command::Catalog => catalog(&data, variant)?,
         Command::Generate(args) => generate(&data, variant, &args)?,
+        Command::InterfaceExport { out } => interface::export(&data, &root, &out)?,
+        Command::InterfaceAssemble { .. } => {
+            unreachable!("assembled before the data is looked for")
+        }
     }
     Ok(())
+}
+
+/// The commands made from files alone, which need no game data; none for the others.
+fn without_data(command: &Command) -> Option<Result<()>> {
+    let Command::InterfaceAssemble {
+        export,
+        from,
+        scale,
+        sharpness,
+        max_deviation,
+        out,
+    } = command
+    else {
+        return None;
+    };
+    let edges = interface::Edges {
+        sharpness: *sharpness,
+        max_deviation: *max_deviation,
+    };
+    Some(interface::assemble(export, from, *scale, edges, out))
 }
 
 /// `chapters`: the track's chapters, their pages and named regions.
@@ -664,6 +729,8 @@ fn reference(
         name: format!("{name}, reference x{scale} (test)"),
         scale,
         pages: Vec::new(),
+        pictures: Vec::new(),
+        glyph_pages: Vec::new(),
     };
     for &page in pages {
         if page >= atlas.page_count() {
@@ -776,6 +843,8 @@ fn assemble(
         name: format!("{name}, enlarged x{scale}"),
         scale,
         pages: Vec::new(),
+        pictures: Vec::new(),
+        glyph_pages: Vec::new(),
     };
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)
@@ -791,6 +860,9 @@ fn assemble(
         manifest.pages = (existing.pages.into_iter())
             .filter(|entry| !replaced(entry, name, &atlas))
             .collect();
+        // The interface's pictures, if the pack has them, stay.
+        manifest.pictures = existing.pictures;
+        manifest.glyph_pages = existing.glyph_pages;
     }
     manifest.pages.extend(pages);
     std::fs::write(out.join(MANIFEST), toml::to_string(&manifest)?)?;

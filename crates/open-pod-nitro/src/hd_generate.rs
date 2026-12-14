@@ -586,6 +586,8 @@ impl HdCache {
                 name: "Open-Pod Nitro, generated HD textures".to_owned(),
                 scale: PACK_SCALE,
                 pages: Vec::new(),
+                pictures: Vec::new(),
+                glyph_pages: Vec::new(),
             }),
             Err(source) => Err(GenerateError::Io { path, source }),
         }

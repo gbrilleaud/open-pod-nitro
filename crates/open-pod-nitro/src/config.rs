@@ -82,6 +82,27 @@ pub struct NitroConfig {
     pub textures: TextureSettings,
     /// The look of the game's fonts.
     pub fonts: FontSettings,
+    /// The interface's HD pictures: menus and the HUD's cockpit.
+    pub interface: InterfaceSettings,
+}
+
+/// The interface's HD pictures (`docs/nitro/interface-hd.md`): a pack with `[[picture]]` and
+/// `[[glyph_page]]` entries ([`crate::ui_pack`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InterfaceSettings {
+    /// The pack's folder (with its `pack.toml`), absolute or relative to the save folder. None:
+    /// the game's pictures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<PathBuf>,
+}
+
+impl InterfaceSettings {
+    /// The pack's folder, a relative one taken from `save_dir`.
+    #[must_use]
+    pub fn pack_dir(&self, save_dir: &Path) -> Option<PathBuf> {
+        self.pack.as_ref().map(|pack| save_dir.join(pack))
+    }
 }
 
 /// HD texture packs (`ROADMAP-NITRO.md` §1, `docs/nitro/hd-texture-packs.md`).
@@ -330,6 +351,7 @@ impl NitroConfig {
             boost,
             textures,
             fonts,
+            interface: config.interface,
         }
     }
 
@@ -448,6 +470,22 @@ mod tests {
         assert_eq!(generate.cache_dir(save), save.join("hd-cache"));
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[textures.generate]\nmodle = \"x\"\n").is_err());
+    }
+
+    /// `[interface]`: no pack by default; a relative pack from the save folder, apart from the
+    /// textures' pack.
+    #[test]
+    fn an_interface_pack_is_apart_from_the_textures() {
+        let save = Path::new("save");
+        assert_eq!(NitroConfig::default().interface.pack_dir(save), None);
+        let config = NitroConfig::from_toml("[interface]\npack = \"packs/ui-hd\"\n").unwrap();
+        assert_eq!(
+            config.interface.pack_dir(save),
+            Some(save.join("packs/ui-hd"))
+        );
+        assert_eq!(config.textures.pack_dir(save), None);
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        assert!(NitroConfig::from_toml("[interface]\nscale = 4\n").is_err());
     }
 
     fn config_with_pack() -> NitroConfig {

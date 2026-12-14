@@ -4,7 +4,9 @@
 //! [`Session::nitro`](crate::session::Session); without it a race is open-pod's. Also the HD
 //! texture pack of `nitro.toml`'s `[textures]`, for every race ([`hd_pack`]): the track's and
 //! the cars' pictures, with those the game makes itself while the race loads
-//! (`[textures.generate]`, `docs/nitro/hd-generation.md`). And the look of the game's fonts, `nitro.toml`'s `[fonts]`
+//! (`[textures.generate]`, `docs/nitro/hd-generation.md`). And the look of the game's fonts,
+//! `nitro.toml`'s `[fonts]` ([`glyph_pages`]). And the interface's HD pictures of `[interface]`:
+//! the menus' pictures ([`hd_pictures`]) and the fonts' pages, the HUD's cockpit among them
 //! ([`glyph_pages`]).
 
 use std::path::{Path, PathBuf};
@@ -25,7 +27,9 @@ use open_pod_nitro::{
     gauge_draw,
 };
 use open_pod_physics::{Car, RunKind};
-use open_pod_render::{GlyphPages, HdTextures, HdTrack, ParticleSprite, ReliefLook, Viewport};
+use open_pod_render::{
+    GlyphPages, HdPictures, HdTextures, HdTrack, ParticleSprite, ReliefLook, Viewport,
+};
 use raylib::prelude::*;
 
 use crate::{RaceMode, RaceSetup};
@@ -41,11 +45,27 @@ fn load_config<S: AssetSource>(data: &GameData<S>) -> (NitroConfig, Option<PathB
     }
 }
 
-/// The glyph pages of a font file in `nitro.toml`'s look; none for the game's (the default).
-/// Pages that cannot be made keep the game's (logged).
+/// The glyph pages of a font file: the interface pack's (`[interface]`), in `nitro.toml`'s
+/// look (`[fonts]`); none for the game's (the default). Pages that cannot be made keep the
+/// game's (logged).
 pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -> GlyphPages {
-    let (config, _) = load_config(data);
-    let (pages, notes) = open_pod_nitro::font_pages(file, &config.fonts);
+    let (config, dir) = load_config(data);
+    let mut base = open_pod_nitro::fonts::Pages::new();
+    if let Some(pack) = interface_pack(&config, dir.as_deref()) {
+        let (pages, notes) = pack.hd_glyph_pages(file);
+        for note in notes {
+            log::warn!("Nitro: interface pack: {note}");
+        }
+        if !pages.is_empty() {
+            let mut keys: Vec<String> = (pages.keys())
+                .map(|(name, page)| format!("{name} {page}"))
+                .collect();
+            keys.sort();
+            log::info!("Nitro: interface pack glyph pages: {}", keys.join(", "));
+        }
+        base = pages;
+    }
+    let (pages, notes) = open_pod_nitro::font_pages_on(file, &config.fonts, base);
     for note in notes {
         log::warn!("Nitro: fonts: {note}");
     }
@@ -57,6 +77,50 @@ pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -
         );
     }
     GlyphPages { pages }
+}
+
+/// `nitro.toml`'s interface pack, if one is set and has interface pictures; problems logged.
+fn interface_pack(config: &NitroConfig, save_dir: Option<&Path>) -> Option<TexturePack> {
+    let pack_dir = config.interface.pack_dir(save_dir?)?;
+    match TexturePack::load(&pack_dir) {
+        Ok(pack) if pack.has_interface() => Some(pack),
+        Ok(_) => {
+            log::warn!(
+                "Nitro: interface pack {} has no [[picture]] nor [[glyph_page]]",
+                pack_dir.display()
+            );
+            None
+        }
+        Err(error) => {
+            log::warn!(
+                "Nitro: interface pack {} unusable: {error}",
+                pack_dir.display()
+            );
+            None
+        }
+    }
+}
+
+/// The menus' HD pictures of `nitro.toml`'s interface pack; none without one. A picture the
+/// pack cannot give keeps the game's (logged).
+pub(crate) fn hd_pictures<S: AssetSource>(data: &GameData<S>) -> Option<HdPictures> {
+    let (config, dir) = load_config(data);
+    let pack = interface_pack(&config, dir.as_deref())?;
+    if pack.manifest().pictures.is_empty() {
+        return None;
+    }
+    log::info!(
+        "Nitro: interface pack {}: {} menu pictures",
+        pack.manifest().name,
+        pack.manifest().pictures.len()
+    );
+    Some(Box::new(move |picture| match pack.hd_picture(picture) {
+        Ok(image) => image,
+        Err(error) => {
+            log::warn!("Nitro: interface pack: picture {}: {error}", picture.id);
+            None
+        }
+    }))
 }
 
 /// `nitro.toml`'s texture pack for a race: the track's HD pictures, and the pack for the cars'.

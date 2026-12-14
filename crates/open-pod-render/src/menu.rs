@@ -17,14 +17,29 @@ use crate::{Filtering, GlyphPages, GpuHud, GpuTexture, RenderError, SpriteShader
 const SCREEN_WIDTH: f32 = menu::SCREEN_WIDTH as f32;
 const SCREEN_HEIGHT: f32 = menu::SCREEN_HEIGHT as f32;
 
+/// Open-Pod Nitro: a larger picture to draw instead of a menu picture, a whole number of times
+/// its size, opaque; none to keep the game's. The layout stays in the game's pixels: only the
+/// resolution changes.
+pub type HdPictures = Box<dyn FnMut(&Picture) -> Option<RgbaImage>>;
+
 /// The front end's pictures and glyph pages in GPU memory.
 pub struct GpuMenu {
     glyphs: GpuHud,
     /// Track and car previews by sprite id: they stay loaded.
-    previews: HashMap<i32, GpuTexture>,
+    previews: HashMap<i32, Sprite>,
     /// The current menu's screen file: its id and pictures.
-    screen: Option<(i32, HashMap<i32, GpuTexture>)>,
+    screen: Option<(i32, HashMap<i32, Sprite>)>,
     sprites: SpriteShader,
+    /// Open-Pod Nitro's larger pictures, if any.
+    hd: Option<HdPictures>,
+}
+
+/// A picture in GPU memory, with the game's size, which the menus address it in, and how many
+/// texels its pixels span (1 for the game's picture, more for an HD one).
+struct Sprite {
+    texture: GpuTexture,
+    size: (i32, i32),
+    texels: f32,
 }
 
 impl GpuMenu {
@@ -35,26 +50,29 @@ impl GpuMenu {
         fonts: &FontFile,
         previews: impl IntoIterator<Item = (i32, &'a Picture)>,
     ) -> Result<Self, RenderError> {
-        Self::upload_with(rl, thread, fonts, &GlyphPages::default(), previews)
+        Self::upload_with(rl, thread, fonts, &GlyphPages::default(), None, previews)
     }
 
-    /// Open-Pod Nitro: as [`Self::upload`], `glyphs`' pages instead of the menu fonts'.
+    /// Open-Pod Nitro: as [`Self::upload`], `glyphs`' pages instead of the menu fonts', and
+    /// `hd`'s pictures instead of the game's, for the previews and every screen loaded.
     pub fn upload_with<'a>(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         fonts: &FontFile,
         glyphs: &GlyphPages,
+        mut hd: Option<HdPictures>,
         previews: impl IntoIterator<Item = (i32, &'a Picture)>,
     ) -> Result<Self, RenderError> {
         let previews = previews
             .into_iter()
-            .map(|(id, picture)| Ok((id, texture(rl, thread, picture)?)))
+            .map(|(id, picture)| Ok((id, sprite(rl, thread, picture, &mut hd)?)))
             .collect::<Result<_, RenderError>>()?;
         Ok(Self {
             glyphs: GpuHud::upload_with(rl, thread, fonts, glyphs)?,
             previews,
             screen: None,
             sprites: SpriteShader::load(rl, thread),
+            hd,
         })
     }
 
@@ -72,9 +90,10 @@ impl GpuMenu {
         menu: i32,
         pictures: &[Picture],
     ) -> Result<(), RenderError> {
+        let hd = &mut self.hd;
         let textures = pictures
             .iter()
-            .map(|picture| Ok((i32::from(picture.id), texture(rl, thread, picture)?)))
+            .map(|picture| Ok((i32::from(picture.id), sprite(rl, thread, picture, hd)?)))
             .collect::<Result<_, RenderError>>()?;
         self.screen = Some((menu, textures));
         Ok(())
@@ -95,25 +114,31 @@ impl GpuMenu {
         // A sprite of the screen file first, as the menu's ids are; previews otherwise.
         let screen = self.screen.as_ref().map(|(_, textures)| textures);
         for sprite in &frame.sprites {
-            let Some(texture) = screen
+            let Some(picture) = screen
                 .and_then(|textures| textures.get(&sprite.id))
                 .or_else(|| self.previews.get(&sprite.id))
             else {
                 continue;
             };
-            let raw = texture.raw();
+            let raw = picture.texture.raw();
             let part = sprite.part.unwrap_or(Part {
                 x: 0,
                 y: 0,
-                width: raw.width,
-                height: raw.height,
+                width: picture.size.0,
+                height: picture.size.1,
             });
             // A negative width flips the part left to right.
             let width = match sprite.mirror {
                 SpriteMirror::None => part.width as f32,
                 SpriteMirror::Horizontal => -(part.width as f32),
             };
-            let source = Rectangle::new(part.x as f32, part.y as f32, width, part.height as f32);
+            let k = picture.texels;
+            let source = Rectangle::new(
+                part.x as f32 * k,
+                part.y as f32 * k,
+                width * k,
+                part.height as f32 * k,
+            );
             let (to_width, to_height) = sprite.size.unwrap_or((part.width, part.height));
             let target = Rectangle::new(
                 left + sprite.x as f32 * scale,
@@ -180,6 +205,39 @@ impl GpuMenu {
             );
         }
     }
+}
+
+/// A picture in GPU memory: `hd`'s if it has one, drawn smooth (trilinear, as it is mostly
+/// reduced), else the game's, crisp.
+fn sprite(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    picture: &Picture,
+    hd: &mut Option<HdPictures>,
+) -> Result<Sprite, RenderError> {
+    let size = (
+        i32::try_from(picture.width).unwrap_or(i32::MAX),
+        i32::try_from(picture.height).unwrap_or(i32::MAX),
+    );
+    let larger = hd.as_mut().and_then(|hd| hd(picture)).filter(|image| {
+        picture.width > 0
+            && image.width() % picture.width == 0
+            && image.width() / picture.width * picture.height == image.height()
+    });
+    if let Some(image) = larger {
+        let texels = (image.width() / picture.width) as f32;
+        let texture = GpuTexture::upload(rl, thread, &image, Filtering::Trilinear)?;
+        return Ok(Sprite {
+            texture,
+            size,
+            texels,
+        });
+    }
+    Ok(Sprite {
+        texture: texture(rl, thread, picture)?,
+        size,
+        texels: 1.0,
+    })
 }
 
 /// A picture as a crisp texture: the game blits them unscaled.

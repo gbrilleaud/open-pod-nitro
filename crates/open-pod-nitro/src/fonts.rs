@@ -85,14 +85,26 @@ pub type Pages = HashMap<(String, usize), RgbaImage>;
 /// left out and why.
 #[must_use]
 pub fn font_pages(file: &FontFile, settings: &FontSettings) -> (Pages, Vec<String>) {
+    font_pages_on(file, settings, Pages::new())
+}
+
+/// As [`font_pages`], on `base`'s pages where it has them (an interface pack's, larger than the
+/// game's): the vector font redraws its glyphs over them, and the original look keeps them
+/// whole. A base page of another size than the vector font's is enlarged or reduced to it.
+#[must_use]
+pub fn font_pages_on(
+    file: &FontFile,
+    settings: &FontSettings,
+    base: Pages,
+) -> (Pages, Vec<String>) {
     match settings.style {
-        FontStyle::Original => (Pages::new(), Vec::new()),
+        FontStyle::Original => (base, Vec::new()),
         FontStyle::Vector => match FontRef::try_from_slice(VECTOR_FONT) {
             Ok(font) => (
-                vector_pages(file, settings.scale as usize, &font),
+                vector_pages(file, settings.scale as usize, &font, base),
                 Vec::new(),
             ),
-            Err(error) => (Pages::new(), vec![format!("vector font unusable: {error}")]),
+            Err(error) => (base, vec![format!("vector font unusable: {error}")]),
         },
     }
 }
@@ -141,10 +153,15 @@ const ON_BASELINE: &str = "0123456789ABCDEFGHIJKLMNOPRSTUVWXYZacemnorsuvwxz";
 
 /// [`FontStyle::Vector`]'s pages: the game's pages `scale` times as large, crisp, with the
 /// glyphs of the fonts that write text (those with all ten digits) redrawn from `font`.
-fn vector_pages(file: &FontFile, scale: usize, font: &FontRef<'_>) -> Pages {
+fn vector_pages(file: &FontFile, scale: usize, font: &FontRef<'_>, mut base: Pages) -> Pages {
     let mut pages: Pages = original_pages(file)
         .map(|(key, page)| {
-            let enlarged = enlarge_nearest(&page, scale);
+            let side = page.width() * scale;
+            let enlarged = match base.remove(&key) {
+                Some(hd) if hd.width() == side && hd.height() == side => hd,
+                Some(hd) => resample(&hd, side),
+                None => enlarge_nearest(&page, scale),
+            };
             (key, enlarged)
         })
         .collect();
@@ -201,6 +218,37 @@ fn enlarge_nearest(page: &RgbaImage, scale: usize) -> RgbaImage {
     for y in 0..out.height() {
         for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
             *pixel = page.get(x / scale, y / scale);
+        }
+    }
+    out
+}
+
+/// A square page resampled to `side` × `side`, each output pixel the mean of the source pixels
+/// it covers (or the nearest one when enlarging).
+fn resample(page: &RgbaImage, side: usize) -> RgbaImage {
+    let mut out = RgbaImage::filled(side, side, [0; 4]);
+    let (w, h) = (page.width(), page.height());
+    for y in 0..side {
+        let (y0, y1) = (
+            y * h / side,
+            ((y + 1) * h).div_ceil(side).max(y * h / side + 1),
+        );
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let (x0, x1) = (
+                x * w / side,
+                ((x + 1) * w).div_ceil(side).max(x * w / side + 1),
+            );
+            let mut sum = [0u32; 4];
+            let mut n = 0u32;
+            for sy in y0..y1.min(h) {
+                for sx in x0..x1.min(w) {
+                    for (total, channel) in sum.iter_mut().zip(page.get(sx, sy)) {
+                        *total += u32::from(channel);
+                    }
+                    n += 1;
+                }
+            }
+            *pixel = sum.map(|total| u8::try_from(total / n.max(1)).unwrap_or(u8::MAX));
         }
     }
     out
