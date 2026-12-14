@@ -38,7 +38,7 @@ pub use particles::{GpuParticles, ParticleSprite};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
-pub use track::{GpuTrack, TrackView};
+pub use track::{GpuTrack, HdTextures, HdTrack, TrackView};
 pub use viewport::{Viewport, views};
 
 #[cfg(test)]

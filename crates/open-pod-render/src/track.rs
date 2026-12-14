@@ -2,7 +2,7 @@
 use glam::{Mat4, Vec3};
 use open_pod_formats::track::AnimationFrame;
 use open_pod_mesh::light::RenderProfile;
-use open_pod_mesh::{Headlight, LayerKind, Rgba, SignPlace, TrackScene, TriMesh, light};
+use open_pod_mesh::{Headlight, LayerKind, Rgba, RgbaImage, SignPlace, TrackScene, TriMesh, light};
 use raylib::prelude::*;
 
 use crate::convert::vec3;
@@ -58,8 +58,14 @@ out vec3 fragAlpha;
 out vec3 fragGrey;
 out float fragDepth;
 out vec3 fragWorld;
+#ifdef RELIEF
+out vec3 fragView;
+#endif
 void main() {
     vec4 world = matModel * vec4(vertexPosition, 1.0);
+#ifdef RELIEF
+    fragView = (matView * world).xyz;
+#endif
     fragTexCoord = vertexTexCoord;
     fragColor = vertexColor;
     fragAlpha = min(2.0 * vertexColor.rgb, 1.0);
@@ -101,6 +107,35 @@ uniform int glide;
 // Added in Glide: a car's repair flash (open_pod_mesh::light::repair_glow).
 uniform vec3 glow;
 out vec4 finalColor;
+#ifdef RELIEF
+// Open-Pod Nitro: an HD pack's normal map (track_relief_shaders).
+in vec3 fragView;
+uniform sampler2D texture2;
+uniform float relief;
+// The light's change across the relief, the light coming from the eye: 1 on a flat normal.
+// The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
+// frame), so the meshes need no tangents; the face's own normal from those of the place.
+float reliefShade() {
+    vec3 dpx = dFdx(fragView);
+    vec3 dpy = dFdy(fragView);
+    vec3 eye = normalize(-fragView);
+    vec3 n = normalize(cross(dpx, dpy));
+    if (dot(n, eye) < 0.0) {
+        n = -n;
+    }
+    vec2 duvx = dFdx(fragTexCoord);
+    vec2 duvy = dFdy(fragTexCoord);
+    vec3 py = cross(dpy, n);
+    vec3 px = cross(n, dpx);
+    vec3 t = py * duvx.x + px * duvy.x;
+    vec3 b = py * duvx.y + px * duvy.y;
+    float scale = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+    // Pictures are stored top row first: their green points up, against growing V.
+    vec3 m = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
+    vec3 bumped = normalize(mat3(t * scale, b * scale, n) * vec3(m.x, -m.y, m.z));
+    return clamp(1.0 + relief * (dot(bumped, eye) - dot(n, eye)), 0.4, 1.6);
+}
+#endif
 // Glide (PODX3DFX): above the plain colour the light adds grey, 4 per row of 1/32.
 const float GLIDE_GREY = 128.0 / 255.0;
 const vec2 STIPPLE_BAND = vec2(0.1, 0.25);
@@ -135,6 +170,9 @@ void main() {
         vec3 above = max(s - 1.0, 0.0);
         lit = texel.rgb * min(s, 1.0) + (1.0 - texel.rgb) * above;
     }
+#ifdef RELIEF
+    lit = min(lit * reliefShade(), 1.0);
+#endif
     finalColor = vec4(lit * colDiffuse.rgb, colDiffuse.a);
 }
 "
@@ -213,6 +251,31 @@ void main() {
 /// raylib meshes index vertices with `u16`.
 const MAX_VERTICES: usize = u16::MAX as usize;
 
+/// Open-Pod Nitro: an HD texture pack's pictures for one of a scene's atlases, laid out as the
+/// atlas (same pages, each `scale` times larger), so every UV stays valid.
+#[derive(Clone, Debug)]
+pub struct HdTextures {
+    /// Colour.
+    pub color: RgbaImage,
+    /// Tangent-space normals (OpenGL convention, green up); `None`: flat, no relief shader.
+    pub normal: Option<RgbaImage>,
+}
+
+/// Open-Pod Nitro: HD textures for a track, by index into `TrackScene::atlases`.
+#[derive(Clone, Debug, Default)]
+pub struct HdTrack {
+    /// Per atlas, its HD pictures; missing or `None`: the game's.
+    pub atlases: Vec<Option<HdTextures>>,
+    /// How strongly the normal maps shade, 0 (flat) to 4.
+    pub relief: f32,
+}
+
+/// The track shaders with `RELIEF` defined (`TRACK_VS`, `TRACK_FS`).
+fn track_relief_shaders() -> (String, String) {
+    let define = |source: &str| source.replacen("#version 330", "#version 330\n#define RELIEF", 1);
+    (define(TRACK_VS), define(TRACK_FS))
+}
+
 /// A [`TrackScene`] uploaded to the GPU: one texture per atlas, each layer split into models
 /// small enough for 16-bit indices, the animated objects and every variant of the animated
 /// faces.
@@ -238,6 +301,10 @@ pub struct GpuTrack {
     locations: Locations,
     // Materials only borrow these; declared last so they are dropped last.
     _textures: Vec<GpuTexture>,
+    /// Open-Pod Nitro: the HD packs' normal maps.
+    _normals: Vec<GpuTexture>,
+    /// Open-Pod Nitro: the track shader with relief, for atlases with normal maps.
+    relief: Option<(Shader, Locations, LampLocations)>,
     shader: Shader,
     _sign_shader: Shader,
     mirror_shader: Shader,
@@ -319,25 +386,36 @@ impl GpuTrack {
         scene: &TrackScene,
         profile: RenderProfile,
     ) -> Result<Self, RenderError> {
-        let filtering = filtering(profile);
-        let textures = scene
-            .atlases
-            .iter()
-            .map(|atlas| GpuTexture::upload(rl, thread, atlas.image(), filtering))
-            .collect::<Result<Vec<_>, _>>()?;
-        let (shader, locations) = load_track_shader(rl, thread, scene.draw_distance, profile);
+        Self::upload_hd(rl, thread, scene, profile, &HdTrack::default())
+    }
+
+    /// Open-Pod Nitro: uploads every layer of `scene`, with `hd`'s pictures in place of the
+    /// atlases it gives (mipmapped against shimmering, unless the profile samples the nearest
+    /// texel) and, for those with normal maps, the relief shader.
+    pub fn upload_hd(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        scene: &TrackScene,
+        profile: RenderProfile,
+        hd: &HdTrack,
+    ) -> Result<Self, RenderError> {
+        let looks = Looks::upload(rl, thread, scene, profile, hd)?;
+        let (shader, locations) = load_track_shader(rl, thread, scene.draw_distance, profile, None);
+        let look = |a: usize| looks.of(a, &shader);
+        let textures = &looks.textures;
 
         let (mirror_shader, mirror_game_view) = load_mirror_shader(rl, thread, scene.draw_distance);
 
         let mut upload_sourced = |mesh: &TriMesh,
                                   texture: &GpuTexture,
-                                  shader: &Shader|
+                                  (shader, normal): (&Shader, Option<&GpuTexture>)|
          -> Result<(Vec<GpuModel>, Vec<Sources>), RenderError> {
             let mut models = Vec::new();
             let mut sources = Vec::new();
             for (piece, from) in mesh.split_with_sources(MAX_VERTICES) {
                 let mut model = GpuModel::upload(rl, thread, &piece, Mat4::IDENTITY)?;
                 model.set_material(texture, shader);
+                normal.inspect(|normal| model.set_normal_map(normal));
                 models.push(model);
                 sources.push(from);
             }
@@ -346,11 +424,11 @@ impl GpuTrack {
         let mut layers = Vec::new();
         let mut relit = Relit::default();
         for (l, layer) in scene.layers.iter().enumerate() {
-            let shader = match layer.kind {
-                LayerKind::Mirror => &mirror_shader,
-                LayerKind::Road | LayerKind::Decoration => &shader,
+            let look = match layer.kind {
+                LayerKind::Mirror => (&mirror_shader, None),
+                LayerKind::Road | LayerKind::Decoration => look(layer.atlas),
             };
-            let (models, sources) = upload_sourced(&layer.mesh, &textures[layer.atlas], shader)?;
+            let (models, sources) = upload_sourced(&layer.mesh, &textures[layer.atlas], look)?;
             if layer.lit.is_some() {
                 relit.layers.push((l, layers.len(), sources));
             }
@@ -359,16 +437,16 @@ impl GpuTrack {
             }
         }
         let mut upload =
-            |mesh: &TriMesh, texture: &GpuTexture| upload_sourced(mesh, texture, &shader);
+            |mesh: &TriMesh, atlas: usize| upload_sourced(mesh, &textures[atlas], look(atlas));
         let mut objects = Vec::new();
         for object in &scene.animated_objects {
-            let (models, sources) = upload(&object.mesh, &textures[object.atlas])?;
+            let (models, sources) = upload(&object.mesh, object.atlas)?;
             objects.push((models, true, object.sector));
             relit.objects.push((sources, Mat4::IDENTITY));
         }
         let mut movable = Vec::new();
         for object in &scene.movable_objects {
-            let (mut models, sources) = upload(&object.mesh, &textures[object.atlas])?;
+            let (mut models, sources) = upload(&object.mesh, object.atlas)?;
             for model in &mut models {
                 model.set_transform(object.placed);
             }
@@ -382,7 +460,7 @@ impl GpuTrack {
                 let variants = f
                     .variants
                     .iter()
-                    .map(|v| upload(v, &textures[f.atlas]).map(|(models, _)| models));
+                    .map(|v| upload(v, f.atlas).map(|(models, _)| models));
                 Ok((f.sector, variants.collect::<Result<Vec<_>, _>>()?))
             })
             .collect::<Result<Vec<_>, RenderError>>()?;
@@ -414,7 +492,9 @@ impl GpuTrack {
             sign,
             relit,
             locations,
-            _textures: textures,
+            _textures: looks.textures,
+            _normals: looks.normals,
+            relief: looks.relief,
             shader,
             _sign_shader: sign_shader,
             mirror_shader,
@@ -507,6 +587,9 @@ impl GpuTrack {
     pub fn set_view(&mut self, view: TrackView) {
         let game = i32::from(view == TrackView::Game);
         self.shader.set_shader_value(self.locations.game_view, game);
+        if let Some((shader, locations, _)) = &mut self.relief {
+            shader.set_shader_value(locations.game_view, game);
+        }
         self.mirror_shader
             .set_shader_value(self.mirror_game_view, game);
     }
@@ -514,6 +597,9 @@ impl GpuTrack {
     /// The headlights burning now, in the world.
     pub fn set_headlights(&mut self, lamps: &[Headlight]) {
         self.lamps.set(&mut self.shader, lamps);
+        if let Some((shader, _, locations)) = &mut self.relief {
+            locations.set(shader, lamps);
+        }
         self.mirror_lamps.set(&mut self.mirror_shader, lamps);
     }
 
@@ -584,6 +670,75 @@ impl GpuTrack {
     }
 }
 
+/// Open-Pod Nitro: the atlases' textures, `hd`'s in place of the game's where it gives some,
+/// the normal maps and the relief shader that reads them.
+struct Looks {
+    textures: Vec<GpuTexture>,
+    normals: Vec<GpuTexture>,
+    /// Per atlas, its normal map's index in `normals`.
+    normal_of: Vec<Option<usize>>,
+    relief: Option<(Shader, Locations, LampLocations)>,
+}
+
+impl Looks {
+    fn upload(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        scene: &TrackScene,
+        profile: RenderProfile,
+        hd: &HdTrack,
+    ) -> Result<Self, RenderError> {
+        let filtering = filtering(profile);
+        let hd_filtering = match filtering {
+            Filtering::Nearest => Filtering::Nearest,
+            Filtering::Bilinear | Filtering::Trilinear | Filtering::Anisotropic => {
+                Filtering::Anisotropic
+            }
+        };
+        let hd_of = |a: usize| hd.atlases.get(a).and_then(Option::as_ref);
+        let textures = (scene.atlases.iter().enumerate())
+            .map(|(a, atlas)| match hd_of(a) {
+                Some(pictures) => GpuTexture::upload(rl, thread, &pictures.color, hd_filtering),
+                None => GpuTexture::upload(rl, thread, atlas.image(), filtering),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        // Per atlas, its normal map's index in `normals`.
+        let mut normals = Vec::new();
+        let mut normal_of = Vec::new();
+        for a in 0..scene.atlases.len() {
+            normal_of.push(
+                match hd_of(a).and_then(|pictures| pictures.normal.as_ref()) {
+                    Some(normal) => {
+                        normals.push(GpuTexture::upload(rl, thread, normal, hd_filtering)?);
+                        Some(normals.len() - 1)
+                    }
+                    None => None,
+                },
+            );
+        }
+        let relief = (!normals.is_empty()).then(|| {
+            let (shader, locations) =
+                load_track_shader(rl, thread, scene.draw_distance, profile, Some(hd.relief));
+            let lamps = LampLocations::of(&shader);
+            (shader, locations, lamps)
+        });
+        Ok(Self {
+            textures,
+            normals,
+            normal_of,
+            relief,
+        })
+    }
+
+    /// The shader and normal map of atlas `a`'s models: `plain` without a normal map.
+    fn of<'s>(&'s self, a: usize, plain: &'s Shader) -> (&'s Shader, Option<&'s GpuTexture>) {
+        match (self.normal_of[a], &self.relief) {
+            (Some(n), Some((relief, _, _))) => (relief, Some(&self.normals[n])),
+            _ => (plain, None),
+        }
+    }
+}
+
 /// Switches the depth test after drawing what is queued.
 fn set_depth_test(switch: Switch) {
     // SAFETY: these only change GL state; the window exists while a scene is being drawn.
@@ -598,14 +753,25 @@ fn set_depth_test(switch: Switch) {
     }
 }
 
-/// The shader of the track's road and objects, set for `profile`, outside the game view.
+/// The shader of the track's road and objects, set for `profile`, outside the game view; with
+/// `relief`, Open-Pod Nitro's variant that shades by a normal map that strongly.
 fn load_track_shader(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     draw_distance: f32,
     profile: RenderProfile,
+    relief: Option<f32>,
 ) -> (Shader, Locations) {
-    let mut shader = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS));
+    let mut shader = match relief {
+        None => rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS)),
+        Some(strength) => {
+            let (vs, fs) = track_relief_shaders();
+            let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
+            let at = shader.get_shader_location("relief");
+            shader.set_shader_value(at, strength);
+            shader
+        }
+    };
     let locations = Locations {
         game_view: shader.get_shader_location("gameView"),
         fog_start: shader.get_shader_location("fogStart"),

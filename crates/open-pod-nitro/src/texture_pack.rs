@@ -185,6 +185,15 @@ impl TexturePack {
             .collect()
     }
 
+    /// Whether the pack gives normals for a page of the chapter: without, its atlas needs no
+    /// relief.
+    #[must_use]
+    pub fn has_normals(&self, chapter: &str) -> bool {
+        self.chapter(chapter)
+            .values()
+            .any(|entry| entry.normal.is_some())
+    }
+
     /// The chapter's HD atlases from the game's `atlas`; `None` when the pack replaces none of
     /// its pages.
     pub fn hd_atlas(
@@ -326,6 +335,40 @@ fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
             *pixel = picture.get(x, y);
         }
     }
+}
+
+/// The texture chapter of each of a track's atlases, in the order `TrackScene::from_track`
+/// builds them (`open-pod-mesh`): the route's, then one per decoration descriptor.
+fn track_chapters(
+    track: &open_pod_formats::track::Track,
+) -> impl Iterator<Item = (&str, &open_pod_formats::common::TextureChapter)> {
+    let descriptors = track.environment.iter().flat_map(|env| &env.descriptors);
+    std::iter::once((track.route.texture_name.as_str(), &track.route.textures)).chain(
+        descriptors.map(|descriptor| (descriptor.texture_name.as_str(), &descriptor.textures)),
+    )
+}
+
+/// The names of [`track_chapters`]: one per atlas of the track's scene.
+#[must_use]
+pub fn track_atlas_chapters(track: &open_pod_formats::track::Track) -> Vec<String> {
+    track_chapters(track)
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
+/// A track's HD atlases from `pack`, one per atlas of its scene (`None`: the game's), each
+/// with whether the pack gives it normals.
+pub fn track_hd_atlases(
+    pack: &TexturePack,
+    track: &open_pod_formats::track::Track,
+) -> Result<Vec<Option<(HdAtlas, bool)>>, PackError> {
+    track_chapters(track)
+        .map(|(name, chapter)| {
+            let atlas = TextureAtlas::from_chapter(Some(chapter));
+            let hd = pack.hd_atlas(name, &atlas)?;
+            Ok(hd.map(|hd| (hd, pack.has_normals(name))))
+        })
+        .collect()
 }
 
 #[cfg(test)]

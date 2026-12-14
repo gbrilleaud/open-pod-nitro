@@ -13,6 +13,10 @@
 //! boost_seconds = 2.0
 //! torque_gain = 0.5            # +50 % engine drive while boosting
 //! key = "Space"
+//!
+//! [textures]
+//! pack = "packs/beltane-hd"    # an HD texture pack's folder, relative to the save folder
+//! relief = 1.0                 # how strongly the pack's normal maps shade (0: flat)
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -56,6 +60,48 @@ pub enum ConfigError {
 pub struct NitroConfig {
     /// The catch-up nitro.
     pub boost: BoostTuning,
+    /// HD texture packs.
+    pub textures: TextureSettings,
+}
+
+/// HD texture packs (`ROADMAP-NITRO.md` §1, `docs/nitro/hd-texture-packs.md`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextureSettings {
+    /// The pack's folder (with its `pack.toml`), absolute or relative to the save folder. None:
+    /// the game's textures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<PathBuf>,
+    /// How strongly the pack's normal maps shade the light, 0 (flat) to 4.
+    pub relief: f32,
+}
+
+impl Default for TextureSettings {
+    fn default() -> Self {
+        Self {
+            pack: None,
+            relief: 1.0,
+        }
+    }
+}
+
+impl TextureSettings {
+    /// The pack's folder, a relative one taken from `save_dir`.
+    #[must_use]
+    pub fn pack_dir(&self, save_dir: &Path) -> Option<PathBuf> {
+        self.pack.as_ref().map(|pack| save_dir.join(pack))
+    }
+
+    /// The relief brought into range, with a note if it was not.
+    #[must_use]
+    pub fn checked(mut self) -> (Self, Vec<String>) {
+        let mut notes = Vec::new();
+        if !(self.relief.is_finite() && (0.0..=4.0).contains(&self.relief)) {
+            notes.push(format!("relief {} not in [0, 4]: 1", self.relief));
+            self.relief = 1.0;
+        }
+        (self, notes)
+    }
 }
 
 /// The catch-up nitro's tuning (`ROADMAP-NITRO.md` §2).
@@ -173,11 +219,13 @@ impl NitroConfig {
             log::warn!("Nitro settings unreadable, defaults used: {error}");
             Self::default()
         });
-        let (boost, notes) = config.boost.checked();
+        let (boost, mut notes) = config.boost.checked();
+        let (textures, texture_notes) = config.textures.checked();
+        notes.extend(texture_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
-        Self { boost }
+        Self { boost, textures }
     }
 
     /// The settings from a file's text.
@@ -249,6 +297,31 @@ mod tests {
                 ..BoostTuning::default()
             }
         );
+    }
+
+    #[test]
+    fn a_texture_pack_reads_relative_to_the_save_folder() {
+        let config =
+            NitroConfig::from_toml("[textures]\npack = \"packs/hd\"\nrelief = 9.0\n").unwrap();
+        let save = Path::new("save");
+        assert_eq!(config.textures.pack_dir(save), Some(save.join("packs/hd")));
+        let (checked, notes) = config.textures.checked();
+        assert_eq!((checked.relief, notes.len()), (1.0, 1));
+        assert_eq!(NitroConfig::default().textures.pack_dir(save), None);
+        assert_eq!(
+            NitroConfig::from_toml(&config_with_pack().to_toml()).unwrap(),
+            config_with_pack()
+        );
+    }
+
+    fn config_with_pack() -> NitroConfig {
+        NitroConfig {
+            textures: TextureSettings {
+                pack: Some(PathBuf::from("hd")),
+                relief: 0.5,
+            },
+            ..NitroConfig::default()
+        }
     }
 
     #[test]

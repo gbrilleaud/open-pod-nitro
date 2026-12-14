@@ -1,20 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Open-Pod Nitro in the game: the catch-up nitro of solo single races (`open-pod-nitro`), its
 //! key and its gauge beside the HUD's damage outline. The race keeps it in
-//! [`Session::nitro`](crate::session::Session); without it a race is open-pod's.
+//! [`Session::nitro`](crate::session::Session); without it a race is open-pod's. Also the HD
+//! texture pack of `nitro.toml`'s `[textures]`, for every race ([`track_textures`]).
+
+use std::path::{Path, PathBuf};
 
 use open_pod_data::{DirSource, GameData};
+use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
 use open_pod_input::Key;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::{
-    Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, exhaust, gauge_draw,
+    Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, TexturePack, exhaust,
+    gauge_draw,
 };
 use open_pod_physics::{Car, RunKind};
-use open_pod_render::{ParticleSprite, Viewport};
+use open_pod_render::{HdTextures, HdTrack, ParticleSprite, Viewport};
 use raylib::prelude::*;
 
 use crate::{RaceMode, RaceSetup};
+
+/// `nitro.toml` in the save folder, and that folder; the defaults without one.
+fn load_config(data: &GameData<DirSource>) -> (NitroConfig, Option<PathBuf>) {
+    let dir = data
+        .save_path(open_pod_nitro::config::FILE_NAME)
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    match dir {
+        Some(dir) => (NitroConfig::load_or_default(&dir), Some(dir)),
+        None => (NitroConfig::default(), None),
+    }
+}
+
+/// The HD pictures of `nitro.toml`'s texture pack for `track`'s atlases; none without a pack,
+/// or when it cannot be read (logged: the race keeps the game's textures).
+pub(crate) fn track_textures(data: &GameData<DirSource>, track: &Track) -> HdTrack {
+    let (config, dir) = load_config(data);
+    let mut hd = HdTrack {
+        atlases: Vec::new(),
+        relief: config.textures.relief,
+    };
+    let Some(pack_dir) = dir.and_then(|dir| config.textures.pack_dir(&dir)) else {
+        return hd;
+    };
+    let atlases = TexturePack::load(&pack_dir)
+        .and_then(|pack| open_pod_nitro::track_hd_atlases(&pack, track));
+    match atlases {
+        Ok(atlases) => {
+            for (k, atlas) in atlases.iter().enumerate() {
+                if let Some((atlas, normals)) = atlas {
+                    log::info!(
+                        "Nitro: HD textures for atlas {k} ×{}: pages {:?}{}",
+                        atlas.scale,
+                        atlas.replaced,
+                        if *normals { ", with relief" } else { "" }
+                    );
+                }
+            }
+            hd.atlases = atlases
+                .into_iter()
+                .map(|atlas| {
+                    atlas.map(|(atlas, normals)| HdTextures {
+                        color: atlas.color,
+                        normal: normals.then_some(atlas.normal),
+                    })
+                })
+                .collect();
+        }
+        Err(error) => log::warn!(
+            "Nitro: texture pack {} unusable: {error}",
+            pack_dir.display()
+        ),
+    }
+    hd
+}
 
 /// Ticks a full gauge's blink lasts.
 const BLINK_TICKS: u32 = 15;
@@ -52,14 +111,7 @@ impl SoloNitro {
         if !solo {
             return None;
         }
-        let config = match data.save_path(open_pod_nitro::config::FILE_NAME) {
-            Some(path) => {
-                let dir = path.parent().map(std::path::Path::to_path_buf)?;
-                NitroConfig::load_or_default(&dir)
-            }
-            None => NitroConfig::default(),
-        };
-        let tuning = config.boost;
+        let tuning = load_config(data).0.boost;
         if !tuning.enabled {
             return None;
         }

@@ -33,6 +33,9 @@ pub enum Filtering {
     Bilinear,
     /// Trilinear with generated mipmaps, for a sky plane seen down to the horizon.
     Trilinear,
+    /// Open-Pod Nitro: trilinear and anisotropic (×8), for HD track textures, whose road is
+    /// seen at a grazing angle: sharper there than trilinear alone.
+    Anisotropic,
 }
 
 /// Texture in GPU memory, freed on drop.
@@ -53,12 +56,16 @@ impl GpuTexture {
         let filter = match filtering {
             Filtering::Nearest => TextureFilter::TEXTURE_FILTER_POINT,
             Filtering::Bilinear => TextureFilter::TEXTURE_FILTER_BILINEAR,
-            Filtering::Trilinear => {
+            Filtering::Trilinear | Filtering::Anisotropic => {
                 texture.gen_texture_mipmaps();
                 TextureFilter::TEXTURE_FILTER_TRILINEAR
             }
         };
         texture.set_texture_filter(thread, filter);
+        if filtering == Filtering::Anisotropic {
+            // raylib only sets the anisotropy here, keeping the trilinear minification.
+            texture.set_texture_filter(thread, TextureFilter::TEXTURE_FILTER_ANISOTROPIC_8X);
+        }
         Ok(Self(texture))
     }
 
@@ -176,6 +183,13 @@ impl GpuModel {
         if let Some(material) = self.0.materials_mut().first_mut() {
             material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_ALBEDO, texture.raw());
             material.set_shader(shader);
+        }
+    }
+
+    /// Open-Pod Nitro: binds a normal map, for a shader that reads one (`texture2`).
+    pub fn set_normal_map(&mut self, normal: &GpuTexture) {
+        if let Some(material) = self.0.materials_mut().first_mut() {
+            material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_NORMAL, normal.raw());
         }
     }
 

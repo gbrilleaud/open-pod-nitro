@@ -213,3 +213,24 @@ fn the_exhaust_is_behind_the_car_and_its_flame_follows() {
     assert!(flame > 0.0 && flame < 6.0, "{flame}");
     assert!(smoke > flame, "{smoke} {flame}");
 }
+
+/// One chapter name per atlas of the track's scene, the route's first: a pack's chapter finds
+/// its atlas.
+#[test]
+fn every_track_atlas_has_its_chapter() {
+    use open_pod_mesh::TrackScene;
+    use open_pod_mesh::light::RenderProfile;
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    let tracks = data.tracks(AssetVariant::Voodoo).expect("tracks");
+    let entry = tracks.iter().find(|t| t.id == "BELTANE").expect("BELTANE");
+    let track = data.load_track(entry).expect("track");
+    let chapters = open_pod_nitro::track_atlas_chapters(&track);
+    let scene = TrackScene::from_track(&track, RenderProfile::Glide);
+    assert_eq!(chapters.len(), scene.atlases.len());
+    assert_eq!(chapters[0], track.route.texture_name);
+    eprintln!("{chapters:?}");
+}

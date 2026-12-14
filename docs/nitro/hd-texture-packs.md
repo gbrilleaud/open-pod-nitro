@@ -83,29 +83,74 @@ Chaîne de travail proposée : `export` → reprise de chaque page dans Blender 
 gardant la hauteur comme source → export couleur + normales (+ rugosité) à la taille HD →
 `pack.toml`.
 
-## Rendu à venir (lot 3, conception)
+## Rendu en jeu (lot 3)
 
-Points d'intégration identifiés, à coder une fois la chaîne native disponible :
+Statut : **implémenté, testé, vu en jeu sur captures** (14/12/2026). Pistes seulement ; la
+visionneuse de pistes ne charge pas encore de pack.
 
-1. **Chargement** : un réglage `[textures] pack = "<dossier>"` dans `nitro.toml` (et une option
-   `--texture-pack`) ; `TexturePack::load` puis `hd_atlas(chapitre, atlas)` pour la route
-   (`TrackScene.atlases[0]`) et les chapitres de décor, à l'endroit où `GpuTrack::upload`
-   téléverse les atlas (`open-pod-render/src/track.rs`). Les UV ne changent pas.
-2. **Shader** : variante de `TRACK_VS`/`TRACK_FS` qui lit `vertexNormal` (déjà dans les tampons)
-   et la carte de normales liée à `MATERIAL_MAP_NORMAL`. Pas de tangentes à ajouter aux
-   maillages : le repère tangent se calcule par pixel à partir des dérivées écran de la
-   position et des UV (méthode du « cotangent frame »), ce qui évite de toucher `TriMesh`,
-   `GpuModel::upload` et le découpage des maillages. L'éclairage du jeu reste précalculé dans
-   les couleurs de sommets ; le relief module cette lumière par le rapport
-   `dot(N_relief, L) / dot(N_géométrique, L)`, borné, avec `L` la direction de lumière de la
-   piste (ou la caméra dans le tunnel). Garder `centroid` sur `fragTexCoord` (test amont).
-3. **Comparaison** : une touche de la visionneuse de pistes (et un code en course) fait défiler
-   origine / pack A / pack B au même endroit, sous la même lumière ; captures via
-   `--screenshot` du jeu (`--race --track BELTANE --drive-ticks N --screenshot …`).
-4. **Vérifications** : raccords et bords d'atlas (bilinéaire entre pages voisines — prévoir une
-   marge dans les images HD), scintillement à vitesse réelle (activer les mipmaps pour les
-   atlas HD, aujourd'hui réservés au ciel), coût mémoire (5 pages × 1024² × 3 cartes ≈ 60 Mo
-   RGBA pour la route de Beltane).
+### Activer un pack
+
+Dans `nitro.toml` (dossier de sauvegarde) :
+
+```toml
+[textures]
+pack = "packs/beltane-hd"   # dossier du pack (avec pack.toml), absolu ou relatif au dossier de sauvegarde
+relief = 1.0                # force du relief des cartes de normales, 0 (plat) à 4
+```
+
+Le pack vaut pour toutes les courses (solo, championnat, écran partagé, réseau) : c'est un
+changement d'affichage seulement. Un pack illisible est journalisé et la course garde les
+textures du jeu.
+
+### Fonctionnement
+
+- `apps/game/src/nitro.rs` (`track_textures`) lit le réglage, charge le pack et compose un
+  atlas HD par atlas de la piste (`open_pod_nitro::track_hd_atlases`, dans l'ordre de
+  `TrackScene::atlases` : la route, puis un par descripteur de décor). Un atlas dont le pack ne
+  remplace aucune page reste celui du jeu.
+- `open-pod-render` (`GpuTrack::upload_hd`, `HdTrack`, `HdTextures`) téléverse les atlas HD avec
+  mipmaps et filtrage anisotrope ×8 (le profil « Software », au texel le plus proche, le reste).
+  Les atlas qui ont des normales sont dessinés avec une variante du shader de piste compilée avec
+  `#define RELIEF` : rien ne change pour les autres, ni pour `TRACK_VS`/`TRACK_FS` sans ce define.
+- Le relief : la normale de la face et le repère tangent viennent des dérivées écran de la
+  position et des UV (« cotangent frame ») ; aucun maillage n'est modifié. L'éclairage du jeu
+  reste celui des couleurs de sommets ; le relief le module par
+  `1 + relief × (dot(N_relief, œil) − dot(N_face, œil))`, borné à [0,4 ; 1,6] : 1 exactement sur
+  une normale plate. Lumière venant de l'œil : le relief se lit en se déplaçant.
+- La rugosité des packs est lue mais pas encore utilisée par le rendu.
+
+### Comparaison des trois versions (Beltane, départ et tunnel)
+
+Mêmes images grâce à la simulation déterministe : même commande, seul `nitro.toml` change.
+
+```sh
+open-pod --race --track BELTANE --car AV1 --difficulty easy --damage off --opponents 0 \
+  --intro skipped --music off --hud hidden --drive-ticks 720 \
+  --save-dir <dossier d'essai> --screenshot <sortie.png> --screenshot-every 120
+```
+
+| Version | `nitro.toml` |
+| --- | --- |
+| 1. Origine | sans `[textures]` |
+| 2. Agrandissement ×4 de référence | `pack` = sortie de `nitro-pack reference`, lignes `normal` retirées |
+| 3. Avec relief | `pack` = sortie de `nitro-pack reference` (normales devinées de la luminosité) |
+
+Constats sur les captures du 14/12/2026 (non versionnées : images du jeu) :
+
+- la chaîne fonctionne : pack chargé (journal `Nitro: HD textures for atlas 0 ×4: pages
+  [0, 1, 2, 3, 4], with relief`), relief visible sur la chaussée ;
+- en mipmaps trilinéaires seuls, la route vue en rasant devenait plus floue que l'origine ;
+  le filtrage anisotrope ×8 rend la netteté de l'origine ;
+- un agrandissement lissé d'une page de 256 px n'apporte **aucun détail** : le gain HD viendra
+  des matériaux retravaillés (Blender / Material Maker, ou un agrandisseur dédié — à décider par
+  Guillaume, éventuel coût) ; les normales devinées de la luminosité ne servent qu'à tester.
+
+### Reste à vérifier
+
+Raccords et bords d'atlas (bilinéaire entre pages voisines : prévoir une marge dans les images
+HD), scintillement à vitesse réelle avec de vrais matériaux, coût mémoire (5 pages × 1024² ×
+2 cartes ≈ 40 Mo pour la route de Beltane), visionneuse de pistes, une touche de bascule en
+course pour comparer sans relancer.
 
 La voiture HD (lot 4) reprend la même chaîne sur l'atlas d'une voiture (`VehicleScene.atlas`,
 un chapitre par voiture), avec la salissure sur une couche séparée de la peinture.

@@ -94,7 +94,7 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | 0 | `feature/nitro-socle` | CLAUDE.md, ROADMAP-NITRO.md, ce journal | **terminé** |
 | 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **compilée** (clippy OK), **pas encore essayée en jeu** |
 | 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil `nitro-pack` (export des pages d'origine, tunnel, pack de test) | **terminé et testé** (partie hors rendu) |
-| 3 | à créer | rendu : atlas HD et shader de normales (piste Beltane, tunnel) | à faire (B1 levé) |
+| 3 | `feature/nitro-hd-render` (sur `feature/nitro-particles`) | rendu : pack HD chargé via `nitro.toml` `[textures]`, mipmaps + anisotrope, shader de relief (`#define RELIEF`), comparaison 3 versions par captures | **implémenté, testé, vu en jeu** ; manque de vrais matériaux HD (décision Guillaume) |
 | 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
 
 | CI | `feature/nitro-ci` (depuis `develop`, indépendante) | `release.yml` déclenché à la main seulement (`workflow_dispatch`, depuis `main`), titre « Open-Pod Nitro » ; `ci.yml` vérifie aussi les push sur `main` | **fait**, non exécuté (rien n'est poussé) |
@@ -175,6 +175,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
 - Suite, dans l'ordre :
   1. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
   2. retour de Guillaume sur l'allure de la flamme et de la fumée en jeu ;
-  3. lot 3 : chargement du pack et shader de normales (conception dans
-     `docs/nitro/hd-texture-packs.md`), comparaison des trois versions dans le tunnel, captures ;
+  3. lot 3 fait (14/12/2026) : workspace fmt/clippy OK, 910 tests sans données ; avec
+     données 892 + les 18 échecs de la baseline. Suite : matériaux HD réels (décision et
+     éventuelles dépenses : Guillaume), touche de bascule en course, visionneuse ;
   4. lot 4 : voiture HD.

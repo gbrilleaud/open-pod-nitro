@@ -341,7 +341,9 @@ pub(crate) fn run_race(
         ghosts: &ghost_data,
         chrome: chrome.as_ref(),
     };
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, setup.style)?;
+    // Open-Pod Nitro: `nitro.toml`'s texture pack, if any.
+    let hd = crate::nitro::track_textures(data, &track);
+    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, setup.style, &hd)?;
     let lineup = Lineup {
         track: &track,
         sim_track,

@@ -253,10 +253,12 @@ impl<'a> Graphics<'a> {
         cars: Cars<'_, 'a>,
         split: Split,
         style: open_pod_menu::Style,
+        hd: &open_pod_render::HdTrack,
     ) -> Result<Self> {
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
-        let mut gpu_track = GpuTrack::upload(rl, thread, &scene, profile)?;
+        // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
+        let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, hd)?;
         gpu_track.set_view(open_pod_render::TrackView::Game);
         let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
         // The first car may be chromed: player 1's.

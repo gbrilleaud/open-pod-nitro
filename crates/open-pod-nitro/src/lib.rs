@@ -21,7 +21,9 @@ pub mod png_io;
 pub mod texture_pack;
 
 pub use boost::{CatchUpBoost, Gauge, damage_per_mille};
-pub use config::{BoostTuning, ConfigError, NitroConfig};
+pub use config::{BoostTuning, ConfigError, NitroConfig, TextureSettings};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
-pub use texture_pack::{HdAtlas, Manifest, PackError, PageEntry, TexturePack};
+pub use texture_pack::{
+    HdAtlas, Manifest, PackError, PageEntry, TexturePack, track_atlas_chapters, track_hd_atlases,
+};
