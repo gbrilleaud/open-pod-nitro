@@ -14,6 +14,9 @@
 //!   normals drawn from the enlarged detail.
 //! - `catalog`: every texture chapter of every track and car, with its pages' hashes and the
 //!   names that several different pictures share: what a pack of the whole game is made from.
+//! - `generate`: what the game does itself while a race loads (`[textures.generate]`), for
+//!   chosen tracks and cars or the whole game ahead of time: pages enlarged by
+//!   `realesrgan-ncnn-vulkan` into the same cache (`open_pod_nitro::hd_generate`).
 //!
 //! Everything written comes from the game's data: keep it out of the repository and of any
 //! release.
@@ -21,15 +24,18 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_formats::common::{FaceFill, TextureChapter};
 use open_pod_formats::track::Track;
 use open_pod_math::FixedVec3;
-use open_pod_mesh::{RgbaImage, TextureAtlas};
+use open_pod_mesh::TextureAtlas;
+use open_pod_nitro::hd_generate::{self, HdCache, RealEsrgan, file_stem, page_image};
 use open_pod_nitro::png_io::write_png;
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
 
@@ -153,6 +159,35 @@ enum Command {
     /// the atlas number, the chapter, its pages, their size and their hashes; then the names
     /// that different pictures share.
     Catalog,
+    /// Make HD textures into the game's cache (`[textures.generate]`), as races do while they
+    /// load: for the tracks and cars named, or every one with --all.
+    Generate(GenerateArgs),
+}
+
+/// `generate`'s arguments.
+#[derive(Debug, Args)]
+struct GenerateArgs {
+    /// Tracks, by file name.
+    #[arg(long, value_delimiter = ',')]
+    track: Vec<String>,
+    /// Cars, by file name.
+    #[arg(long, value_delimiter = ',')]
+    car: Vec<String>,
+    /// Every track and car.
+    #[arg(long, conflicts_with_all = ["track", "car"])]
+    all: bool,
+    /// The cache's root folder: the save folder's `hd-cache` for the game to find it.
+    #[arg(long)]
+    cache: PathBuf,
+    /// realesrgan-ncnn-vulkan, or its folder [default: beside this program].
+    #[arg(long)]
+    tool: Option<PathBuf>,
+    /// The upscaler's model.
+    #[arg(long, default_value = hd_generate::DEFAULT_MODEL)]
+    model: String,
+    /// The graphics card, by the upscaler's numbering.
+    #[arg(long)]
+    gpu: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -251,7 +286,7 @@ fn main() -> Result<()> {
                 &track,
                 Chapter::pick(atlas, chapter.as_deref()),
             )?;
-            let relief = Relief {
+            let relief = hd_generate::Relief {
                 strength,
                 smooth,
                 flatten,
@@ -259,6 +294,7 @@ fn main() -> Result<()> {
             assemble(&name, &chapter, &from, relief, &out)?;
         }
         Command::Catalog => catalog(&data, variant)?,
+        Command::Generate(args) => generate(&data, variant, &args)?,
     }
     Ok(())
 }
@@ -496,23 +532,84 @@ fn tunnel_pages(sectors: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {
     pages
 }
 
-/// Page `page` of the chapter's atlas.
-fn page_image(atlas: &TextureAtlas, page: usize) -> RgbaImage {
-    let size = atlas.image().width();
-    let mut out = RgbaImage::filled(size, size, [0; 4]);
-    for y in 0..size {
-        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
-            *pixel = atlas.image().get(x, page * size + y);
-        }
-    }
-    out
+/// The folders the upscaler is looked for in by default: this program's.
+fn beside_program() -> Vec<PathBuf> {
+    (std::env::current_exe().ok())
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .into_iter()
+        .collect()
 }
 
-fn file_stem(chapter: &str) -> String {
-    let stem: String = (chapter.chars())
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    stem.to_ascii_lowercase()
+/// The chapters of the tracks and cars named, or of every one.
+fn generation_chapters(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    tracks: &[String],
+    cars: &[String],
+    all: bool,
+) -> Result<Vec<hd_generate::Chapter>> {
+    if !all && tracks.is_empty() && cars.is_empty() {
+        bail!("name --track, --car or --all");
+    }
+    let mut chapters = Vec::new();
+    for entry in data.tracks(variant).context("track list")? {
+        if all || tracks.iter().any(|t| t.eq_ignore_ascii_case(&entry.id)) {
+            let track = data
+                .load_track(&entry)
+                .with_context(|| format!("loading {}", entry.id))?;
+            chapters.extend(hd_generate::track_chapters(&track));
+        }
+    }
+    for entry in data.cars(variant).context("car list")? {
+        if all || cars.iter().any(|c| c.eq_ignore_ascii_case(&entry.id)) {
+            let car = data
+                .load_car(&entry)
+                .with_context(|| format!("loading {}", entry.id))?;
+            chapters.extend(hd_generate::car_chapter(&car));
+        }
+    }
+    if chapters.is_empty() {
+        bail!("no such track or car in this variant's files");
+    }
+    Ok(chapters)
+}
+
+/// `generate`: what the cache lacks for the chapters asked for, made with the upscaler.
+fn generate(data: &GameData<DirSource>, variant: AssetVariant, args: &GenerateArgs) -> Result<()> {
+    let chapters = generation_chapters(data, variant, &args.track, &args.car, args.all)?;
+    let mut upscaler = RealEsrgan::find(args.tool.as_deref(), &beside_program(), &args.model)?;
+    upscaler.gpu = args.gpu;
+    let upscaler = &upscaler;
+    let cache = HdCache::new(&args.cache, &args.model);
+    let plan = cache.plan(&chapters)?;
+    log::info!(
+        "{} pictures to make into {} with {}",
+        plan.pictures(),
+        cache.dir().display(),
+        hd_generate::Upscaler::describe(upscaler)
+    );
+    let started = Instant::now();
+    let mut shown = usize::MAX;
+    let report = cache.generate(
+        plan,
+        upscaler,
+        hd_generate::Relief::default(),
+        &AtomicBool::new(false),
+        &mut |progress| {
+            if progress.done != shown {
+                shown = progress.done;
+                log::info!("{} / {} pictures", progress.done, progress.total);
+            }
+        },
+    )?;
+    log::info!(
+        "{} pictures made, {} already there, {} named anew, in {:.1} s",
+        report.made,
+        report.reused,
+        report.named,
+        started.elapsed().as_secs_f32()
+    );
+    Ok(())
 }
 
 fn export(name: &str, chapter: &TextureChapter, out: &Path) -> Result<()> {
@@ -612,19 +709,11 @@ fn replaced(entry: &PageEntry, name: &str, atlas: &TextureAtlas) -> bool {
         })
 }
 
-/// How `assemble` draws relief from the enlarged pages.
-#[derive(Clone, Copy, Debug)]
-struct Relief {
-    strength: f32,
-    smooth: Option<usize>,
-    flatten: usize,
-}
-
 fn assemble(
     name: &str,
     chapter: &TextureChapter,
     from: &Path,
-    relief: Relief,
+    relief: hd_generate::Relief,
     out: &Path,
 ) -> Result<()> {
     let atlas = TextureAtlas::from_chapter(Some(chapter));
@@ -652,15 +741,8 @@ fn assemble(
             bail!("{}: every page must be enlarged as much", source.display());
         }
         let original = page_image(&atlas, page);
-        let color = open_pod_nitro::texture_pack::keep_color_key(&enlarged, &original, page_scale);
-        // The settings are per game texel: as steep and as broad at any enlargement.
-        let normal = open_pod_nitro::texture_pack::normals_from_detail(
-            &color,
-            relief.strength * page_scale as f32,
-            relief.smooth.unwrap_or((page_scale / 4).max(1)),
-            relief.flatten * page_scale,
-        );
-        let roughness = open_pod_nitro::texture_pack::roughness_from_color(&color);
+        let pictures = hd_generate::page_pictures(&original, &enlarged, relief)
+            .context("an enlargement of the page's shape")?;
         // Named after the game's page too: chapters of one name do not overwrite each other.
         let hash = page_hash(&atlas, page);
         let (color_file, normal_file, roughness_file) = (
@@ -668,9 +750,9 @@ fn assemble(
             PathBuf::from(format!("{stem}/{page:02}_{hash}_n.png")),
             PathBuf::from(format!("{stem}/{page:02}_{hash}_r.png")),
         );
-        write_png(&out.join(&color_file), &color)?;
-        write_png(&out.join(&normal_file), &normal)?;
-        write_png(&out.join(&roughness_file), &roughness)?;
+        write_png(&out.join(&color_file), &pictures.color)?;
+        write_png(&out.join(&normal_file), &pictures.normal)?;
+        write_png(&out.join(&roughness_file), &pictures.roughness)?;
         pages.push(PageEntry {
             chapter: name.to_owned(),
             page,

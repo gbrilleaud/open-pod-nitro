@@ -247,49 +247,7 @@ impl TexturePack {
         chapter: &str,
         atlas: &TextureAtlas,
     ) -> Result<Option<HdAtlas>, PackError> {
-        let entries = self.entries_for(chapter, atlas);
-        if entries.is_empty() {
-            return Ok(None);
-        }
-        let scale_of = |entry: &PageEntry| entry.scale.unwrap_or(self.manifest.scale);
-        let first = scale_of(entries.values().next().expect("not empty"));
-        if entries.values().any(|entry| scale_of(entry) != first) {
-            return Err(PackError::MixedScales(chapter.to_owned()));
-        }
-        let scale = first as usize;
-        let page_size = atlas.image().width();
-        let hd = page_size * scale;
-        let mut color = enlarge(atlas.image(), scale);
-        let mut normal = RgbaImage::filled(color.width(), color.height(), FLAT_NORMAL);
-        let mut roughness = RgbaImage::filled(color.width(), color.height(), FULL_ROUGHNESS);
-        let count = atlas.page_count();
-        for (&page, entry) in &entries {
-            if page >= count {
-                return Err(PackError::Page {
-                    chapter: chapter.to_owned(),
-                    page,
-                    count,
-                });
-            }
-            for (file, target) in [
-                (&entry.color, &mut color),
-                (&entry.normal, &mut normal),
-                (&entry.roughness, &mut roughness),
-            ] {
-                if let Some(file) = file {
-                    let picture = self.picture(file, hd)?;
-                    paste(target, &picture, page * hd);
-                }
-            }
-        }
-        Ok(Some(HdAtlas {
-            color,
-            normal,
-            roughness,
-            scale: first,
-            normals: entries.values().any(|entry| entry.normal.is_some()),
-            replaced: entries.into_keys().collect(),
-        }))
+        layered_hd_atlas(std::slice::from_ref(self), chapter, atlas)
     }
 
     /// A pack picture, which must be the HD page's size.
@@ -306,6 +264,71 @@ impl TexturePack {
         }
         Ok(picture)
     }
+}
+
+/// The chapter's HD atlases from several packs, page by page: each page from the first pack that
+/// has it, so an earlier pack (a hand-made one) keeps its pages over a later one (the generated
+/// cache), which fills the rest. The chapter's scale is the first pack's that has any of its
+/// pages: a later pack's pages of another scale are left out (one pack's must agree).
+/// `None` when no pack replaces any of its pages.
+pub fn layered_hd_atlas(
+    packs: &[TexturePack],
+    chapter: &str,
+    atlas: &TextureAtlas,
+) -> Result<Option<HdAtlas>, PackError> {
+    let mut chosen: BTreeMap<usize, (usize, &TexturePack, &PageEntry)> = BTreeMap::new();
+    let mut scale = None;
+    for (k, pack) in packs.iter().enumerate() {
+        let entries = pack.entries_for(chapter, atlas);
+        let scale_of = |entry: &PageEntry| entry.scale.unwrap_or(pack.manifest.scale);
+        if let Some(first) = entries.values().next().map(|entry| scale_of(entry)) {
+            if entries.values().any(|entry| scale_of(entry) != first) {
+                return Err(PackError::MixedScales(chapter.to_owned()));
+            }
+            if *scale.get_or_insert(first) != first {
+                continue;
+            }
+        }
+        for (page, entry) in entries {
+            chosen.entry(page).or_insert((k, pack, entry));
+        }
+    }
+    let Some(scale) = scale.filter(|_| !chosen.is_empty()) else {
+        return Ok(None);
+    };
+    let page_size = atlas.image().width();
+    let hd = page_size * scale as usize;
+    let mut color = enlarge(atlas.image(), scale as usize);
+    let mut normal = RgbaImage::filled(color.width(), color.height(), FLAT_NORMAL);
+    let mut roughness = RgbaImage::filled(color.width(), color.height(), FULL_ROUGHNESS);
+    let count = atlas.page_count();
+    for (&page, &(_, pack, entry)) in &chosen {
+        if page >= count {
+            return Err(PackError::Page {
+                chapter: chapter.to_owned(),
+                page,
+                count,
+            });
+        }
+        for (file, target) in [
+            (&entry.color, &mut color),
+            (&entry.normal, &mut normal),
+            (&entry.roughness, &mut roughness),
+        ] {
+            if let Some(file) = file {
+                let picture = pack.picture(file, hd)?;
+                paste(target, &picture, page * hd);
+            }
+        }
+    }
+    Ok(Some(HdAtlas {
+        color,
+        normal,
+        roughness,
+        scale,
+        normals: chosen.values().any(|(_, _, entry)| entry.normal.is_some()),
+        replaced: chosen.into_keys().collect(),
+    }))
 }
 
 /// A fingerprint of page `page` of the game's `atlas`: FNV-1a (64 bits) of its RGBA texels, row
@@ -572,7 +595,7 @@ fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
 
 /// The texture chapter of each of a track's atlases, in the order `TrackScene::from_track`
 /// builds them (`open-pod-mesh`): the route's, then one per decoration descriptor.
-fn track_chapters(
+pub(crate) fn track_chapters(
     track: &open_pod_formats::track::Track,
 ) -> impl Iterator<Item = (&str, &open_pod_formats::common::TextureChapter)> {
     let descriptors = track.environment.iter().flat_map(|env| &env.descriptors);
@@ -595,10 +618,18 @@ pub fn track_hd_atlases(
     pack: &TexturePack,
     track: &open_pod_formats::track::Track,
 ) -> Result<Vec<Option<(HdAtlas, bool)>>, PackError> {
+    layered_track_hd_atlases(std::slice::from_ref(pack), track)
+}
+
+/// [`track_hd_atlases`] from several packs, page by page as [`layered_hd_atlas`] takes them.
+pub fn layered_track_hd_atlases(
+    packs: &[TexturePack],
+    track: &open_pod_formats::track::Track,
+) -> Result<Vec<Option<(HdAtlas, bool)>>, PackError> {
     track_chapters(track)
         .map(|(name, chapter)| {
             let atlas = TextureAtlas::from_chapter(Some(chapter));
-            let hd = pack.hd_atlas(name, &atlas)?;
+            let hd = layered_hd_atlas(packs, name, &atlas)?;
             Ok(hd.map(|hd| {
                 let normals = hd.normals;
                 (hd, normals)
@@ -760,6 +791,60 @@ mod tests {
         let y = (uv.y * hd.color.height() as f32) as usize;
         assert_eq!(y / 8, 1);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A hand-made pack keeps its pages over the generated cache, which fills the others; a
+    /// later pack of another scale than the chapter's is left out.
+    #[test]
+    fn an_earlier_pack_keeps_its_pages_over_a_later_one() {
+        let (hand, generated) = (pack_dir("layer-hand"), pack_dir("layer-generated"));
+        write_png(
+            &hand.join("p1.png"),
+            &RgbaImage::filled(8, 8, [255, 0, 0, 255]),
+        )
+        .unwrap();
+        for page in 0..3 {
+            let picture = RgbaImage::filled(8, 8, [0, 0, 255, 255]);
+            write_png(&generated.join(format!("p{page}.png")), &picture).unwrap();
+        }
+        write_png(
+            &generated.join("big.png"),
+            &RgbaImage::filled(16, 16, [0; 4]),
+        )
+        .unwrap();
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(4)));
+        let hand = TexturePack::new(&hand, manifest(2, vec![entry(1, Some("p1.png"), None)]));
+        let mut big = entry(3, Some("big.png"), None);
+        big.scale = Some(4);
+        let cache_entries = vec![
+            entry(0, Some("p0.png"), Some("p0.png")),
+            entry(1, Some("p1.png"), None),
+            entry(2, Some("p2.png"), None),
+        ];
+        let other = TexturePack::new(&generated, manifest(2, vec![big])).unwrap();
+        let generated = TexturePack::new(&generated, manifest(2, cache_entries));
+        let packs = [hand.unwrap(), generated.unwrap()];
+        let three = [packs[0].clone(), packs[1].clone(), other];
+        let hd = layered_hd_atlas(&three, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!(hd.replaced, vec![0, 1, 2]);
+        let hd = layered_hd_atlas(&packs, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!((hd.scale, hd.replaced.clone()), (2, vec![0, 1, 2]));
+        assert!(hd.normals);
+        assert_eq!(hd.color.get(0, 0), [0, 0, 255, 255]);
+        assert_eq!(hd.color.get(0, 8), [255, 0, 0, 255]);
+        assert_eq!(hd.color.get(0, 16), [0, 0, 255, 255]);
+        // Page 3 stays the game's, enlarged.
+        assert_eq!(hd.color.get(0, 24), atlas.image().get(0, 12));
+        // The cache alone, the other way round: its page 1.
+        let swapped = [packs[1].clone(), packs[0].clone()];
+        let hd = layered_hd_atlas(&swapped, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!(hd.color.get(0, 8), [0, 0, 255, 255]);
     }
 
     #[test]

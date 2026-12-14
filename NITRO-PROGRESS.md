@@ -229,6 +229,25 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `take_kick` ; à zéro, tick identique bit à bit. Fichier commenté
      `docs/nitro/nitro.toml.example`. Workspace fmt/clippy OK ; 930 tests sans données, avec
      données 912 + les 18 échecs de la baseline. Non fait : ressenti en jeu par Guillaume.
+  9. textures HD fabriquées par le jeu (14/12/2026, `feature/nitro-hd-generate` sur
+     `feature/nitro-essai`) : `[textures.generate]` dans `nitro.toml` (désactivé par défaut) ;
+     au chargement d'une course, les pages de la piste et des voitures absentes du cache sont
+     agrandies par `realesrgan-ncnn-vulkan` (fourni par le joueur) sur un fil à part, écran de
+     chargement avec avancement, Échap pour remettre à plus tard ; cache
+     `<sauvegarde>/hd-cache/<modèle>-r1` indexé par empreinte de page, repris par lots de 12 ;
+     repli sur les textures d'origine sans outil. Module partagé
+     `open_pod_nitro::hd_generate` (recette d'`assemble` déplacée, réduction Lanczos en Rust),
+     commande `nitro-pack generate`. Essai réel Beltane + 3 voitures : 11 images en 23 s,
+     cache réutilisé ensuite (+0,8 s), reprise après arrêt brutal, pages de route identiques au
+     pack fait à la main. Doc `docs/nitro/hd-generation.md` (licences de l'outil, proposition
+     d'intégration bibliothèque non faite). Deuxième lot (décisions de Guillaume) : outil livré
+     par les scripts de packaging depuis `NITRO_REALESRGAN_DIR` (jamais versionné), licences
+     MIT/BSD dans `packaging/realesrgan/licenses` et `NOTICE`, `vcomp140.dll` seul (licence des
+     poids x4plus à confirmer) ; génération de tout le jeu en tâche de fond pendant les menus,
+     arrêtée par une course ou la fermeture ; bouton dans Options → Graphismes ; pack fait main
+     prioritaire page par page sur le cache. Workspace : fmt/clippy OK, 941 tests sans données,
+     avec données 923 + les 18 échecs de la baseline. Non essayés en jeu : l'appui sur le bouton,
+     une course lancée pendant la génération des menus ; scripts de packaging non exécutés ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

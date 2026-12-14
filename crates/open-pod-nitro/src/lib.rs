@@ -6,6 +6,8 @@
 //! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
 //! - [`fonts`]: smoother looks for the game's bitmap fonts, menus and HUD.
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
+//! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
+//!   that is a texture pack.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
 //!   crashes' sparks and debris); visual only.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
@@ -18,16 +20,17 @@ pub mod boost;
 pub mod config;
 pub mod fonts;
 pub mod gauge;
+pub mod hd_generate;
 pub mod particles;
 pub mod png_io;
 pub mod texture_pack;
 
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
-pub use config::{BoostTuning, ConfigError, NitroConfig, TextureSettings};
+pub use config::{BoostTuning, ConfigError, GenerateSettings, NitroConfig, TextureSettings};
 pub use fonts::{FontSettings, FontStyle, font_pages};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use texture_pack::{
-    HdAtlas, Manifest, PackError, PageEntry, TexturePack, page_hash, track_atlas_chapters,
-    track_hd_atlases,
+    HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,
+    layered_track_hd_atlases, page_hash, track_atlas_chapters, track_hd_atlases,
 };

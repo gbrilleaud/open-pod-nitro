@@ -23,6 +23,13 @@
 //! cavity = 1.0                 # how much the hollows darken (0: none)
 //! shine = 1.0                  # how bright the reflections on glossy texels (0: none)
 //!
+//! [textures.generate]          # HD textures made by the game from the player's copy
+//! enabled = true               # off by default
+//! tool = "C:/tools/realesrgan" # realesrgan-ncnn-vulkan, or its folder [default: beside the game]
+//! model = "realesrgan-x4plus"  # its model, in its `models` folder
+//! cache = "hd-cache"           # the cache's folder, relative to the save folder
+//! gpu = 0                      # the graphics card, by the program's numbering [default: its choice]
+//!
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
 //! scale = 4                    # vector pages this many times as large as the game's (2 to 8)
@@ -93,6 +100,48 @@ pub struct TextureSettings {
     pub cavity: f32,
     /// How bright the reflections on the pack's glossy texels, 0 (none) to 4.
     pub shine: f32,
+    /// HD textures made by the game itself (`docs/nitro/hd-generation.md`).
+    pub generate: GenerateSettings,
+}
+
+/// `[textures.generate]`: HD textures the game makes from the player's own copy, once, into a
+/// cache (`hd_generate`). A pack set in `[textures]` keeps its pages; the cache fills the rest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GenerateSettings {
+    /// Whether races make the HD textures they lack while they load. Off by default.
+    pub enabled: bool,
+    /// `realesrgan-ncnn-vulkan`, or the folder holding it; none: beside the game's program (or
+    /// in its `realesrgan` folder).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<PathBuf>,
+    /// The upscaler's model, in its `models` folder.
+    pub model: String,
+    /// The cache's folder, absolute or relative to the save folder.
+    pub cache: PathBuf,
+    /// The graphics card, by the upscaler's numbering; none: its choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<u32>,
+}
+
+impl Default for GenerateSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            tool: None,
+            model: crate::hd_generate::DEFAULT_MODEL.to_owned(),
+            cache: PathBuf::from("hd-cache"),
+            gpu: None,
+        }
+    }
+}
+
+impl GenerateSettings {
+    /// The cache's folder, a relative one taken from `save_dir`.
+    #[must_use]
+    pub fn cache_dir(&self, save_dir: &Path) -> PathBuf {
+        save_dir.join(&self.cache)
+    }
 }
 
 impl Default for TextureSettings {
@@ -103,6 +152,7 @@ impl Default for TextureSettings {
             parallax: 1.0,
             cavity: 1.0,
             shine: 1.0,
+            generate: GenerateSettings::default(),
         }
     }
 }
@@ -381,6 +431,23 @@ mod tests {
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[fonts]\nstyle = \"comic\"\n").is_err());
         assert!(NitroConfig::from_toml("[fonts]\nsize = 4\n").is_err());
+    }
+
+    #[test]
+    fn generation_is_off_unless_asked() {
+        assert!(!NitroConfig::default().textures.generate.enabled);
+        let config = NitroConfig::from_toml(
+            "[textures.generate]\nenabled = true\ntool = \"tools/realesrgan\"\ngpu = 1\n",
+        )
+        .unwrap();
+        let generate = &config.textures.generate;
+        assert!(generate.enabled);
+        assert_eq!(generate.model, "realesrgan-x4plus");
+        assert_eq!(generate.gpu, Some(1));
+        let save = Path::new("save");
+        assert_eq!(generate.cache_dir(save), save.join("hd-cache"));
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        assert!(NitroConfig::from_toml("[textures.generate]\nmodle = \"x\"\n").is_err());
     }
 
     fn config_with_pack() -> NitroConfig {
