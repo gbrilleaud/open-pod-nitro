@@ -12,6 +12,8 @@
 //! - `assemble`: a pack from pages enlarged by another tool (an AI upscaler such as
 //!   Real-ESRGAN, run locally on `export`'s pages): the game's colour key restored, relief
 //!   normals drawn from the enlarged detail.
+//! - `catalog`: every texture chapter of every track and car, with its pages' hashes and the
+//!   names that several different pictures share: what a pack of the whole game is made from.
 //!
 //! Everything written comes from the game's data: keep it out of the repository and of any
 //! release.
@@ -29,7 +31,7 @@ use open_pod_formats::track::Track;
 use open_pod_math::FixedVec3;
 use open_pod_mesh::{RgbaImage, TextureAtlas};
 use open_pod_nitro::png_io::write_png;
-use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry};
+use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
 
 /// Event types that open and close a tunnel in the track's beacon chains.
 const TUNNEL_EVENTS: [&str; 2] = ["Tunnel Entree", "Tunnel Sortie"];
@@ -79,6 +81,10 @@ enum Command {
         /// A car, by file name (`AV1`…), whose texture chapter to take instead of a track's.
         #[arg(long, conflicts_with = "chapter")]
         car: Option<String>,
+        /// A track's atlas, by number as `catalog` lists them (0 the route, then one per
+        /// decoration), instead of a chapter's name, which several may share.
+        #[arg(long, conflicts_with_all = ["car", "chapter"])]
+        atlas: Option<usize>,
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
@@ -115,6 +121,10 @@ enum Command {
         /// A car, by file name (`AV1`…), whose texture chapter to take instead of a track's.
         #[arg(long, conflicts_with = "chapter")]
         car: Option<String>,
+        /// A track's atlas, by number as `catalog` lists them (0 the route, then one per
+        /// decoration), instead of a chapter's name, which several may share.
+        #[arg(long, conflicts_with_all = ["car", "chapter"])]
+        atlas: Option<usize>,
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
@@ -139,6 +149,10 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// List every chapter of every track and car, tab-separated: `track` or `car`, the file,
+    /// the atlas number, the chapter, its pages, their size and their hashes; then the names
+    /// that different pictures share.
+    Catalog,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -164,20 +178,7 @@ fn main() -> Result<()> {
     let data = GameData::new(DirSource::new(root));
     let variant = cli.variant.into();
     match cli.command {
-        Command::Chapters { track } => {
-            let track = load_track(&data, variant, &track)?;
-            for (name, chapter) in chapters(&track) {
-                println!(
-                    "{name}: {} pages of {} texels",
-                    chapter.page_count(),
-                    chapter.page_size
-                );
-                for (page, regions) in chapter.regions.iter().enumerate() {
-                    let names: Vec<_> = regions.iter().map(|r| r.name.as_str()).collect();
-                    println!("  page {page}: {}", names.join(", "));
-                }
-            }
-        }
+        Command::Chapters { track } => list_chapters(&load_track(&data, variant, &track)?),
         Command::Tunnel { track } => {
             let track = load_track(&data, variant, &track)?;
             let sectors = tunnel_sectors(&track);
@@ -191,12 +192,18 @@ fn main() -> Result<()> {
         }
         Command::Export {
             car,
+            atlas,
             track,
             chapter,
             out,
         } => {
-            let (name, chapter) =
-                source(&data, variant, car.as_deref(), &track, chapter.as_deref())?;
+            let (name, chapter) = source(
+                &data,
+                variant,
+                car.as_deref(),
+                &track,
+                Chapter::pick(atlas, chapter.as_deref()),
+            )?;
             export(&name, &chapter, &out)?;
         }
         Command::Reference {
@@ -228,6 +235,7 @@ fn main() -> Result<()> {
         }
         Command::Assemble {
             car,
+            atlas,
             track,
             chapter,
             from,
@@ -236,8 +244,13 @@ fn main() -> Result<()> {
             flatten,
             out,
         } => {
-            let (name, chapter) =
-                source(&data, variant, car.as_deref(), &track, chapter.as_deref())?;
+            let (name, chapter) = source(
+                &data,
+                variant,
+                car.as_deref(),
+                &track,
+                Chapter::pick(atlas, chapter.as_deref()),
+            )?;
             let relief = Relief {
                 strength,
                 smooth,
@@ -245,8 +258,101 @@ fn main() -> Result<()> {
             };
             assemble(&name, &chapter, &from, relief, &out)?;
         }
+        Command::Catalog => catalog(&data, variant)?,
     }
     Ok(())
+}
+
+/// `chapters`: the track's chapters, their pages and named regions.
+fn list_chapters(track: &Track) {
+    for (name, chapter) in chapters(track) {
+        println!(
+            "{name}: {} pages of {} texels",
+            chapter.page_count(),
+            chapter.page_size
+        );
+        for (page, regions) in chapter.regions.iter().enumerate() {
+            let names: Vec<_> = regions.iter().map(|r| r.name.as_str()).collect();
+            println!("  page {page}: {}", names.join(", "));
+        }
+    }
+}
+
+/// Which of a track's chapters: by atlas number, by name, or the route's.
+#[derive(Clone, Copy, Debug)]
+enum Chapter<'a> {
+    Atlas(usize),
+    Name(&'a str),
+    Route,
+}
+
+impl<'a> Chapter<'a> {
+    fn pick(atlas: Option<usize>, name: Option<&'a str>) -> Self {
+        match (atlas, name) {
+            (Some(atlas), _) => Self::Atlas(atlas),
+            (None, Some(name)) => Self::Name(name),
+            (None, None) => Self::Route,
+        }
+    }
+}
+
+/// One line of `catalog`, and the summary of the names different pictures share.
+fn catalog(data: &GameData<DirSource>, variant: AssetVariant) -> Result<()> {
+    // Lower-case name → its different pictures (page hashes) → where they are.
+    let mut names: BTreeMap<String, BTreeMap<Vec<String>, Vec<String>>> = BTreeMap::new();
+    let mut line = |kind: &str, owner: &str, atlas: usize, name: &str, chapter: &TextureChapter| {
+        let game = TextureAtlas::from_chapter(Some(chapter));
+        let hashes: Vec<String> = (0..game.page_count())
+            .map(|page| page_hash(&game, page))
+            .collect();
+        println!(
+            "{kind}\t{owner}\t{atlas}\t{name}\t{}\t{}\t{}",
+            game.page_count(),
+            chapter.page_size,
+            hashes.join(",")
+        );
+        (names.entry(name.to_ascii_lowercase()).or_default())
+            .entry(hashes)
+            .or_default()
+            .push(format!("{owner}#{atlas} {name}"));
+    };
+    for entry in data.tracks(variant).context("track list")? {
+        let track = (data.load_track(&entry)).with_context(|| format!("loading {}", entry.id))?;
+        for (atlas, (name, chapter)) in atlases(&track).into_iter().enumerate() {
+            line("track", &entry.id, atlas, name, chapter);
+        }
+    }
+    for entry in data.cars(variant).context("car list")? {
+        let car = (data.load_car(&entry)).with_context(|| format!("loading {}", entry.id))?;
+        match &car.models.textures {
+            Some(chapter) => line("car", &entry.id, 0, &car.models.texture_name, chapter),
+            None => println!("# car {} has no textures", entry.id),
+        }
+    }
+    let pictures: usize = names.values().map(BTreeMap::len).sum();
+    let pages: usize = (names.values().flat_map(BTreeMap::keys))
+        .map(Vec::len)
+        .sum();
+    println!(
+        "# {} chapter names, {pictures} different chapters, {pages} pages",
+        names.len()
+    );
+    for (name, different) in names.iter().filter(|(_, different)| different.len() > 1) {
+        println!("# {name}: {} different pictures", different.len());
+        for owners in different.values() {
+            println!("#   {}", owners.join(", "));
+        }
+    }
+    Ok(())
+}
+
+/// Every atlas of a track's scene, by number: the route's chapter, then each decoration's
+/// (`open_pod_nitro::track_atlas_chapters`' order).
+fn atlases(track: &Track) -> Vec<(&str, &TextureChapter)> {
+    let descriptors = track.environment.iter().flat_map(|env| &env.descriptors);
+    std::iter::once((track.route.texture_name.as_str(), &track.route.textures))
+        .chain(descriptors.map(|d| (d.texture_name.as_str(), &d.textures)))
+        .collect()
 }
 
 fn load_track(data: &GameData<DirSource>, variant: AssetVariant, id: &str) -> Result<Track> {
@@ -264,7 +370,7 @@ fn source(
     variant: AssetVariant,
     car: Option<&str>,
     track: &str,
-    chapter: Option<&str>,
+    chapter: Chapter<'_>,
 ) -> Result<(String, TextureChapter)> {
     if let Some(id) = car {
         let cars = data.cars(variant).context("car list")?;
@@ -279,7 +385,17 @@ fn source(
         return Ok((car.models.texture_name, textures));
     }
     let track = load_track(data, variant, track)?;
-    let (name, chapter) = pick(&track, chapter)?;
+    let (name, chapter) = match chapter {
+        Chapter::Atlas(k) => {
+            let all = atlases(&track);
+            let count = all.len();
+            let (name, chapter) = (all.into_iter().nth(k))
+                .with_context(|| format!("{count} atlases: no atlas {k}"))?;
+            (name.to_owned(), chapter)
+        }
+        Chapter::Name(name) => pick(&track, Some(name))?,
+        Chapter::Route => pick(&track, None)?,
+    };
     Ok((name, chapter.clone()))
 }
 
@@ -472,6 +588,7 @@ fn reference(
             normal: Some(normal_file),
             scale: None,
             roughness: None,
+            hash: None,
         });
     }
     std::fs::write(out.join(MANIFEST), toml::to_string(&manifest)?)?;
@@ -482,6 +599,17 @@ fn reference(
         out.display()
     );
     Ok(())
+}
+
+/// Whether `assemble`'s pages for the chapter `name`, of the game's `atlas`, replace a pack's
+/// `entry`: one of that name for one of its pages, or without a hash (it would match them too).
+/// Another picture's pages of the same name stay.
+fn replaced(entry: &PageEntry, name: &str, atlas: &TextureAtlas) -> bool {
+    entry.chapter.eq_ignore_ascii_case(name)
+        && entry.hash.as_ref().is_none_or(|hash| {
+            entry.page < atlas.page_count()
+                && page_hash(atlas, entry.page).eq_ignore_ascii_case(hash)
+        })
 }
 
 /// How `assemble` draws relief from the enlarged pages.
@@ -533,10 +661,12 @@ fn assemble(
             relief.flatten * page_scale,
         );
         let roughness = open_pod_nitro::texture_pack::roughness_from_color(&color);
+        // Named after the game's page too: chapters of one name do not overwrite each other.
+        let hash = page_hash(&atlas, page);
         let (color_file, normal_file, roughness_file) = (
-            PathBuf::from(format!("{stem}/{page:02}.png")),
-            PathBuf::from(format!("{stem}/{page:02}_n.png")),
-            PathBuf::from(format!("{stem}/{page:02}_r.png")),
+            PathBuf::from(format!("{stem}/{page:02}_{hash}.png")),
+            PathBuf::from(format!("{stem}/{page:02}_{hash}_n.png")),
+            PathBuf::from(format!("{stem}/{page:02}_{hash}_r.png")),
         );
         write_png(&out.join(&color_file), &color)?;
         write_png(&out.join(&normal_file), &normal)?;
@@ -548,6 +678,7 @@ fn assemble(
             normal: Some(normal_file),
             scale: None,
             roughness: Some(roughness_file),
+            hash: Some(hash),
         });
     }
     let Some(scale) = scale else {
@@ -576,7 +707,7 @@ fn assemble(
         manifest.scale = existing.scale;
         manifest.name = format!("{} + {name}", existing.name);
         manifest.pages = (existing.pages.into_iter())
-            .filter(|entry| !entry.chapter.eq_ignore_ascii_case(name))
+            .filter(|entry| !replaced(entry, name, &atlas))
             .collect();
     }
     manifest.pages.extend(pages);
@@ -588,4 +719,52 @@ fn assemble(
         out.display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_pod_formats::common::ColorFormat;
+
+    use super::*;
+
+    /// A chapter of one 2 × 2 RGB565 page, all of `value`.
+    fn chapter(value: u16) -> TextureChapter {
+        TextureChapter {
+            regions: vec![Vec::new()],
+            format: ColorFormat::Rgb565,
+            page_size: 2,
+            pages: vec![value.to_le_bytes().repeat(4)],
+        }
+    }
+
+    fn entry(name: &str, page: usize, hash: Option<String>) -> PageEntry {
+        PageEntry {
+            chapter: name.to_owned(),
+            page,
+            color: None,
+            normal: None,
+            scale: None,
+            roughness: None,
+            hash,
+        }
+    }
+
+    #[test]
+    fn assembling_a_chapter_keeps_another_picture_of_its_name() {
+        let ours = TextureAtlas::from_chapter(Some(&chapter(1)));
+        let theirs = TextureAtlas::from_chapter(Some(&chapter(2)));
+        let ours_hash = Some(page_hash(&ours, 0));
+        let theirs_hash = Some(page_hash(&theirs, 0));
+        assert!(replaced(&entry("LEPANO", 0, ours_hash), "lepano", &ours));
+        assert!(!replaced(&entry("lepano", 0, theirs_hash), "lepano", &ours));
+        assert!(!replaced(&entry("bus", 0, None), "lepano", &ours));
+        // Without a hash an entry would also take our page: ours replaces it.
+        assert!(replaced(&entry("lepano", 0, None), "lepano", &ours));
+        // A page beyond ours is another picture's.
+        assert!(!replaced(
+            &entry("lepano", 3, Some("0".repeat(16))),
+            "lepano",
+            &ours
+        ));
+    }
 }

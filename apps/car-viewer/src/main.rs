@@ -145,7 +145,7 @@ impl Hd {
                     atlas.replaced
                 );
                 HdTextures {
-                    relief: pack.has_normals(chapter).then(|| atlas.relief_map()),
+                    relief: atlas.normals.then(|| atlas.relief_map()),
                     color: atlas.color,
                 }
             }),

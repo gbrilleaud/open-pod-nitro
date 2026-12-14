@@ -25,5 +25,6 @@ pub use config::{BoostTuning, ConfigError, NitroConfig, TextureSettings};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use texture_pack::{
-    HdAtlas, Manifest, PackError, PageEntry, TexturePack, track_atlas_chapters, track_hd_atlases,
+    HdAtlas, Manifest, PackError, PageEntry, TexturePack, page_hash, track_atlas_chapters,
+    track_hd_atlases,
 };

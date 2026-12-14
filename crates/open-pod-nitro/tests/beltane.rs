@@ -147,6 +147,7 @@ fn a_test_pack_replaces_a_route_page() {
             normal: Some("03_n.png".into()),
             scale: None,
             roughness: None,
+            hash: None,
         }],
     };
     let pack = TexturePack::new(&dir, manifest).unwrap();

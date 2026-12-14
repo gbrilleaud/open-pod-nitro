@@ -15,7 +15,13 @@
 //! color = "beltane/03.png"  # colour, optional
 //! normal = "beltane/03_n.png" # tangent-space normals, optional (flat without)
 //! roughness = "beltane/03_r.png" # optional, kept for the renderer to come
+//! hash = "9c0f…"            # optional: the game page it was made from, see below
 //! ```
+//!
+//! A chapter is found by its name only, and names are not unique: several tracks have their own
+//! `lepano` or `Barriere`, some in two spellings (`LEPANO`, `Lepano`) of different pictures. An
+//! entry with a `hash` ([`page_hash`] of the game's page it was made from) replaces only a page
+//! with those texels; one without replaces the named page whatever it holds, as packs did before.
 //!
 //! Pages are what the game's faces address (a page index and texel corners), so a replaced
 //! page keeps every face's UVs: the HD atlas is the game's atlas `scale` times larger, laid out
@@ -126,6 +132,11 @@ pub struct PageEntry {
     /// Roughness in the red channel, relative to the pack's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roughness: Option<PathBuf>,
+    /// The [`page_hash`] of the game's page this one was made from: the entry then replaces only
+    /// a page with those texels, whichever track or car has a chapter of that name. Without, it
+    /// replaces the named page whatever it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
 }
 
 /// A pack: its folder and its manifest.
@@ -149,6 +160,8 @@ pub struct HdAtlas {
     pub scale: u32,
     /// The pages the pack replaced, any of their pictures.
     pub replaced: Vec<usize>,
+    /// Whether a replaced page has normals: without, the atlas needs no relief.
+    pub normals: bool,
 }
 
 impl TexturePack {
@@ -187,7 +200,7 @@ impl TexturePack {
         &self.manifest
     }
 
-    /// The entries of a chapter, by page; a later entry for a page wins.
+    /// The entries of a chapter, by page, whatever their `hash`; a later entry for a page wins.
     #[must_use]
     pub fn chapter(&self, chapter: &str) -> BTreeMap<usize, &PageEntry> {
         (self.manifest.pages.iter())
@@ -196,8 +209,30 @@ impl TexturePack {
             .collect()
     }
 
-    /// Whether the pack gives normals for a page of the chapter: without, its atlas needs no
-    /// relief.
+    /// The entries for the chapter's pages in the game's `atlas`, by page: those of its name
+    /// whose `hash`, if any, is the page's. A later entry for a page wins.
+    #[must_use]
+    pub fn entries_for(&self, chapter: &str, atlas: &TextureAtlas) -> BTreeMap<usize, &PageEntry> {
+        let mut hashes = BTreeMap::new();
+        (self.manifest.pages.iter())
+            .filter(|entry| entry.chapter.eq_ignore_ascii_case(chapter))
+            .filter(|entry| {
+                let Some(hash) = &entry.hash else {
+                    return true;
+                };
+                // A page beyond the atlas has no hash: the entry does not match.
+                entry.page < atlas.page_count()
+                    && hashes
+                        .entry(entry.page)
+                        .or_insert_with(|| page_hash(atlas, entry.page))
+                        .eq_ignore_ascii_case(hash)
+            })
+            .map(|entry| (entry.page, entry))
+            .collect()
+    }
+
+    /// Whether the pack gives normals for a page of the chapter, by name only ([`HdAtlas::normals`]
+    /// tells it for the pages a game's atlas matched).
     #[must_use]
     pub fn has_normals(&self, chapter: &str) -> bool {
         self.chapter(chapter)
@@ -212,7 +247,7 @@ impl TexturePack {
         chapter: &str,
         atlas: &TextureAtlas,
     ) -> Result<Option<HdAtlas>, PackError> {
-        let entries = self.chapter(chapter);
+        let entries = self.entries_for(chapter, atlas);
         if entries.is_empty() {
             return Ok(None);
         }
@@ -252,6 +287,7 @@ impl TexturePack {
             normal,
             roughness,
             scale: first,
+            normals: entries.values().any(|entry| entry.normal.is_some()),
             replaced: entries.into_keys().collect(),
         }))
     }
@@ -270,6 +306,29 @@ impl TexturePack {
         }
         Ok(picture)
     }
+}
+
+/// A fingerprint of page `page` of the game's `atlas`: FNV-1a (64 bits) of its RGBA texels, row
+/// by row, in 16 hex digits. Pages with the same texels have the same hash, whatever their
+/// chapter's name; a pack entry's `hash` names the page it was made from.
+///
+/// # Panics
+///
+/// If the atlas has no page `page`.
+#[must_use]
+pub fn page_hash(atlas: &TextureAtlas, page: usize) -> String {
+    assert!(page < atlas.page_count(), "no page {page}");
+    let size = atlas.image().width();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for y in page * size..(page + 1) * size {
+        for x in 0..size {
+            for byte in atlas.image().get(x, y) {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    format!("{hash:016x}")
 }
 
 /// An image `scale` times larger, each texel a block: the game's pages stay as sharp as they
@@ -540,7 +599,10 @@ pub fn track_hd_atlases(
         .map(|(name, chapter)| {
             let atlas = TextureAtlas::from_chapter(Some(chapter));
             let hd = pack.hd_atlas(name, &atlas)?;
-            Ok(hd.map(|hd| (hd, pack.has_normals(name))))
+            Ok(hd.map(|hd| {
+                let normals = hd.normals;
+                (hd, normals)
+            }))
         })
         .collect()
 }
@@ -590,6 +652,7 @@ mod tests {
             normal: normal.map(PathBuf::from),
             scale: None,
             roughness: None,
+            hash: None,
         }
     }
 
@@ -637,6 +700,7 @@ mod tests {
                 normal: None,
                 scale: None,
                 roughness: None,
+                hash: None,
             }]
         );
         assert!(toml::from_str::<Manifest>("name = \"x\"\nscale = 2\nsize = 3\n").is_err());
@@ -724,6 +788,88 @@ mod tests {
     }
 
     #[test]
+    fn page_hashes_tell_pages_apart_by_their_texels() {
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(3)));
+        let hashes: Vec<String> = (0..3).map(|p| page_hash(&atlas, p)).collect();
+        assert_eq!(hashes[0].len(), 16);
+        assert!(
+            hashes[0] != hashes[1] && hashes[1] != hashes[2],
+            "{hashes:?}"
+        );
+        // The same texels in another atlas (a car's with the chrome page after) hash the same.
+        let with_extra = TextureAtlas::with_page(Some(&chapter(3)), &chapter(1));
+        assert_eq!(page_hash(&with_extra, 1), hashes[1]);
+    }
+
+    /// Two chapters of one name (`lepano` in two tracks, or `LEPANO` and `lepano` in one):
+    /// hashed entries go to the page they were made from, plain ones to any.
+    #[test]
+    fn hashed_entries_replace_only_their_own_page() {
+        let dir = pack_dir("hash");
+        write_png(
+            &dir.join("a.png"),
+            &RgbaImage::filled(8, 8, [255, 0, 0, 255]),
+        )
+        .unwrap();
+        write_png(
+            &dir.join("b.png"),
+            &RgbaImage::filled(8, 8, [0, 0, 255, 255]),
+        )
+        .unwrap();
+        write_png(&dir.join("b_n.png"), &RgbaImage::filled(8, 8, [1, 2, 3, 4])).unwrap();
+        let one = TextureAtlas::from_chapter(Some(&chapter(1)));
+        // Another picture under the same name: page 0 of grey level 2.
+        let mut other_chapter = chapter(3);
+        other_chapter.pages.drain(..2);
+        let other = TextureAtlas::from_chapter(Some(&other_chapter));
+        let hashed = |file: &str, normal: Option<&str>, atlas: &TextureAtlas| PageEntry {
+            hash: Some(page_hash(atlas, 0).to_uppercase()),
+            ..entry(0, Some(file), normal)
+        };
+        let pack = TexturePack::new(
+            &dir,
+            manifest(
+                2,
+                vec![
+                    hashed("a.png", None, &one),
+                    hashed("b.png", Some("b_n.png"), &other),
+                ],
+            ),
+        )
+        .unwrap();
+        let hd = pack.hd_atlas("BELTANE", &one).unwrap().expect("matched");
+        assert_eq!(hd.color.get(0, 0), [255, 0, 0, 255]);
+        assert!(!hd.normals);
+        let hd = pack.hd_atlas("beltane", &other).unwrap().expect("matched");
+        assert_eq!(hd.color.get(0, 0), [0, 0, 255, 255]);
+        assert!(hd.normals);
+        // A third picture of that name: no entry is its, the game's atlas stays.
+        let mut third_chapter = chapter(2);
+        third_chapter.pages.remove(0);
+        let third = TextureAtlas::from_chapter(Some(&third_chapter));
+        assert_eq!(pack.hd_atlas("BELTANE", &third).unwrap(), None);
+        // A hashed entry beyond the atlas matches nothing rather than failing.
+        let beyond = TexturePack::new(
+            &dir,
+            manifest(
+                2,
+                vec![PageEntry {
+                    hash: Some("0".repeat(16)),
+                    ..entry(4, Some("a.png"), None)
+                }],
+            ),
+        )
+        .unwrap();
+        assert_eq!(beyond.hd_atlas("BELTANE", &one).unwrap(), None);
+        // A plain entry still replaces the named page of any picture.
+        let plain =
+            TexturePack::new(&dir, manifest(2, vec![entry(0, Some("a.png"), None)])).unwrap();
+        let hd = plain.hd_atlas("BELTANE", &third).unwrap().expect("matched");
+        assert_eq!(hd.color.get(0, 0), [255, 0, 0, 255]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn detail_normals_ignore_broad_light_and_follow_cracks() {
         // A left-to-right glow with a dark crack across the middle row.
         let mut image = RgbaImage::filled(64, 64, [0; 4]);
@@ -785,6 +931,7 @@ mod tests {
             roughness: RgbaImage::filled(1, 1, [200, 200, 200, 255]),
             scale: 1,
             replaced: Vec::new(),
+            normals: true,
         };
         assert_eq!(atlas.relief_map().get(0, 0), [10, 20, 77, 55]);
     }

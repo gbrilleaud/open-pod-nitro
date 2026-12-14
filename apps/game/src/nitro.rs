@@ -50,7 +50,7 @@ impl HdPack {
         let pack = self.pack.as_ref()?;
         match pack.hd_atlas(chapter, atlas) {
             Ok(Some(hd)) => {
-                let normals = pack.has_normals(chapter);
+                let normals = hd.normals;
                 log::info!(
                     "Nitro: HD textures for car {chapter} ×{}: pages {:?}{}",
                     hd.scale,
