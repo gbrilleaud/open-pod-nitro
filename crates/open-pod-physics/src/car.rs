@@ -286,6 +286,12 @@ pub struct Car {
 }
 
 impl Car {
+    /// Where the graph position was last looked at: it moves at each wrong-way check.
+    #[must_use]
+    pub fn graph_checked_at(&self) -> FixedVec3 {
+        self.graph_checked_at
+    }
+
     /// The start countdown holds the car: the brake on, the gears kept.
     pub fn hold_for_countdown(&mut self) {
         self.held_at_start = true;
