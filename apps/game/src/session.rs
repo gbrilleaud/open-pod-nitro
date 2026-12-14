@@ -793,7 +793,14 @@ impl Session {
     /// driver without level or attacks, if the race has driving lines.
     fn hand_over(&mut self, human: usize, to: Controller) {
         match to {
-            Controller::Human => self.humans[human].pilot = None,
+            Controller::Human => {
+                // The car goes on from the computer driver's place, as from the original's one.
+                if let Some(pilot) = self.humans[human].pilot.take()
+                    && let Some(place) = pilot.graph_position()
+                {
+                    self.cars[human].graph_position = Some(place);
+                }
+            }
             Controller::Computer => {
                 let Some(ai) = &self.ai else { return };
                 if self.humans[human].pilot.is_some() {
@@ -1180,11 +1187,7 @@ impl Session {
                 .is_some_and(|race| race.progress.finish_time.is_some())
         };
         for racer in 0..self.cars.len() {
-            let car = &self.cars[racer];
-            let now = car.graph_position.map(|place| GraphSeen {
-                place,
-                checked_at: car.graph_checked_at(),
-            });
+            let now = self.graph_seen(racer);
             let before = std::mem::replace(&mut self.graph_places[racer], now);
             let (Some(now), Some(before)) = (now, before) else {
                 continue;
@@ -1210,9 +1213,10 @@ impl Session {
             let views: Vec<RankView<'_>> = progress
                 .iter()
                 .zip(&self.cars)
-                .map(|(progress, car)| RankView {
+                .enumerate()
+                .map(|(r, (progress, car))| RankView {
                     progress,
-                    at: car.graph_position,
+                    at: self.graph_seen(r).map(|seen| seen.place),
                     position: car.pos,
                 })
                 .collect();
@@ -1233,6 +1237,27 @@ impl Session {
                     human.gap_requests.behind = false;
                 }
             }
+        }
+    }
+
+    /// A racer's place on the track graph as the ranking reads it, and where it was checked. A
+    /// computer driver at the wheel, a human's too, keeps its own, as the original's single place,
+    /// looked at every tick: the car's lags behind (`Graph::follow` at the wrong-way checks).
+    fn graph_seen(&self, racer: usize) -> Option<GraphSeen> {
+        let car = &self.cars[racer];
+        let driver = match racer.checked_sub(self.humans.len()) {
+            Some(k) => self.rivals.get(k).map(|rival| &rival.driver),
+            None => self.humans[racer].pilot.as_ref(),
+        };
+        match driver {
+            Some(driver) => Some(GraphSeen {
+                place: driver.graph_position()?,
+                checked_at: car.pos,
+            }),
+            None => Some(GraphSeen {
+                place: car.graph_position?,
+                checked_at: car.graph_checked_at(),
+            }),
         }
     }
 
@@ -2021,23 +2046,30 @@ pub(crate) mod tests {
             .expect("an arc of three points")
     }
 
-    /// Every car's place on the track graph as last seen, with no check since.
+    /// Every racer's place on the track graph as last seen, with no check since.
     fn seen_unchecked(s: &Session) -> Vec<Option<GraphSeen>> {
-        s.cars
-            .iter()
-            .map(|car| {
-                Some(GraphSeen {
-                    place: car.graph_position?,
-                    checked_at: car.graph_checked_at(),
-                })
-            })
-            .collect()
+        (0..s.cars.len()).map(|racer| s.graph_seen(racer)).collect()
+    }
+
+    /// Puts a computer driver's own place on the track graph at `place`, its car's too.
+    fn place_driver(s: &mut Session, racer: usize, place: GraphPosition) {
+        let competitor = open_pod_formats::track::Competitor {
+            name: String::new(),
+            level: 0,
+            behaviour: 0,
+            car: None,
+            attacks: Vec::new(),
+        };
+        s.cars[racer].graph_position = Some(place);
+        let track = &s.ai.as_ref().expect("drivers").track;
+        let driver = AiDriver::new(&competitor, &s.cars[racer], track, s.world.graph.as_ref());
+        s.rivals[racer - s.humans.len()].driver = driver;
     }
 
     /// A racer last seen at `place`, checked since.
     fn checked(s: &Session, racer: usize, place: GraphPosition) -> GraphSeen {
-        let checked_at =
-            s.cars[racer].graph_checked_at() + FixedVec3::new(Fixed::ONE, Fixed::ZERO, Fixed::ZERO);
+        let checked_at = s.graph_seen(racer).expect("a place").checked_at
+            + FixedVec3::new(Fixed::ONE, Fixed::ZERO, Fixed::ZERO);
         GraphSeen { place, checked_at }
     }
 
@@ -2058,14 +2090,72 @@ pub(crate) mod tests {
             .position(|&r| r >= s.humans.len())
             .expect("a rival");
         let (ahead, behind) = (order[k], order[k + 1]);
-        s.cars[ahead].graph_position = Some(place(arc, index + 1));
-        s.cars[behind].graph_position = Some(place(arc, index + 2));
+        place_driver(&mut s, ahead, place(arc, index + 1));
+        place_driver(&mut s, behind, place(arc, index + 2));
         s.graph_places = seen_unchecked(&s);
         s.graph_places[behind] = Some(checked(&s, behind, place(arc, index)));
 
         s.update_ranks_on_the_graph();
         let order = s.ranking.order();
         assert_eq!((order[k], order[k + 1]), (behind, ahead));
+    }
+
+    /// The ranking reads a computer driver's own place, not its car's: past the driver ahead on its
+    /// own, it moves up while its car's place still lags.
+    #[test]
+    fn the_ranking_reads_a_computer_drivers_own_place() {
+        let Some(mut s) = race_with_rivals() else {
+            return;
+        };
+        let (arc, index) = arc_of_three_points(&s);
+        let place = |index| GraphPosition { arc, index };
+
+        let order = s.ranking.order().to_vec();
+        let k = order
+            .iter()
+            .position(|&r| r >= s.humans.len())
+            .expect("a rival");
+        let (ahead, behind) = (order[k], order[k + 1]);
+        place_driver(&mut s, ahead, place(index + 1));
+        place_driver(&mut s, behind, place(index + 2));
+        s.cars[behind].graph_position = Some(place(index));
+        s.graph_places = seen_unchecked(&s);
+        s.graph_places[behind] = Some(checked(&s, behind, place(index)));
+
+        s.update_ranks_on_the_graph();
+        let order = s.ranking.order();
+        assert_eq!((order[k], order[k + 1]), (behind, ahead));
+    }
+
+    /// With a computer driver at the player's wheel, the ranking reads that driver's place; handed
+    /// back, the car goes on from it.
+    #[test]
+    fn a_pilot_at_the_wheel_ranks_by_its_own_place() {
+        let Some(mut s) = race_with_rivals() else {
+            return;
+        };
+        let (arc, index) = arc_of_three_points(&s);
+        let place = |index| GraphPosition { arc, index };
+
+        // A computer driver ranked first, behind the pilot's place but ahead of the car's.
+        let rival = s.humans.len();
+        let mut slots: Vec<usize> = (0..s.cars.len()).collect();
+        slots.swap(PLAYER, rival);
+        s.ranking = Ranking::on_grid(&slots);
+        place_driver(&mut s, rival, place(index + 1));
+        s.cars[rival].pos =
+            s.cars[PLAYER].pos + FixedVec3::new(Fixed::from_int(500), Fixed::ZERO, Fixed::ZERO);
+        s.cars[PLAYER].graph_position = Some(place(index + 2));
+        s.hand_over(PLAYER, Controller::Computer);
+        s.cars[PLAYER].graph_position = Some(place(index));
+        s.graph_places = seen_unchecked(&s);
+        s.graph_places[PLAYER] = Some(checked(&s, PLAYER, place(index + 2)));
+
+        s.update_ranks_on_the_graph();
+        assert_eq!(&s.ranking.order()[..2], [PLAYER, rival]);
+
+        s.hand_over(PLAYER, Controller::Human);
+        assert_eq!(s.cars[PLAYER].graph_position, Some(place(index + 2)));
     }
 
     /// The player, checked without a new place, is already further along than the computer
@@ -2083,7 +2173,7 @@ pub(crate) mod tests {
         let mut slots: Vec<usize> = (0..s.cars.len()).collect();
         slots.swap(PLAYER, rival);
         s.ranking = Ranking::on_grid(&slots);
-        s.cars[rival].graph_position = Some(place(index));
+        place_driver(&mut s, rival, place(index));
         s.cars[PLAYER].graph_position = Some(place(index + 2));
         s.cars[rival].pos =
             s.cars[PLAYER].pos + FixedVec3::new(Fixed::from_int(500), Fixed::ZERO, Fixed::ZERO);

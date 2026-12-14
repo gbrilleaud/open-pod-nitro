@@ -191,6 +191,12 @@ impl AiDriver {
         self.target
     }
 
+    /// Its own place on the track graph: kept every tick and at section beacons.
+    #[must_use]
+    pub fn graph_position(&self) -> Option<GraphPosition> {
+        self.graph
+    }
+
     /// One tick of car `me`, up to its step. Then the chains of its crossings run
     /// ([`crate::Scripting::run_crossings`]), then [`Self::follow`] with what this returns.
     pub fn drive(
