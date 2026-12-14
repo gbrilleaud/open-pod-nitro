@@ -22,7 +22,7 @@ pub mod particles;
 pub mod png_io;
 pub mod texture_pack;
 
-pub use boost::{CatchUpBoost, Gauge, damage_per_mille};
+pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
 pub use config::{BoostTuning, ConfigError, NitroConfig, TextureSettings};
 pub use fonts::{FontSettings, FontStyle, font_pages};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};

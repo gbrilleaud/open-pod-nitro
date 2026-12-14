@@ -133,6 +133,61 @@ fn a_boost_drives_the_car_faster_on_beltane() {
     assert!(boosted > plain + 1.0, "{boosted} km/h against {plain}");
 }
 
+/// AV1's speed along its nose on BELTANE, km/h, after `TICKS` at full throttle with a push of
+/// `thrust` m/s² throughout and a kick of `kick` m/s on the first tick; with the geared top
+/// speed. None without the game data.
+fn pushed(thrust: Fixed, kick: Fixed, ticks: u32) -> Option<(f32, f64)> {
+    let (mut car, world) = beltane()?;
+    let top = car.geared_top_speed().expect("gears") * 3.6;
+    for tick in 0..ticks {
+        car.thrust_boost = thrust;
+        car.kick_boost = if tick == 0 { kick } else { Fixed::ZERO };
+        car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+    }
+    Some(((car.rot[0].dot(car.vel).to_f32() * 3.6), top))
+}
+
+#[test]
+fn the_push_adds_its_speed_on_beltane() {
+    let Some((plain, _)) = pushed(Fixed::ZERO, Fixed::ZERO, TICKS) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    // 5 m/s² for 3 s would be 54 km/h more; from the start the engine already takes most of the
+    // tyres' grip, so the push mostly spins the wheels: a little more speed, not much.
+    let (boosted, _) = pushed(Fixed::from_int(5), Fixed::ZERO, TICKS).expect("data");
+    eprintln!("after 3 s: {plain:.1} km/h, pushed {boosted:.1} km/h");
+    assert!(boosted > plain + 10.0, "{boosted} km/h against {plain}");
+    // From 6 s on, fast, the engine gives less and the push more.
+    let (plain, _) = pushed(Fixed::ZERO, Fixed::ZERO, 2 * TICKS).expect("data");
+    let (boosted, _) = pushed(Fixed::from_int(5), Fixed::ZERO, 2 * TICKS).expect("data");
+    eprintln!("after 6 s: {plain:.1} km/h, pushed {boosted:.1} km/h");
+    assert!(boosted > plain + 30.0, "{boosted} km/h against {plain}");
+}
+
+#[test]
+fn the_kick_adds_its_speed_at_once_on_beltane() {
+    let Some((plain, _)) = pushed(Fixed::ZERO, Fixed::ZERO, 2) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    // 5 m/s is 18 km/h; the tyres take a little back.
+    let (kicked, _) = pushed(Fixed::ZERO, Fixed::from_int(5), 2).expect("data");
+    eprintln!("two ticks: {plain:.1} km/h, kicked {kicked:.1} km/h");
+    assert!(kicked > plain + 14.0, "{kicked} km/h against {plain}");
+}
+
+#[test]
+fn the_push_takes_the_car_past_its_top_speed_on_beltane() {
+    // 12 m/s² for 6 s: far past what the engine alone gives at the geared top speed.
+    let Some((boosted, top)) = pushed(Fixed::from_int(12), Fixed::ZERO, 2 * TICKS) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    eprintln!("after 6 s pushed: {boosted:.1} km/h, geared top speed {top:.1} km/h");
+    assert!(f64::from(boosted) > top, "{boosted} km/h against {top}");
+}
+
 /// A flat road, enough for the car to stand and drive on.
 fn flat_world() -> CollisionWorld {
     let f = Fixed::from_int;

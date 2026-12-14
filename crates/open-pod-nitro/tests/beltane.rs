@@ -4,7 +4,7 @@
 
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
-use open_pod_nitro::{BoostTuning, CatchUpBoost};
+use open_pod_nitro::{BoostTuning, CatchUpBoost, Push};
 use open_pod_physics::damage::{DamageMode, PIECE_HIT_POINTS, Piece, ZONES};
 use open_pod_physics::{Car, CollisionWorld, Difficulty, Input, Setup, TICK_DT, box_extents};
 
@@ -47,11 +47,12 @@ fn drive(mut car: Car, world: &CollisionWorld, nitro: Option<&mut CatchUpBoost>)
     let mut boosted = 0;
     let mut nitro = nitro;
     for _ in 0..RUN {
-        car.drive_boost = match nitro.as_deref_mut() {
+        let push = match nitro.as_deref_mut() {
             Some(nitro) => nitro.step(true, &car.damage),
-            None => open_pod_math::Fixed::ZERO,
+            None => Push::default(),
         };
-        if car.drive_boost.raw() > 0 {
+        push.apply(&mut car);
+        if push.boosting() {
             boosted += 1;
         }
         car.tick(Input(Input::ACCELERATE), world, TICK_DT);

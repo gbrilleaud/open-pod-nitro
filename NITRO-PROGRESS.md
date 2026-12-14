@@ -220,6 +220,15 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      clippy `-D warnings` OK, 920 tests sans données ; avec données 902 + les 18 échecs de la
      baseline. Non testé : écran partagé, écrans de records et de résultats avec la police ;
      packaging non exécuté (scripts Linux/macOS).
+  8. nitro qui se sent (14/12/2026, `feature/nitro-boost-tuning` sur `feature/nitro-essai`) :
+     Guillaume ne sentait pas l'accoup. Cause : +50 % de couple ne donne presque rien près de la
+     vitesse de pointe. Ajouts `nitro.toml` `[boost]` : `kick_kmh` (coup de pied au
+     déclenchement, 15 par défaut) et `thrust_kmh_per_s` (poussée hors moteur par les roues au
+     sol, 25 par défaut) ; pendant la poussée, plus de frein moteur en marche avant (dépasse la
+     vitesse de pointe). Physique : `Car::thrust_boost`, `Car::kick_boost`, `add_thrust`,
+     `take_kick` ; à zéro, tick identique bit à bit. Fichier commenté
+     `docs/nitro/nitro.toml.example`. Workspace fmt/clippy OK ; 930 tests sans données, avec
+     données 912 + les 18 échecs de la baseline. Non fait : ressenti en jeu par Guillaume.
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

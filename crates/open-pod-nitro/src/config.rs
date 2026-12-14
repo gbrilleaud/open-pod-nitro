@@ -12,6 +12,8 @@
 //! reference_kmh = 300.0        # … in proportion to the car's top speed
 //! boost_seconds = 2.0
 //! torque_gain = 0.5            # +50 % engine drive while boosting
+//! thrust_kmh_per_s = 25.0      # a push of its own, past the top speed too
+//! kick_kmh = 15.0              # speed added at once as it fires
 //! key = "Space"
 //!
 //! [textures]
@@ -149,6 +151,11 @@ pub struct BoostTuning {
     pub boost_seconds: f64,
     /// The share of the engine's drive a boost adds: 0.5 is half as much again.
     pub torque_gain: f64,
+    /// A push of the boost's own, outside the engine (so past the top speed too): km/h gained
+    /// per second of boost, on top of the engine's (0–200).
+    pub thrust_kmh_per_s: f64,
+    /// Speed added at once as the boost fires, km/h (0–200).
+    pub kick_kmh: f64,
     /// The key that fires the nitro (player 1).
     pub key: Key,
 }
@@ -163,6 +170,8 @@ impl Default for BoostTuning {
             reference_kmh: 300.0,
             boost_seconds: 2.0,
             torque_gain: 0.5,
+            thrust_kmh_per_s: 25.0,
+            kick_kmh: 15.0,
             key: DEFAULT_KEY,
         }
     }
@@ -209,6 +218,19 @@ impl BoostTuning {
                 self.torque_gain, defaults.torque_gain
             ));
             self.torque_gain = defaults.torque_gain;
+        }
+        for (name, value, default) in [
+            (
+                "thrust_kmh_per_s",
+                &mut self.thrust_kmh_per_s,
+                defaults.thrust_kmh_per_s,
+            ),
+            ("kick_kmh", &mut self.kick_kmh, defaults.kick_kmh),
+        ] {
+            if !(value.is_finite() && (0.0..=200.0).contains(value)) {
+                notes.push(format!("{name} {value} not in [0, 200]: {default}"));
+                *value = default;
+            }
         }
         if self.key.is_reserved() {
             notes.push(format!("key {} is a race key: {}", self.key, DEFAULT_KEY));

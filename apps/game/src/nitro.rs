@@ -16,7 +16,7 @@ use open_pod_input::Key;
 use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::{
-    Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, TexturePack, exhaust,
+    Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Push, Rect, TexturePack, exhaust,
     gauge_draw,
 };
 use open_pod_physics::{Car, RunKind};
@@ -205,11 +205,15 @@ impl SoloNitro {
         let boost = CatchUpBoost::new(&tuning, top, car.damage.mode);
         log::info!(
             "Nitro: catch-up nitro on {} ({:.0} km/h geared top speed: full in {} ticks), from \
-             {} % damage",
+             {} % damage; {} s of +{:.0} % drive, +{} km/h/s push, {} km/h kick",
             tuning.key,
             top * 3.6,
             boost.ticks_to_full(),
-            tuning.damage_threshold
+            tuning.damage_threshold,
+            tuning.boost_seconds,
+            tuning.torque_gain * 100.0,
+            tuning.thrust_kmh_per_s,
+            tuning.kick_kmh
         );
         Some(Self {
             boost,
@@ -233,12 +237,13 @@ impl SoloNitro {
     /// particles move on every tick, so they clear once it stops.
     pub(crate) fn step(&mut self, car: &mut Car, started: bool) {
         let fire = std::mem::take(&mut self.fire);
-        car.drive_boost = if started {
+        let push = if started {
             self.boost.step(fire, &car.damage)
         } else {
-            open_pod_math::Fixed::ZERO
+            Push::default()
         };
-        if car.drive_boost > open_pod_math::Fixed::ZERO {
+        push.apply(car);
+        if push.boosting() {
             let (at, blow) = exhaust(car);
             self.exhaust.emit(&mut self.particles, at, blow);
         } else {

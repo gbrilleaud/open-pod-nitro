@@ -13,9 +13,19 @@ jouée** sur le poste de développement (blocage B1 de `NITRO-PROGRESS.md`).
   (zone de réparation, `GARAG`), la charge s'arrête mais reste acquise.
 - Durée de charge complète : 8 s pour une vitesse de pointe de 300 km/h, proportionnelle à la
   vitesse de pointe de la voiture avec son réglage de départ (6,4 s à 240 km/h, 9,6 s à 360).
-- Jauge pleine + touche nitro (**Espace** par défaut) : +50 % de couple moteur en traction
-  pendant 2 s, puis la jauge repart de zéro. Une pression avant que la jauge soit pleine ne
-  fait rien. Le frein moteur et la marche au point mort ne sont pas amplifiés.
+- Jauge pleine + touche nitro (**Espace** par défaut) : un coup de pied de +15 km/h d'un coup,
+  puis pendant 2 s une poussée de 25 km/h par seconde qui ne passe pas par le moteur (elle
+  continue au-delà de la vitesse de pointe) et +50 % de couple moteur en traction ; ensuite la
+  jauge repart de zéro. Une pression avant que la jauge soit pleine ne fait rien. Pendant la
+  poussée, en marche avant, le moteur ne freine plus (sinon, au-delà de la vitesse de pointe, le
+  moteur en surrégime retiendrait la voiture) ; au point mort et en marche arrière, rien ne
+  change.
+- Pourquoi la poussée et le coup de pied (14/12/2026) : le seul surplus de couple ne se sentait
+  pas. Près de la vitesse de pointe, la courbe du moteur ne donne presque plus rien, et 50 % de
+  presque rien reste presque rien. La poussée passe par les roues au sol (couple = force ×
+  rayon, comme la traction), sinon les pneus ramèneraient la caisse à la vitesse des roues ; à
+  basse vitesse, quand le moteur prend déjà toute l'adhérence, elle fait surtout patiner. Le coup
+  de pied s'ajoute directement à la vitesse de la caisse, roues au sol.
 - Courses **sans dégâts** (facile, dégâts « off ») : rien ne peut franchir un seuil de dégâts ;
   par défaut la jauge se remplit alors dès le départ (`charge_without_damage`).
 - Les temps d'une course avec nitro **ne sont pas enregistrés** dans les records (même mécanisme
@@ -40,8 +50,13 @@ charge_seconds = 8.0         # charge complète à reference_kmh…
 reference_kmh = 300.0        # …proportionnelle à la vitesse de pointe de la voiture
 boost_seconds = 2.0          # durée de la poussée
 torque_gain = 0.5            # +50 % de couple en traction (0–4)
+thrust_kmh_per_s = 25.0      # poussée hors moteur, km/h par seconde de nitro (0–200)
+kick_kmh = 15.0              # coup de pied au déclenchement, km/h (0–200)
 key = "Space"                # nom de touche comme dans controls.toml (pas une touche réservée)
 ```
+
+Un fichier complet et commenté, à copier dans le dossier de sauvegarde :
+[`nitro.toml.example`](nitro.toml.example).
 
 Pour isoler les essais Nitro d'une installation open-pod existante, lancer avec
 `--save-dir <dossier>` ou `OPEN_POD_SAVE_DIR`.
@@ -65,9 +80,9 @@ codée.
 | Où | Quoi | Taille |
 | --- | --- | --- |
 | `crates/open-pod-nitro` (nouvelle crate) | logique de charge/poussée (`boost.rs`), `nitro.toml` (`config.rs`), géométrie de la jauge (`gauge.rs`) | Nitro uniquement |
-| `open-pod-physics/src/car.rs` | champ `Car::drive_boost` (zéro par défaut) | +4 lignes |
-| `open-pod-physics/src/tick.rs` | `let drive = self.boosted_drive(drive);` après `engine_torque` | +1 ligne |
-| `open-pod-physics/src/nitro.rs` | `boosted_drive`, `geared_top_speed` | nouveau fichier |
+| `open-pod-physics/src/car.rs` | champs `Car::drive_boost`, `thrust_boost`, `kick_boost` (zéro par défaut) | +12 lignes |
+| `open-pod-physics/src/tick.rs` | `take_kick()` après `update_wheel_frames`, `boosted_drive` après `engine_torque`, `add_thrust` après `split_torque` | +4 lignes |
+| `open-pod-physics/src/nitro.rs` | `boosted_drive`, `add_thrust`, `take_kick`, `geared_top_speed` | nouveau fichier |
 | `open-pod-hud/src/hud.rs` | `Hud::damage_place` + `DamagePlace` (boîte de l'indicateur de dégâts) | +40 lignes |
 | `open-pod-render/src/hud.rs` | `layout_placement` (enveloppe publique de `placement`) | +8 lignes |
 | `apps/game/src/nitro.rs` | `SoloNitro` : activation solo, touche, pas de simulation, dessin | nouveau fichier |
@@ -92,7 +107,7 @@ Choix autonomes :
 
 ## Déterminisme, multijoueur, records, fantômes
 
-- `drive_boost = 0` laisse le tick identique bit à bit à l'original : vérifié par
+- `drive_boost`, `thrust_boost` et `kick_boost` à 0 laissent le tick identique bit à bit à l'original : vérifié par
   `original_trace.rs`, `collisions.rs`, `objects.rs` (inchangés et verts avec les données) et
   par `no_boost_is_the_original_tick`.
 - La charge avance en entiers, un incrément par tick : une même course avec les mêmes entrées
@@ -111,7 +126,9 @@ Exécutés (Windows, MSVC, rustc 1.99.1), voir `NITRO-PROGRESS.md` pour les rés
   après réparation, lecture/écriture/validation de `nitro.toml`, géométrie de la jauge.
 - `open-pod-physics/tests/nitro.rs` : tick inchangé sans poussée ; vitesse de pointe géométrique
   conforme à la formule du réglage ; avec données, AV1 sur BELTANE à 125,0 km/h après 3 s pleins
-  gaz contre 136,6 km/h avec +50 %.
+  gaz contre 136,6 km/h avec +50 % ; poussée de 5 m/s² : 140,9 km/h après 3 s (adhérence
+  saturée), 283,9 contre 243,5 km/h après 6 s ; 12 m/s² pendant 6 s : 361,6 km/h, au-delà des
+  283,7 km/h de vitesse de pointe ; coup de pied de 5 m/s : +18 km/h en deux ticks.
 - `open-pod-nitro/tests/beltane.rs` (données) : course complète AV1 sur BELTANE endommagée au
   tiers, charge courte, la nitro se déclenche et fait gagner 7 m en 4 s ; une voiture intacte
   ne charge jamais et roule au bit près comme sans nitro.

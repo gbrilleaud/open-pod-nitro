@@ -1,0 +1,89 @@
+# ============================================================================================
+#  nitro.toml : les réglages propres à Open-Pod Nitro
+# ============================================================================================
+#
+#  Où le mettre : dans le dossier de sauvegarde du jeu, à côté de settings.toml (le dossier
+#  donné par --save-dir, ou OPEN_POD_SAVE_DIR, sinon %APPDATA%\open-pod sous Windows).
+#
+#  Toutes les lignes sont facultatives : une ligne absente (ou commentée avec #) prend la
+#  valeur par défaut indiquée. Une valeur hors bornes est remplacée par sa valeur par défaut,
+#  avec un avertissement dans le journal du jeu. Une clé inconnue ou mal écrite rend le
+#  fichier illisible : le jeu prend alors toutes les valeurs par défaut (voir le journal).
+#
+#  [boost] et [textures] sont relus au début de chaque course : pas besoin de relancer le jeu,
+#  il suffit de revenir au menu et de repartir. Pour [fonts], relancer le jeu (les menus
+#  prennent leurs polices au démarrage).
+#
+#  Les nombres à virgule s'écrivent avec un point : 2.5 et non 2,5.
+
+
+# --------------------------------------------------------------------------------------------
+#  [boost] : le nitro de rattrapage (course simple, un seul joueur)
+# --------------------------------------------------------------------------------------------
+#
+#  Fonctionnement : la jauge (à droite de l'indicateur de dégâts, F6) se remplit une fois que
+#  la voiture a assez de dégâts. Pleine (cyan clignotant), la touche du nitro la vide d'un
+#  coup : la voiture reçoit un coup de pied (kick_kmh), puis pendant boost_seconds une
+#  poussée (thrust_kmh_per_s) et un surplus de couple moteur (torque_gain). Pendant ce temps
+#  le moteur ne freine plus, si bien que la voiture peut dépasser sa vitesse de pointe.
+#  Les temps d'une course avec nitro ne vont pas dans les records.
+#
+#  Pour un nitro qui se sent vraiment : monter kick_kmh (l'accoup) et thrust_kmh_per_s
+#  (la poussée qui dure). torque_gain ne change presque rien à haute vitesse, parce que le
+#  moteur n'y pousse presque plus. À basse vitesse, au-delà de l'adhérence des pneus, la
+#  poussée fait surtout patiner les roues ; le coup de pied, lui, passe toujours.
+#
+#  Pour essayer sans avoir à abîmer la voiture : charge_seconds très court (0.5), ou une
+#  course sans dégâts avec charge_without_damage = true.
+
+[boost]
+enabled = true                # false : pas de nitro, courses d'origine
+key = "Space"                 # touche du nitro : "Space", "Enter", "Tab", une lettre ("N"),
+                              # "F10"… (noms de controls.toml ; pas une touche de conduite)
+
+# Quand la jauge se remplit
+damage_threshold = 10         # % de dégâts à partir duquel la jauge se remplit (0 à 100)
+charge_without_damage = true  # course sans dégâts : la jauge se remplit dès le départ
+charge_seconds = 8.0          # durée pour remplir la jauge… (plus de 0, jusqu'à 600)
+reference_kmh = 300.0         # …pour une voiture de cette vitesse de pointe ; une voiture plus
+                              #   lente charge plus vite, en proportion (plus de 0, jusqu'à 2000)
+
+# Ce que fait le nitro
+boost_seconds = 2.0           # durée de la poussée, en secondes (plus de 0, jusqu'à 60)
+kick_kmh = 15.0               # coup de pied : km/h ajoutés d'un coup au déclenchement (0 à 200)
+thrust_kmh_per_s = 25.0       # poussée : km/h gagnés par seconde de nitro, en plus du moteur,
+                              #   même au-delà de la vitesse de pointe (0 à 200)
+torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le double (0 à 4)
+
+
+# --------------------------------------------------------------------------------------------
+#  [textures] : les textures HD et le relief
+# --------------------------------------------------------------------------------------------
+#
+#  pack désigne le dossier d'un pack de textures HD (celui qui contient pack.toml). Chemin
+#  absolu, ou relatif au dossier de sauvegarde ("../" remonte d'un dossier). Sans pack : les
+#  textures d'origine du jeu. Les pistes et voitures sans page dans le pack gardent les leurs.
+#
+#  Les quatre réglages du relief vont de 0 (effet coupé) à 4 (quatre fois le réglage normal) ;
+#  1 est le réglage prévu. Au-delà de 2, l'effet devient vite exagéré (surtout parallax, qui
+#  donne l'impression que les reliefs flottent quand la vue bouge).
+
+[textures]
+# pack = "../NITRO/TEXTURES/pod-platinum-hd"
+relief = 1.0                  # force du relief éclairé (creux et bosses selon la lumière)
+parallax = 1.0                # profondeur apparente des creux quand la vue bouge
+cavity = 1.0                  # assombrissement du fond des creux
+shine = 1.0                   # éclat des reflets sur les surfaces brillantes
+
+
+# --------------------------------------------------------------------------------------------
+#  [fonts] : les polices des menus et du tableau de bord
+# --------------------------------------------------------------------------------------------
+#
+#  "vector" redessine les textes avec une police vectorielle nette (Saira, licence OFL) aux
+#  mêmes places et couleurs ; "original" garde les polices pixelisées du jeu. Les libellés
+#  peints dans les images des menus (« UN JOUEUR »…) ne changent pas : ce sont des images.
+
+[fonts]
+style = "original"            # "original" ou "vector"
+scale = 4                     # finesse des textes vectoriels : 2 à 8 (4 suffit jusqu'à 1080p)
