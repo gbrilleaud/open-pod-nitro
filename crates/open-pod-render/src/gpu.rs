@@ -4,7 +4,7 @@ use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene};
 use raylib::prelude::*;
 
-use crate::track::{TRACK_FS, TRACK_VS, filtering};
+use crate::track::{HdTextures, TRACK_FS, TRACK_VS, filtering, hd_filtering, track_relief_shaders};
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
@@ -396,6 +396,8 @@ pub struct GpuScene {
     // raylib does not free material textures or shaders together with a model, so these
     // only have to outlive the draw calls; declaring them last drops them last anyway.
     atlas: GpuTexture,
+    /// Open-Pod Nitro: an HD pack's normal map, which the faces' shader then reads.
+    _normal: Option<GpuTexture>,
     /// The faces' and the shadows'; the faces' takes the glow.
     shaders: [Shader; 2],
 }
@@ -409,14 +411,51 @@ impl GpuScene {
         profile: RenderProfile,
         look: CarLook,
     ) -> Result<Self, RenderError> {
-        let atlas = GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?;
+        Self::upload_hd(rl, thread, scene, profile, look, None, 0.0)
+    }
+
+    /// As [`Self::upload`], Open-Pod Nitro: with `hd`, an HD pack's pictures for the scene's
+    /// atlas, in place of the game's (same layout, so every UV holds); with its normal map the
+    /// faces shade by it, `relief` strong (0 to 4), unless they are a ghost's.
+    pub fn upload_hd(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        scene: &VehicleScene,
+        profile: RenderProfile,
+        look: CarLook,
+        hd: Option<&HdTextures>,
+        relief: f32,
+    ) -> Result<Self, RenderError> {
+        let atlas = match hd {
+            Some(hd) => GpuTexture::upload(rl, thread, &hd.color, hd_filtering(profile))?,
+            None => GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?,
+        };
+        let normal = match (hd.and_then(|hd| hd.normal.as_ref()), look) {
+            (Some(normal), CarLook::Solid) => Some(GpuTexture::upload(
+                rl,
+                thread,
+                normal,
+                hd_filtering(profile),
+            )?),
+            _ => None,
+        };
         let glide = i32::from(profile == RenderProfile::Glide);
 
-        let faces_fs = match look {
-            CarLook::Solid => TRACK_FS,
-            CarLook::Ghost => GHOST_FS,
+        let mut faces = match (look, &normal) {
+            (CarLook::Solid, Some(_)) => {
+                let (vs, fs) = track_relief_shaders();
+                let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
+                let loc = shader.get_shader_location("relief");
+                shader.set_shader_value(loc, relief);
+                shader
+            }
+            (CarLook::Solid, None) => {
+                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS))
+            }
+            (CarLook::Ghost, _) => {
+                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(GHOST_FS))
+            }
         };
-        let mut faces = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(faces_fs));
         let loc = faces.get_shader_location("glide");
         faces.set_shader_value(loc, glide);
         let loc = faces.get_shader_location("gameView");
@@ -434,12 +473,16 @@ impl GpuScene {
                 _ => &faces,
             };
             model.set_material(&atlas, shader);
+            if let (Some(normal), false) = (&normal, matches!(part.kind, PartKind::Shadow { .. })) {
+                model.set_normal_map(normal);
+            }
             parts.push((part.kind, model));
         }
         log::debug!("uploaded {} parts", parts.len());
         Ok(Self {
             parts,
             atlas,
+            _normal: normal,
             shaders: [faces, shadows],
         })
     }

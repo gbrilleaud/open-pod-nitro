@@ -273,7 +273,7 @@ pub struct HdTrack {
 }
 
 /// The track shaders with `RELIEF` defined (`TRACK_VS`, `TRACK_FS`).
-fn track_relief_shaders() -> (String, String) {
+pub(crate) fn track_relief_shaders() -> (String, String) {
     let define = |source: &str| source.replacen("#version 330", "#version 330\n#define RELIEF", 1);
     (define(TRACK_VS), define(TRACK_FS))
 }
@@ -691,12 +691,7 @@ impl Looks {
         hd: &HdTrack,
     ) -> Result<Self, RenderError> {
         let filtering = filtering(profile);
-        let hd_filtering = match filtering {
-            Filtering::Nearest => Filtering::Nearest,
-            Filtering::Bilinear | Filtering::Trilinear | Filtering::Anisotropic => {
-                Filtering::Anisotropic
-            }
-        };
+        let hd_filtering = hd_filtering(profile);
         let hd_of = |a: usize| hd.atlases.get(a).and_then(Option::as_ref);
         let textures = (scene.atlases.iter().enumerate())
             .map(|(a, atlas)| match hd_of(a) {
@@ -814,6 +809,17 @@ fn load_mirror_shader(
 }
 
 /// Texture sampling of a render profile.
+/// Open-Pod Nitro: the filtering of HD pictures, mipmapped and anisotropic but where the profile
+/// samples the nearest texel.
+pub(crate) fn hd_filtering(profile: RenderProfile) -> Filtering {
+    match filtering(profile) {
+        Filtering::Nearest => Filtering::Nearest,
+        Filtering::Bilinear | Filtering::Trilinear | Filtering::Anisotropic => {
+            Filtering::Anisotropic
+        }
+    }
+}
+
 pub(crate) fn filtering(profile: RenderProfile) -> Filtering {
     match profile {
         RenderProfile::Software => Filtering::Nearest,

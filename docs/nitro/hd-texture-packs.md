@@ -184,5 +184,30 @@ HD), scintillement à vitesse réelle avec de vrais matériaux, coût mémoire (
 2 cartes ≈ 40 Mo pour la route de Beltane), visionneuse de pistes, une touche de bascule en
 course pour comparer sans relancer.
 
-La voiture HD (lot 4) reprend la même chaîne sur l'atlas d'une voiture (`VehicleScene.atlas`,
-un chapitre par voiture), avec la salissure sur une couche séparée de la peinture.
+## Voiture HD (lot 4)
+
+Statut : **implémenté, testé, vu en jeu sur captures** (14/12/2026), voiture AV1.
+
+Même pack, même chaîne : le chapitre d'une voiture est son nom de textures (`AV1`…), qui
+s'ajoute aux pages de la piste dans le même `pack.toml` (`assemble` complète un pack existant
+de même échelle, en remplaçant les pages de ce chapitre).
+
+```sh
+nitro-pack export --car AV1 --out work/car-export
+realesrgan-ncnn-vulkan -i work/car-export/av1 -o work/car-esrgan -n realesrgan-x4plus -s 4 -f png
+nitro-pack assemble --car AV1 --from work/car-esrgan --out work/packs/beltane-hd
+```
+
+- `apps/game/src/nitro.rs` (`HdPack::car`) compose l'atlas HD de chaque voiture de la course
+  sur l'atlas de sa scène, qui peut porter la page de chrome après les siennes (agrandie, sans
+  relief).
+- `open-pod-render` (`GpuScene::upload_hd`) téléverse l'atlas HD et dessine les faces avec le
+  shader de relief (le même que la piste, `#define RELIEF`), réglé par le même `relief`. Les
+  ombres et les fantômes restent sans relief ; l'éclairage par sommet du jeu est inchangé.
+- Les deux pages d'AV1 portent aussi ses panneaux abîmés : les états de dégâts profitent du
+  pack sans travail de plus.
+
+Non vérifié : le chrome de `DURAL` avec un pack, les autres voitures (même commande avec
+`--car`), la visionneuse de voitures et le menu (ils ne chargent pas de pack), la salissure sur
+une couche séparée (prévue par la feuille de route, non faite : les pages agrandies gardent la
+salissure peinte).

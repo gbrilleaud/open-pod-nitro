@@ -95,7 +95,7 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 | 1 | `feature/nitro-boost` | nitro de rattrapage solo : logique, crochet physique, touche, jauge, `nitro.toml` | logique **testée** ; intégration jeu **compilée** (clippy OK), **pas encore essayée en jeu** |
 | 2 | `feature/nitro-hd-pack` | pack de textures externe : manifeste, composition d'atlas HD/normales, outil `nitro-pack` (export des pages d'origine, tunnel, pack de test) | **terminé et testé** (partie hors rendu) |
 | 3 | `feature/nitro-hd-render` (sur `feature/nitro-particles`) | rendu : pack HD chargé via `nitro.toml` `[textures]`, mipmaps + anisotrope, shader de relief (`#define RELIEF`), comparaison 3 versions par captures | **implémenté, testé, vu en jeu** ; manque de vrais matériaux HD (décision Guillaume) |
-| 4 | à créer | voiture HD : même chaîne sur l'atlas d'une voiture, états de dégâts, salissure séparée | après le lot 3 |
+| 4 | `feature/nitro-hd-render` | voiture HD : pack de la voiture (`nitro-pack --car`, Real-ESRGAN), atlas HD et relief dans `GpuScene`, dégâts couverts par les mêmes pages | **implémenté, testé, vu en jeu** (AV1) ; salissure séparée, chrome, menu et visionneuse non faits |
 
 | CI | `feature/nitro-ci` (depuis `develop`, indépendante) | `release.yml` déclenché à la main seulement (`workflow_dispatch`, depuis `main`), titre « Open-Pod Nitro » ; `ci.yml` vérifie aussi les push sur `main` | **fait**, non exécuté (rien n'est poussé) |
 | 1 bis | `feature/nitro-particles` (sur `feature/nitro-hd-pack`) | effet visuel du nitro, variante C « postcombustion » choisie par Guillaume : moteur de particules partagé (futurs étincelles/débris), flamme + fumée à l'échappement | **implémenté, testé, vu en jeu sur capture** ; réglage fin à valider par Guillaume |
@@ -183,4 +183,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
   3. lot 3 fait (14/12/2026) : workspace fmt/clippy OK, 910 tests sans données ; avec
      données 892 + les 18 échecs de la baseline. Suite : matériaux HD réels (décision et
      éventuelles dépenses : Guillaume), touche de bascule en course, visionneuse ;
-  4. lot 4 : voiture HD.
+  4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
+     données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
+     sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
+     les suites listées plus haut.

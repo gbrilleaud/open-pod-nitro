@@ -2,7 +2,8 @@
 //! Open-Pod Nitro in the game: the catch-up nitro of solo single races (`open-pod-nitro`), its
 //! key and its gauge beside the HUD's damage outline. The race keeps it in
 //! [`Session::nitro`](crate::session::Session); without it a race is open-pod's. Also the HD
-//! texture pack of `nitro.toml`'s `[textures]`, for every race ([`track_textures`]).
+//! texture pack of `nitro.toml`'s `[textures]`, for every race ([`hd_pack`]): the track's and
+//! the cars' pictures.
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +11,7 @@ use open_pod_data::{DirSource, GameData};
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
 use open_pod_input::Key;
+use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::{
     Blend, CatchUpBoost, Emitter, Gauge, NitroConfig, Particles, Rect, TexturePack, exhaust,
@@ -32,19 +34,69 @@ fn load_config(data: &GameData<DirSource>) -> (NitroConfig, Option<PathBuf>) {
     }
 }
 
-/// The HD pictures of `nitro.toml`'s texture pack for `track`'s atlases; none without a pack,
-/// or when it cannot be read (logged: the race keeps the game's textures).
-pub(crate) fn track_textures(data: &GameData<DirSource>, track: &Track) -> HdTrack {
+/// `nitro.toml`'s texture pack for a race: the track's HD pictures, and the pack for the cars'.
+#[derive(Debug, Default)]
+pub(crate) struct HdPack {
+    /// The track's atlases.
+    pub(crate) track: HdTrack,
+    /// The pack, if one loaded.
+    pack: Option<TexturePack>,
+}
+
+impl HdPack {
+    /// The HD pictures of the car whose texture chapter is `chapter`, for its scene's `atlas`
+    /// (which may hold a chrome page after the car's); none if the pack has none.
+    pub(crate) fn car(&self, chapter: &str, atlas: &TextureAtlas) -> Option<HdTextures> {
+        let pack = self.pack.as_ref()?;
+        match pack.hd_atlas(chapter, atlas) {
+            Ok(Some(hd)) => {
+                let normals = pack.has_normals(chapter);
+                log::info!(
+                    "Nitro: HD textures for car {chapter} ×{}: pages {:?}{}",
+                    hd.scale,
+                    hd.replaced,
+                    if normals { ", with relief" } else { "" }
+                );
+                Some(HdTextures {
+                    color: hd.color,
+                    normal: normals.then_some(hd.normal),
+                })
+            }
+            Ok(None) => None,
+            Err(error) => {
+                log::warn!("Nitro: HD textures for car {chapter} unusable: {error}");
+                None
+            }
+        }
+    }
+}
+
+/// `nitro.toml`'s texture pack, with the HD pictures for `track`'s atlases; none without a
+/// pack, or when it cannot be read (logged: the race keeps the game's textures).
+pub(crate) fn hd_pack(data: &GameData<DirSource>, track: &Track) -> HdPack {
     let (config, dir) = load_config(data);
-    let mut hd = HdTrack {
-        atlases: Vec::new(),
-        relief: config.textures.relief,
+    let mut hd = HdPack {
+        track: HdTrack {
+            atlases: Vec::new(),
+            relief: config.textures.relief,
+        },
+        pack: None,
     };
     let Some(pack_dir) = dir.and_then(|dir| config.textures.pack_dir(&dir)) else {
         return hd;
     };
-    let atlases = TexturePack::load(&pack_dir)
-        .and_then(|pack| open_pod_nitro::track_hd_atlases(&pack, track));
+    let pack = match TexturePack::load(&pack_dir) {
+        Ok(pack) => pack,
+        Err(error) => {
+            log::warn!(
+                "Nitro: texture pack {} unusable: {error}",
+                pack_dir.display()
+            );
+            return hd;
+        }
+    };
+    let atlases = open_pod_nitro::track_hd_atlases(&pack, track);
+    hd.pack = Some(pack);
     match atlases {
         Ok(atlases) => {
             for (k, atlas) in atlases.iter().enumerate() {
@@ -57,7 +109,7 @@ pub(crate) fn track_textures(data: &GameData<DirSource>, track: &Track) -> HdTra
                     );
                 }
             }
-            hd.atlases = atlases
+            hd.track.atlases = atlases
                 .into_iter()
                 .map(|atlas| {
                     atlas.map(|(atlas, normals)| HdTextures {
@@ -68,7 +120,7 @@ pub(crate) fn track_textures(data: &GameData<DirSource>, track: &Track) -> HdTra
                 .collect();
         }
         Err(error) => log::warn!(
-            "Nitro: texture pack {} unusable: {error}",
+            "Nitro: texture pack {}: track unusable: {error}",
             pack_dir.display()
         ),
     }

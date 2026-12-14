@@ -76,6 +76,9 @@ enum Command {
     },
     /// Write a chapter's pages as PNG files, with a manifest template.
     Export {
+        /// A car, by file name (`AV1`…), whose texture chapter to take instead of a track's.
+        #[arg(long, conflicts_with = "chapter")]
+        car: Option<String>,
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
@@ -109,6 +112,9 @@ enum Command {
     },
     /// Make a pack from enlarged pages (`NN.png`, as `export` names them), with relief normals.
     Assemble {
+        /// A car, by file name (`AV1`…), whose texture chapter to take instead of a track's.
+        #[arg(long, conflicts_with = "chapter")]
+        car: Option<String>,
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
@@ -182,13 +188,14 @@ fn main() -> Result<()> {
             println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
         }
         Command::Export {
+            car,
             track,
             chapter,
             out,
         } => {
-            let track = load_track(&data, variant, &track)?;
-            let (name, chapter) = pick(&track, chapter.as_deref())?;
-            export(&name, chapter, &out)?;
+            let (name, chapter) =
+                source(&data, variant, car.as_deref(), &track, chapter.as_deref())?;
+            export(&name, &chapter, &out)?;
         }
         Command::Reference {
             track,
@@ -218,6 +225,7 @@ fn main() -> Result<()> {
             reference(&name, chapter_data, &pages, scale, strength, &out)?;
         }
         Command::Assemble {
+            car,
             track,
             chapter,
             from,
@@ -226,14 +234,14 @@ fn main() -> Result<()> {
             flatten,
             out,
         } => {
-            let track = load_track(&data, variant, &track)?;
-            let (name, chapter) = pick(&track, chapter.as_deref())?;
+            let (name, chapter) =
+                source(&data, variant, car.as_deref(), &track, chapter.as_deref())?;
             let relief = Relief {
                 strength,
                 smooth,
                 flatten,
             };
-            assemble(&name, chapter, &from, relief, &out)?;
+            assemble(&name, &chapter, &from, relief, &out)?;
         }
     }
     Ok(())
@@ -246,6 +254,31 @@ fn load_track(data: &GameData<DirSource>, variant: AssetVariant, id: &str) -> Re
         .with_context(|| format!("no track {id} in this variant's files"))?;
     data.load_track(entry)
         .with_context(|| format!("loading {}", entry.id))
+}
+
+/// The chapter to work on and its name: `car`'s if given, else `track`'s `chapter`.
+fn source(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    car: Option<&str>,
+    track: &str,
+    chapter: Option<&str>,
+) -> Result<(String, TextureChapter)> {
+    if let Some(id) = car {
+        let cars = data.cars(variant).context("car list")?;
+        let entry = (cars.iter())
+            .find(|c| c.id.eq_ignore_ascii_case(id))
+            .with_context(|| format!("no car {id} in this variant's files"))?;
+        let car = data
+            .load_car(entry)
+            .with_context(|| format!("loading {}", entry.id))?;
+        let textures = (car.models.textures)
+            .with_context(|| format!("{id} has no textures (Gouraud only)"))?;
+        return Ok((car.models.texture_name, textures));
+    }
+    let track = load_track(data, variant, track)?;
+    let (name, chapter) = pick(&track, chapter)?;
+    Ok((name, chapter.clone()))
 }
 
 /// The track's chapters by name: the route's first, then the decorations'.
@@ -512,20 +545,38 @@ fn assemble(
     let Some(scale) = scale else {
         bail!("no enlarged page (00.png, 01.png…) in {}", from.display());
     };
+    let page_count = pages.len();
     let scale = u32::try_from(scale)?;
     if !(scale.is_power_of_two() && (2..=MAX_SCALE).contains(&scale)) {
         bail!("pages enlarged ×{scale}: 2, 4 or 8");
     }
-    let manifest = Manifest {
+    // Another chapter's pages already in the pack stay: a track and its cars share one pack.
+    let mut manifest = Manifest {
         name: format!("{name}, enlarged x{scale}"),
         scale,
-        pages,
+        pages: Vec::new(),
     };
+    if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
+        let existing: Manifest = toml::from_str(&text)
+            .with_context(|| format!("reading {}", out.join(MANIFEST).display()))?;
+        if existing.scale != scale {
+            bail!(
+                "{} is a pack ×{}: these pages are ×{scale}",
+                out.display(),
+                existing.scale
+            );
+        }
+        manifest.name = format!("{} + {name}", existing.name);
+        manifest.pages = (existing.pages.into_iter())
+            .filter(|entry| !entry.chapter.eq_ignore_ascii_case(name))
+            .collect();
+    }
+    manifest.pages.extend(pages);
     std::fs::write(out.join(MANIFEST), toml::to_string(&manifest)?)?;
     std::fs::write(out.join("LISEZMOI.txt"), NOTICE)?;
     log::info!(
-        "pack of {} pages of {name} written to {}",
-        manifest.pages.len(),
+        "{} pages of {name} written to the pack in {}",
+        page_count,
         out.display()
     );
     Ok(())

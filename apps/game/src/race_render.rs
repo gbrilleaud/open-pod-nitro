@@ -104,14 +104,26 @@ impl<'a> CarGraphics<'a> {
         profile: RenderProfile,
         look: CarLook,
         chrome: Option<&TextureChapter>,
+        hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
         let vehicle = match chrome {
             Some(page) => VehicleScene::from_car_chromed(car, profile, page),
             None => VehicleScene::from_car(car, profile),
         };
         let chrome = ChromeMap::of(&vehicle);
+        // Open-Pod Nitro: the pack's pictures of this car, if any (`nitro.toml`).
+        let pictures = hd.car(&car.models.texture_name, &vehicle.atlas);
+        let relief = hd.track.relief;
         Ok(Self {
-            scene: GpuScene::upload(rl, thread, &vehicle, profile, look)?,
+            scene: GpuScene::upload_hd(
+                rl,
+                thread,
+                &vehicle,
+                profile,
+                look,
+                pictures.as_ref(),
+                relief,
+            )?,
             rig: CarRig::new(car),
             meshes: CarRig::close_meshes(car),
             atlas: vehicle.atlas,
@@ -253,12 +265,12 @@ impl<'a> Graphics<'a> {
         cars: Cars<'_, 'a>,
         split: Split,
         style: open_pod_menu::Style,
-        hd: &open_pod_render::HdTrack,
+        hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
         // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
-        let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, hd)?;
+        let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, &hd.track)?;
         gpu_track.set_view(open_pod_render::TrackView::Game);
         let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
         // The first car may be chromed: player 1's.
@@ -267,7 +279,7 @@ impl<'a> Graphics<'a> {
                 .enumerate()
                 .map(|(k, car)| {
                     let chrome = first.filter(|_| k == PLAYER);
-                    CarGraphics::upload(rl, thread, car, profile, look, chrome)
+                    CarGraphics::upload(rl, thread, car, profile, look, chrome, hd)
                 })
                 .collect::<Result<Vec<_>>>()
         };
