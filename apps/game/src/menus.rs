@@ -183,10 +183,12 @@ impl Menus {
 
         let language = settings.language;
         let previews = previews(data, &catalog, language)?;
-        let gpu = GpuMenu::upload(
+        let glyphs = crate::nitro::glyph_pages(data, &font_file);
+        let gpu = GpuMenu::upload_with(
             rl,
             thread,
             &font_file,
+            &glyphs,
             previews.iter().map(|(id, picture)| (*id, picture)),
         )
         .context("menu pictures")?;

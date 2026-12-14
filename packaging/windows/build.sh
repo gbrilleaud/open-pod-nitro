@@ -6,6 +6,7 @@
 #    open-pod.exe
 #    av*.dll, sw*.dll       replaceable (LGPL)
 #    licenses/ffmpeg/
+#    licenses/saira/        Open-Pod Nitro: the vector font's licence (SIL OFL 1.1)
 #
 # Needs: rustup's x86_64-pc-windows-gnu target, x86_64-w64-mingw32-gcc (win32 threads), make, curl,
 # zip. Downloads FFmpeg's source once. OPEN_POD_PACKAGE_OUT replaces target/windows.
@@ -48,6 +49,8 @@ cp "$OUT/cargo/$TARGET/release/open-pod.exe" "$DIST/"
 ${CROSS}strip "$DIST/open-pod.exe"
 cp "$FFMPEG"/bin/*.dll "$DIST/"
 ffmpeg_license "$OUT" "$DIST/licenses/ffmpeg"
+# Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
+mkdir -p "$DIST/licenses/saira" && cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$DIST/licenses/saira/"
 
 # Every DLL needed must be Windows' own or shipped: a MinGW one would be missing on the player's PC.
 for file in "$DIST"/*.exe "$DIST"/*.dll; do

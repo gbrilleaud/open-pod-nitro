@@ -32,6 +32,8 @@ open-pod-iroh = { path = "crates/open-pod-iroh" }
 open-pod-nitro = { path = "crates/open-pod-nitro" }
 
 # External crates
+# Open-Pod Nitro: the vector font's glyphs.
+ab_glyph = "0.2"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 dirs = "7"

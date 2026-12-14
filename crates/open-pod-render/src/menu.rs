@@ -12,7 +12,7 @@ use open_pod_hud::{HudFonts, OPAQUE};
 use open_pod_mesh::RgbaImage;
 use raylib::prelude::*;
 
-use crate::{Filtering, GpuHud, GpuTexture, RenderError, SpriteShader};
+use crate::{Filtering, GlyphPages, GpuHud, GpuTexture, RenderError, SpriteShader};
 
 const SCREEN_WIDTH: f32 = menu::SCREEN_WIDTH as f32;
 const SCREEN_HEIGHT: f32 = menu::SCREEN_HEIGHT as f32;
@@ -35,12 +35,23 @@ impl GpuMenu {
         fonts: &FontFile,
         previews: impl IntoIterator<Item = (i32, &'a Picture)>,
     ) -> Result<Self, RenderError> {
+        Self::upload_with(rl, thread, fonts, &GlyphPages::default(), previews)
+    }
+
+    /// Open-Pod Nitro: as [`Self::upload`], `glyphs`' pages instead of the menu fonts'.
+    pub fn upload_with<'a>(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        fonts: &FontFile,
+        glyphs: &GlyphPages,
+        previews: impl IntoIterator<Item = (i32, &'a Picture)>,
+    ) -> Result<Self, RenderError> {
         let previews = previews
             .into_iter()
             .map(|(id, picture)| Ok((id, texture(rl, thread, picture)?)))
             .collect::<Result<_, RenderError>>()?;
         Ok(Self {
-            glyphs: GpuHud::upload(rl, thread, fonts)?,
+            glyphs: GpuHud::upload_with(rl, thread, fonts, glyphs)?,
             previews,
             screen: None,
             sprites: SpriteShader::load(rl, thread),

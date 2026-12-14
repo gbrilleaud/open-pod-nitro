@@ -32,7 +32,7 @@ pub use fly_camera::FlyCamera;
 pub use gpu::{
     CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
 };
-pub use hud::{GpuHud, layout_placement, layout_scale};
+pub use hud::{GlyphPages, GpuHud, layout_placement, layout_scale};
 pub use menu::{GpuMenu, menu_viewport};
 pub use particles::{GpuParticles, ParticleSprite};
 pub use projection::game_fov_degrees;

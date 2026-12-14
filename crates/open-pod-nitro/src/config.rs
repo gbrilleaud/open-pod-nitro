@@ -20,6 +20,10 @@
 //! parallax = 1.0               # how deep the heights look as the view moves (0: none)
 //! cavity = 1.0                 # how much the hollows darken (0: none)
 //! shine = 1.0                  # how bright the reflections on glossy texels (0: none)
+//!
+//! [fonts]
+//! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
+//! scale = 4                    # vector pages this many times as large as the game's (2 to 8)
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -30,6 +34,8 @@ use std::path::{Path, PathBuf};
 
 use open_pod_input::Key;
 use serde::{Deserialize, Serialize};
+
+use crate::fonts::FontSettings;
 
 /// The file's name in the save folder.
 pub const FILE_NAME: &str = "nitro.toml";
@@ -65,6 +71,8 @@ pub struct NitroConfig {
     pub boost: BoostTuning,
     /// HD texture packs.
     pub textures: TextureSettings,
+    /// The look of the game's fonts.
+    pub fonts: FontSettings,
 }
 
 /// HD texture packs (`ROADMAP-NITRO.md` §1, `docs/nitro/hd-texture-packs.md`).
@@ -241,10 +249,16 @@ impl NitroConfig {
         let (boost, mut notes) = config.boost.checked();
         let (textures, texture_notes) = config.textures.checked();
         notes.extend(texture_notes);
+        let (fonts, font_notes) = config.fonts.checked();
+        notes.extend(font_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
-        Self { boost, textures }
+        Self {
+            boost,
+            textures,
+            fonts,
+        }
     }
 
     /// The settings from a file's text.
@@ -331,6 +345,20 @@ mod tests {
             NitroConfig::from_toml(&config_with_pack().to_toml()).unwrap(),
             config_with_pack()
         );
+    }
+
+    /// `[fonts]`: the original look by default, the vector font when asked; the file round
+    /// trips and an unknown look is refused.
+    #[test]
+    fn fonts_take_the_original_look_unless_asked() {
+        use crate::fonts::FontStyle;
+        assert_eq!(NitroConfig::default().fonts.style, FontStyle::Original);
+        let config = NitroConfig::from_toml("[fonts]\nstyle = \"vector\"\n").unwrap();
+        assert_eq!(config.fonts.style, FontStyle::Vector);
+        assert_eq!(config.fonts.scale, 4);
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        assert!(NitroConfig::from_toml("[fonts]\nstyle = \"comic\"\n").is_err());
+        assert!(NitroConfig::from_toml("[fonts]\nsize = 4\n").is_err());
     }
 
     fn config_with_pack() -> NitroConfig {

@@ -132,7 +132,8 @@ impl GameHud {
             left_two: text(MESSAGES, "PQUIT2"),
             arrived: text(MESSAGES, "PRANKED"),
         };
-        let gpu = GpuHud::upload(rl, thread, &fonts).context("HUD pages")?;
+        let glyphs = crate::nitro::glyph_pages(data, &fonts);
+        let gpu = GpuHud::upload_with(rl, thread, &fonts, &glyphs).context("HUD pages")?;
         let seats: &[Seat] = if humans > 1 {
             &[Seat::SplitFirst, Seat::SplitSecond]
         } else {
