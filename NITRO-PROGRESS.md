@@ -196,6 +196,19 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      données, avec données 900 + les 18 échecs de la baseline. À revoir : chaussées floues
      (traînées brillantes inventées), peintures tachées lues comme des creux (voir
      `docs/nitro/hd-texture-packs.md`, lot 5) ;
+  6. pistes et voitures de POD « Platinum » (14/12/2026, `feature/nitro-platinum` sur
+     `feature/nitro-hd-all`) : audit en lecture seule de l'installation de Guillaume
+     (`docs/nitro/platinum.md`) : 45 pistes, 43 voitures, aux formats d'origine, déclarées dans
+     `circuits.bin` (77) et `voiture2.bin` (51). Dossier d'essai combiné hors dépôt
+     `pod-fork/nitro-work/data-platinum`. Tout se charge (menus, 90 courses de 10 s avec IA dans
+     les deux sens, course complète, échange de voitures, `car-viewer`) après un correctif :
+     `FixedVec3::normalize` bouclait sur un vecteur nul (quadrilatère dégénéré de `NEWSANCE`).
+     Pack HD des ajouts seuls `pod-fork/nitro-work/packs/platinum-hd` (104 chapitres, 552
+     entrées, 1,9 Go) et pack réuni `packs/pod-platinum-hd` (jeu + Platinum, `pack.toml` seul) ;
+     homonymes (`N_BELTAN` d'ARCANE…) départagés par `hash`, vérifié en course. Captures
+     `pod-fork/nitro-captures/platinum-*.png`. Workspace fmt/clippy OK ; 922 tests sans données,
+     avec données GOG 904 + les 18 échecs de la baseline. Non fait : fonctions de PodKit
+     (exécutable modifié), records sur pistes ajoutées non vérifiés, Linux/macOS non essayés ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

@@ -356,3 +356,62 @@ côte dans `pod-fork/nitro-captures/pod-hd` (non versionnées : images du jeu).
 Non vérifié : les 25 autres pistes en jeu (même journal attendu, catalogue complet), les
 fichiers Software (`--variant bl3`, absents de cette copie), écran partagé et réseau avec ce
 pack.
+
+## Pack HD des ajouts de POD Platinum
+
+Statut : **pack généré, chargé sans erreur, vu sur captures** (14/12/2026). Branche
+`feature/nitro-platinum`, sur `feature/nitro-hd-all`. Les pistes et voitures elles-mêmes :
+`platinum.md`.
+
+Même chaîne que le pack de tout le jeu, appliquée seulement aux images que Platinum ajoute :
+`catalog` sur le DATA combiné (GOG + ajouts) et sur le DATA GOG, puis une tâche par
+(nom de chapitre, empreintes des pages) absente du GOG. Les chapitres identiques à ceux du jeu
+(`AZTEC` de Platinum = `AZTEC` d'`AZTHEC`, `lepano`, `Barriere`…) restent au pack du jeu, qui les
+trouve par leur empreinte.
+
+| Contenu | Chapitres | Pages | Agrandissement |
+| --- | --- | --- | --- |
+| Routes de 44 pistes (sauf `AZTEC`, déjà dans le jeu) | 44 | 452 de 256² (444 entrées : 8 pages `RESKIN` identiques entre pistes) | ×4 |
+| Décors propres à Platinum | 18 | 30 de 128² | ×4 |
+| Voitures (`AKIR6` et `DALTON` partagent leur chapitre) | 42 | 78 de 128² | ×8 |
+| **Total** | **104** | **552 entrées**, 1,9 Go | |
+
+Scripts hors dépôt : `pod-fork/nitro-work/platinum-hd-work/make-platinum-hd.sh` (tâches dans
+`jobs.tsv`) et `captures.sh`. Pack : `pod-fork/nitro-work/packs/platinum-hd`. Real-ESRGAN et
+`assemble` ~9 min sur RTX 5070, plus ~25 min d'agrandissement des routes et voitures.
+
+**Homonymes** : Platinum réutilise des noms du jeu pour d'autres images (`N_BELTAN` d'`ARCANE`
+≠ celui de `BELTANE`, `CANYON` de `TWYLITE`, `COCOON` de `HIVE`) et entre ses propres pistes
+(`RESKIN` dans 9 pistes, `TUMBLE1`, deux `ICEBERG` et deux `GHOST` dans une même piste). Grâce au
+`hash` de chaque entrée, vérifié en course : avec le pack Platinum seul, `BELTANE` garde ses
+textures d'origine ; avec le pack réuni, `BELTANE` et `ARCANE` reçoivent chacune leurs pages.
+
+### Activer le pack
+
+Le jeu charge **un** pack. Trois choix dans `nitro.toml` (dossier de sauvegarde) :
+
+```toml
+[textures]
+pack = "<pod-fork>/nitro-work/packs/pod-platinum-hd"  # jeu + Platinum (chemin absolu)
+# pack = ".../packs/platinum-hd"   # ajouts Platinum seuls
+# pack = ".../packs/pod-hd"        # jeu d'origine seul
+```
+
+`pod-platinum-hd` ne contient qu'un `pack.toml` qui réunit les entrées des deux packs, avec des
+chemins `../pod-hd/…` et `../platinum-hd/…` (aucune image copiée). Pour le refaire : concaténer
+les `[[page]]` des deux `pack.toml` en préfixant `color`, `normal` et `roughness` du dossier
+d'origine. Autre possibilité : `nitro-pack assemble … --out` sur une copie de `pod-hd`, qui y
+ajoute les pages.
+
+### Captures (`pod-fork/nitro-captures`, non versionnées)
+
+`platinum-arcane-race.png`, `platinum-zion-race.png` (sans pack à gauche, avec à droite, AV1,
+720 pas en pilote automatique) ; `platinum-car-delorean.png`, `platinum-car-panther.png`
+(`car-viewer --pack`, sans puis avec).
+
+- Journal : `HD textures for atlas 0 ×4: pages [0, 1, 2, 3, 4]` (ARCANE), atlas 0 et 1 (ZION),
+  `HD textures for DELOREAN ×8`, `PANTHER ×8` ; aucun avertissement.
+- Bien : murs, néons et panneaux d'ARCANE, chaussée granuleuse de ZION, voitures nettes (lignes
+  de carrosserie, jantes, plaque de la DELOREAN).
+- Mêmes réserves que pour le jeu : relief deviné de la luminosité, traînées possibles sur les
+  chaussées floues, à juger en mouvement. Les 104 chapitres n'ont pas tous été regardés.
