@@ -108,6 +108,7 @@ fn relief_look(settings: &open_pod_nitro::TextureSettings) -> ReliefLook {
         parallax: settings.parallax,
         cavity: settings.cavity,
         shine: settings.shine,
+        detail: settings.detail,
     }
 }
 

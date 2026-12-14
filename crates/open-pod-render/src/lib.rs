@@ -10,6 +10,7 @@
 mod audio;
 mod camera;
 pub mod convert;
+mod detail;
 pub mod draw;
 mod error;
 mod flare;

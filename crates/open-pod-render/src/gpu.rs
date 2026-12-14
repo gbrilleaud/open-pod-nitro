@@ -189,6 +189,15 @@ impl GpuModel {
         }
     }
 
+    /// Open-Pod Nitro: binds a relief model's normal map and the detail texture, for the
+    /// track's relief shader (`texture2`, `texture1`, which raylib binds from the metalness map).
+    pub fn set_relief_maps(&mut self, normal: &GpuTexture, detail: &GpuTexture) {
+        self.set_normal_map(normal);
+        if let Some(material) = self.0.materials_mut().first_mut() {
+            material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_METALNESS, detail.raw());
+        }
+    }
+
     /// Open-Pod Nitro: binds a normal map, for a shader that reads one (`texture2`).
     pub fn set_normal_map(&mut self, normal: &GpuTexture) {
         if let Some(material) = self.0.materials_mut().first_mut() {
@@ -456,7 +465,14 @@ impl GpuScene {
             (CarLook::Solid, Some(_)) => {
                 let (vs, fs) = track_relief_shaders();
                 let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
-                set_relief_look(&mut shader, relief);
+                // The detail grain is the track's: a car's paint has none.
+                set_relief_look(
+                    &mut shader,
+                    ReliefLook {
+                        detail: 0.0,
+                        ..relief
+                    },
+                );
                 shader
             }
             (CarLook::Solid, None) => {

@@ -239,6 +239,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      prioritaire page par page sur le cache. Workspace : fmt/clippy OK, 941 tests sans données,
      avec données 923 + les 18 échecs de la baseline. Non essayés en jeu : l'appui sur le bouton,
      une course lancée pendant la génération des menus ; scripts de packaging non exécutés ;
+     texture de micro-détail de la piste (`[textures] detail`, 0 à 4, 1 par défaut ; bruit
+     calculé, aucune image livrée ; `docs/nitro/hd-texture-packs.md`), vue sur captures
+     `hd-detail-*.png` ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
