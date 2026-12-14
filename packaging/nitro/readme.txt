@@ -143,7 +143,8 @@ au milieu, en PNG). Dans le pack.toml du pack :
 
 Réglages facultatifs : yaw (degrés, tourne l'image), brightness (1 = tel
 quel). Les autres pistes gardent leur ciel. Le soleil et son reflet restent
-ceux du jeu. Fabriquer le ciel d'origine en plus fin : nitro-pack sky (voir
+ceux du jeu. Avec une vraie photo de ciel, mettre panorama = false : sinon
+les montagnes du jeu semblent flotter au-dessus des nuages. Fabriquer le ciel d'origine en plus fin : nitro-pack sky (voir
 docs/nitro/skies.md dans le code source).
 
 

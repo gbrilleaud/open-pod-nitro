@@ -55,8 +55,15 @@ brightness = 1.0              # facteur sur les couleurs
   mipmap calculé sur la longitude continue). Une cubemap se convertit en équirectangulaire
   avec n'importe quel outil ; l'inverse n'apporterait rien ici.
 - **Pas de HDR** : le jeu affiche en 8 bits ; une HDRI (`.hdr`, `.exr`) se convertit d'abord en
-  PNG (tonemapping), par exemple `ffmpeg -i ciel.hdr -vf scale=4096:2048 ciel.png`, ou en
-  prenant l'aperçu « tonemapped » proposé par le site.
+  PNG (tonemapping), par exemple (essayé avec ffmpeg 9.1) :
+
+  ```sh
+  ffmpeg -i ciel_4k.hdr -frames:v 1 -vf "exposure=exposure=1,zscale=tin=linear:t=linear:npl=100:pin=bt709:p=bt709:min=gbr:m=gbr,format=gbrpf32le,tonemap=hable:desat=0,zscale=t=iec61966-2-1:m=bt709:p=bt709:r=full,format=rgb24" ciel.png
+  ```
+
+  ou en prenant l'aperçu « tonemapped » proposé par le site.
+- **Une vraie photo de ciel veut `panorama = false`** : la bande de montagnes du jeu n'est pas
+  posée sur un sol ; devant une photo, on voit le ciel sous elle et elle semble flotter.
 - **L'original agrandi comme ciel par défaut** : `nitro-pack sky` calcule l'image
   équirectangulaire du ciel du jeu (plan + panorama, mêmes formules que le rendu, style
   étendu), à partir des pages d'origine ou de pages agrandies par Real-ESRGAN. On garde ainsi
@@ -132,6 +139,11 @@ auto, ticks 3600, 3900, 4200 ; colonnes : jeu d'origine, ciel synthétique de te
 soleil, grille tous les 30° : lignes droites, aucune couture, panorama du jeu devant), ciel
 d'origine agrandi ×4 (même allure, nuages plus fins : `zoom-3900.png`).
 
+Vraie HDRI, `after/hdri-compare3.png` (ticks 3600 et 3900) : « Kloofendal 48d Partly Cloudy
+(Pure Sky) » de Poly Haven (CC0), fichier 4k `.hdr` converti par la commande ffmpeg du § 3 ;
+colonnes : jeu d'origine, HDRI avec `panorama = true` (la bande du jeu flotte au-dessus des
+nuages), HDRI avec `panorama = false` (propre). L'image n'est pas dans le dépôt.
+
 ## 6. Limites et non vérifié
 
 - Un ciel « monde » devient fixe à l'infini : plus de dérive avec le vent ni de déplacement
@@ -141,6 +153,6 @@ d'origine agrandi ×4 (même allure, nuages plus fins : `zoom-3900.png`).
   comme en jeu.
 - L'aperçu de piste des menus garde le ciel d'origine.
 - Essayé aussi sur ARCANE (Platinum, `after/arcane-compare.png`, ciel de test avec `yaw = 90`).
-- Non essayé : écran partagé, style « Software », les autres pistes Platinum, une vraie HDRI
-  (aucune téléchargée), Linux et macOS.
+- Non essayé : écran partagé, style « Software », les autres pistes Platinum, Linux et macOS.
+- Le soleil du jeu reste où le jeu le met, pas sur celui de la photo (à orienter avec `yaw`).
 - Le panorama BL3 (rangé de côté) n'est pas pris agrandi par `nitro-pack sky --from`.
