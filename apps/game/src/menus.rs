@@ -413,6 +413,8 @@ impl Menus {
             let elapsed_ms = clock.elapsed_ms(Instant::now());
 
             let outcome = self.update(rl, pads, elapsed_ms);
+            // Open-Pod Nitro: the HD textures made meanwhile, and their button.
+            crate::nitro_background::menu_frame(&mut self.front_end);
             self.clipboard(rl);
             if let Some(race) = self.meet(data, outcome.as_ref()) {
                 self.lobby.screen = None;

@@ -72,9 +72,11 @@ impl HdPack {
     /// The HD pictures of the car whose texture chapter is `chapter`, for its scene's `atlas`
     /// (which may hold a chrome page after the car's); none if the pack has none.
     pub(crate) fn car(&self, chapter: &str, atlas: &TextureAtlas) -> Option<HdTextures> {
-        let found = (self.packs.iter())
-            .map(|pack| pack.hd_atlas(chapter, atlas))
-            .find(|found| !matches!(found, Ok(None)))?;
+        if self.packs.is_empty() {
+            return None;
+        }
+        // The packs page by page: `[textures]`'s keeps its pages over the generated cache's.
+        let found = open_pod_nitro::layered_hd_atlas(&self.packs, chapter, atlas);
         match found {
             Ok(Some(hd)) => {
                 let normals = hd.normals;
@@ -141,7 +143,7 @@ pub(crate) fn hd_pack(
         }
     }
     let settings = &config.textures.generate;
-    if settings.enabled {
+    if settings.enabled || crate::nitro_background::enabled_by_button() {
         let cache = HdCache::new(&settings.cache_dir(&dir), &settings.model);
         make_missing(&cache, settings, hd.packs.first(), track, cars, wait);
         match cache.pack() {
@@ -153,36 +155,34 @@ pub(crate) fn hd_pack(
             ),
         }
     }
-    let mut atlases: Vec<Option<HdTextures>> = Vec::new();
-    for pack in &hd.packs {
-        match open_pod_nitro::track_hd_atlases(pack, track) {
-            Ok(found) => {
-                atlases.resize_with(found.len().max(atlases.len()), || None);
-                for (k, (slot, atlas)) in atlases.iter_mut().zip(found).enumerate() {
-                    // An earlier pack's atlas stays.
-                    let (Some((atlas, normals)), None) = (atlas, &slot) else {
-                        continue;
-                    };
+    if hd.packs.is_empty() {
+        return hd;
+    }
+    // The packs page by page: `[textures]`'s keeps its pages over the generated cache's.
+    match open_pod_nitro::layered_track_hd_atlases(&hd.packs, track) {
+        Ok(atlases) => {
+            for (k, atlas) in atlases.iter().enumerate() {
+                if let Some((atlas, normals)) = atlas {
                     log::info!(
-                        "Nitro: HD textures for atlas {k} ×{}: pages {:?}{} ({})",
+                        "Nitro: HD textures for atlas {k} ×{}: pages {:?}{}",
                         atlas.scale,
                         atlas.replaced,
-                        if normals { ", with relief" } else { "" },
-                        pack.manifest().name
+                        if *normals { ", with relief" } else { "" }
                     );
-                    *slot = Some(HdTextures {
-                        relief: normals.then(|| atlas.relief_map()),
-                        color: atlas.color,
-                    });
                 }
             }
-            Err(error) => log::warn!(
-                "Nitro: texture pack {}: track unusable: {error}",
-                pack.manifest().name
-            ),
+            hd.track.atlases = atlases
+                .into_iter()
+                .map(|atlas| {
+                    atlas.map(|(atlas, normals)| HdTextures {
+                        relief: normals.then(|| atlas.relief_map()),
+                        color: atlas.color,
+                    })
+                })
+                .collect();
         }
+        Err(error) => log::warn!("Nitro: HD textures: track unusable: {error}"),
     }
-    hd.track.atlases = atlases;
     hd
 }
 
@@ -290,20 +290,42 @@ fn find_upscaler(
         // Only entries to add, if any: no upscaler needed.
         return Ok(None);
     }
+    upscaler(settings).map(Some).ok_or(())
+}
+
+/// The upscaler `settings` name, else the one beside the game; none (logged once) without one
+/// or after it failed this launch.
+pub(crate) fn upscaler(settings: &open_pod_nitro::GenerateSettings) -> Option<RealEsrgan> {
     if UPSCALER_UNUSABLE.load(Ordering::Relaxed) {
-        return Err(());
+        return None;
     }
     match RealEsrgan::find(settings.tool.as_deref(), &beside_game(), &settings.model) {
         Ok(mut upscaler) => {
             upscaler.gpu = settings.gpu;
-            Ok(Some(upscaler))
+            Some(upscaler)
         }
         Err(error) => {
             log::warn!("Nitro: no HD textures made, the game's are kept: {error}");
-            UPSCALER_UNUSABLE.store(true, Ordering::Relaxed);
-            Err(())
+            upscaler_unusable();
+            None
         }
     }
+}
+
+/// The upscaler is missing or failed: not tried again this launch, unless the player asks.
+pub(crate) fn upscaler_unusable() {
+    UPSCALER_UNUSABLE.store(true, Ordering::Relaxed);
+}
+
+/// The player asks again (the HD button): the upscaler is looked for anew.
+pub(crate) fn retry_upscaler() {
+    UPSCALER_UNUSABLE.store(false, Ordering::Relaxed);
+}
+
+/// `nitro.toml` and the save folder; none without a save folder.
+pub(crate) fn config_and_dir<S: AssetSource>(data: &GameData<S>) -> Option<(NitroConfig, PathBuf)> {
+    let (config, dir) = load_config(data);
+    dir.map(|dir| (config, dir))
 }
 
 /// How the making ended, for the log.
@@ -389,6 +411,8 @@ pub(crate) fn race_hd_pack(
     menus: &mut Option<&mut crate::menus::Menus>,
     loading: &Option<crate::menus::Loading>,
 ) -> HdPack {
+    // The menus' generation gives way: the race makes what it lacks itself.
+    crate::nitro_background::stop();
     let shown: Vec<&open_pod_formats::car::Car> =
         cars.humans.iter().chain(cars.rivals).copied().collect();
     let loading = loading.as_ref();
