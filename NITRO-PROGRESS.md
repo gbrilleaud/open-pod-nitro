@@ -102,7 +102,22 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 
 | Polices | `feature/nitro-fonts` (sur `feature/nitro-hd-render`) | textes des menus et du HUD : variante D « police vectorielle » (Saira Semi Condensed, OFL) choisie par Guillaume le 14/12/2026, `nitro.toml` `[fonts]` | **implémenté, testé, vu en jeu sur captures** ; désactivé par défaut |
 
-Hors jalon, noté pour plus tard : liaison manette de la touche nitro, variante « vitesse de
+| Manette | `feature/nitro-gamepad` (sur `feature/nitro-essai`) | bouton de manette du nitro : `nitro.toml` `[boost] pad_button`, B par défaut (noms Xbox de `controls.toml`, `"none"` pour aucun, Back/Start refusés), toute manette connectée sauf si le bouton y est lié à la conduite | **implémenté, testé** (analyse du réglage, règle de conflit) ; **pas essayé sur une vraie manette** (aucune branchée pendant la session) |
+
+Choix de B : aucune commande de conduite n'est liée à la manette par défaut ; B est le bouton
+que le pouce droit atteint sans lâcher RT (accélérateur habituel), et le moins exposé à une
+liaison de conduite (un joueur qui reproduit les rapports A / Z du clavier les met sur A / X ou
+sur LB / RB). Back et Start sont pris par la course (caméra, pause). Si le joueur lie quand même
+B à la conduite, la conduite garde le bouton (journal en niveau debug).
+
+Vérifié le 14/12/2026 : fmt OK ; clippy `-D warnings` OK (workspace) ; `cargo test --workspace`
+sans données 957 réussis, 0 échec ; avec données 939 réussis, 18 échecs (ceux de la baseline).
+Course Beltane/AV1 lancée avec une manette Xbox 360 branchée : le jeu la détecte
+(« gamepad …#1: Contrôleur XBOX 360 pour Windows ») et annonce « nitro on Space and pad B ».
+**Non vérifié** : un appui réel sur B en course (aucun humain pour appuyer pendant la session) ;
+le journal écrit « Nitro: pad B pressed » à chaque appui pris en compte, pour l'essai manuel.
+
+Hors jalon, noté pour plus tard : variante « vitesse de
 pointe après dégâts », étincelles et débris des chocs (roadmap §3, sur le même moteur de
 particules).
 

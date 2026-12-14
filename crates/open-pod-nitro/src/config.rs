@@ -15,6 +15,7 @@
 //! thrust_kmh_per_s = 25.0      # a push of its own, past the top speed too
 //! kick_kmh = 15.0              # speed added at once as it fires
 //! key = "Space"
+//! pad_button = "B"            # a gamepad's button too (Xbox names; "none": no button)
 //!
 //! [textures]
 //! pack = "packs/beltane-hd"    # an HD texture pack's folder, relative to the save folder
@@ -42,7 +43,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use open_pod_input::Key;
+use open_pod_input::{Key, PadButton};
 use serde::{Deserialize, Serialize};
 
 use crate::fonts::FontSettings;
@@ -51,6 +52,11 @@ use crate::fonts::FontSettings;
 pub const FILE_NAME: &str = "nitro.toml";
 /// The nitro key by default.
 const DEFAULT_KEY: Key = Key::from_code(32);
+/// The nitro's pad button by default: B, the right face button. No driving control is bound to
+/// a pad by default; B is the one the right thumb reaches without letting go of RT (the usual
+/// throttle), and the one least likely to be bound for driving: a player who mirrors the
+/// keyboard's A / Z gears puts them on A / X, or on the bumpers. Back and Start are the race's.
+const DEFAULT_PAD_BUTTON: PadButton = PadButton::B;
 
 /// Why `nitro.toml` could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -234,6 +240,45 @@ pub struct BoostTuning {
     pub kick_kmh: f64,
     /// The key that fires the nitro (player 1).
     pub key: Key,
+    /// The pad button that fires it too, on any pad, by the names of `controls.toml`: `A`, `B`,
+    /// `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `LS`, `RS`, `Up`, `Down`, `Left`, `Right`; `none`, no
+    /// button. Not `Back` nor `Start`, the race's.
+    #[serde(with = "pad_button_name")]
+    pub pad_button: Option<PadButton>,
+}
+
+/// `pad_button` in the file: a button's name or `none`.
+mod pad_button_name {
+    use open_pod_input::PadButton;
+    use serde::de::IntoDeserializer;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    const NONE: &str = "none";
+
+    #[expect(
+        clippy::ref_option,
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's `with` hands the field by reference"
+    )]
+    pub(super) fn serialize<S: Serializer>(
+        button: &Option<PadButton>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match button {
+            Some(button) => button.serialize(serializer),
+            None => serializer.serialize_str(NONE),
+        }
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<PadButton>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        if text.eq_ignore_ascii_case(NONE) {
+            return Ok(None);
+        }
+        PadButton::deserialize(text.as_str().into_deserializer()).map(Some)
+    }
 }
 
 impl Default for BoostTuning {
@@ -249,6 +294,7 @@ impl Default for BoostTuning {
             thrust_kmh_per_s: 25.0,
             kick_kmh: 15.0,
             key: DEFAULT_KEY,
+            pad_button: Some(DEFAULT_PAD_BUTTON),
         }
     }
 }
@@ -311,6 +357,12 @@ impl BoostTuning {
         if self.key.is_reserved() {
             notes.push(format!("key {} is a race key: {}", self.key, DEFAULT_KEY));
             self.key = DEFAULT_KEY;
+        }
+        if let Some(button @ (PadButton::Back | PadButton::Start)) = self.pad_button {
+            notes.push(format!(
+                "pad_button {button:?} is a race button: {DEFAULT_PAD_BUTTON:?}"
+            ));
+            self.pad_button = Some(DEFAULT_PAD_BUTTON);
         }
         (self, notes)
     }
@@ -395,6 +447,47 @@ mod tests {
         assert_eq!(config.boost.damage_threshold, 25);
         assert_eq!(config.boost.key, Key::from_code(340));
         assert_eq!(config.boost.charge_seconds, 8.0);
+    }
+
+    /// `pad_button`: B by default, any button by its `controls.toml` name, `none` for none; a
+    /// name that is not a button is an error, Back and Start fall back to B.
+    #[test]
+    fn the_pad_button_reads_by_name() {
+        let button =
+            |text: &str| NitroConfig::from_toml(text).map(|config| config.boost.pad_button);
+        assert_eq!(NitroConfig::default().boost.pad_button, Some(PadButton::B));
+        assert_eq!(button("[boost]\n").unwrap(), Some(PadButton::B));
+        assert_eq!(
+            button("[boost]\npad_button = \"RB\"\n").unwrap(),
+            Some(PadButton::RightBumper)
+        );
+        assert_eq!(
+            button("[boost]\npad_button = \"Up\"\n").unwrap(),
+            Some(PadButton::DPadUp)
+        );
+        assert_eq!(button("[boost]\npad_button = \"none\"\n").unwrap(), None);
+        assert_eq!(button("[boost]\npad_button = \"None\"\n").unwrap(), None);
+        for bad in ["\"Z\"", "\"b\"", "\"RightBumper\"", "\"\"", "3"] {
+            assert!(
+                button(&format!("[boost]\npad_button = {bad}\n")).is_err(),
+                "{bad}"
+            );
+        }
+        for reserved in [PadButton::Back, PadButton::Start] {
+            let tuning = BoostTuning {
+                pad_button: Some(reserved),
+                ..BoostTuning::default()
+            };
+            let (checked, notes) = tuning.checked();
+            assert_eq!(checked.pad_button, Some(PadButton::B));
+            assert_eq!(notes.len(), 1, "{notes:?}");
+        }
+        for pad_button in [None, Some(PadButton::LeftTrigger)] {
+            let mut config = NitroConfig::default();
+            config.boost.pad_button = pad_button;
+            assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+            assert_eq!(config.boost.checked().1, Vec::<String>::new());
+        }
     }
 
     #[test]

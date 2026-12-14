@@ -53,6 +53,7 @@ torque_gain = 0.5            # +50 % de couple en traction (0–4)
 thrust_kmh_per_s = 25.0      # poussée hors moteur, km/h par seconde de nitro (0–200)
 kick_kmh = 15.0              # coup de pied au déclenchement, km/h (0–200)
 key = "Space"                # nom de touche comme dans controls.toml (pas une touche réservée)
+pad_button = "B"             # bouton de manette, noms de controls.toml ; "none" : aucun
 ```
 
 Un fichier complet et commenté, à copier dans le dossier de sauvegarde :
@@ -99,7 +100,11 @@ Choix autonomes :
 - **Touche fixe hors du menu Commandes.** Le menu de commandes reproduit l'écran original à six
   lignes et `controls.toml` refuse les clés inconnues ; ajouter une septième action aurait touché
   le menu, le format de fichier et cassé la lecture du fichier par open-pod. La touche se règle
-  dans `nitro.toml`. Une liaison manette n'est pas encore prévue.
+  dans `nitro.toml`, comme le bouton de manette (`pad_button`, B par défaut, sur toute manette
+  connectée). Un bouton lié à la conduite de cette manette dans `controls.toml` reste à la
+  conduite : le nitro l'ignore sur cette manette. Back (caméra) et Start (pause) sont refusés.
+  Lecture par `Pads::pads_pressed` (`apps/game/src/pads.rs`), le même relevé gilrs que les
+  commandes, gâchettes comprises (franchissement de mi-course).
 - **État hors de `Car`.** La nitro n'existe qu'en solo, sans rollback réseau : l'état vit dans la
   session de jeu, la physique ne reçoit qu'un coefficient par tick.
 - **Activation à pleine charge seulement**, plus lisible et plus simple à régler qu'une

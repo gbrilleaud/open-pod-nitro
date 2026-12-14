@@ -55,6 +55,7 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   Rapport +, -           A, Z            U, O
   Caméra suivante        F2              Inser
   NITRO                  Espace          (pas de nitro en écran partagé)
+  NITRO à la manette     B               (toute manette branchée)
 
   Échap / Start manette  pause
   Retour arrière         remettre la voiture sur la piste
@@ -65,8 +66,15 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   F1 (menus)             aide des touches
 
 Les touches se changent dans Options > Commandes ; celle du nitro dans
-SAVES\nitro.toml (section [boost], ligne key). Pas encore de bouton de
-manette pour le nitro.
+SAVES\nitro.toml (section [boost], ligne key), et son bouton de manette
+ligne pad_button (par exemple pad_button = "Y" ; "none" pour aucun).
+
+Manette Xbox 360 : aucune commande de conduite n'est liée à la manette par
+défaut ; liez-les dans Options > Commandes (par exemple gâchettes RT / LT
+pour accélérer / freiner, stick gauche pour tourner, LB / RB pour les
+rapports). B est réservé au nitro : si vous le liez à une commande de
+conduite, il reste à la conduite et ne déclenche plus le nitro. Back change
+de caméra, Start met en pause.
 
 
 --------------------------------------------------------------------------------
@@ -81,7 +89,7 @@ Seulement en course simple à un joueur (pas en championnat, contre-la-montre,
     (dans une course sans dégâts : dès le départ).
   - Couleurs : grise = verrouillée, ambre = se remplit, cyan qui clignote =
     prête, blanche = nitro en cours.
-  - Jauge pleine : Espace. La voiture reçoit un coup de pied (+15 km/h d'un
+  - Jauge pleine : Espace, ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
     coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
     couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
     sortent de l'échappement.
@@ -256,7 +264,7 @@ Tous les réglages de Nitro, commentés ligne par ligne dans le fichier
 lui-même. Toutes les lignes sont facultatives (une ligne absente = valeur par
 défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
 
-  [boost]     le nitro     : enabled, key, damage_threshold,
+  [boost]     le nitro     : enabled, key, pad_button, damage_threshold,
                              charge_without_damage, charge_seconds,
                              reference_kmh, boost_seconds, kick_kmh,
                              thrust_kmh_per_s, torque_gain
@@ -304,7 +312,7 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
  9. LIMITES CONNUES
 --------------------------------------------------------------------------------
 
-  - Nitro : pas de bouton de manette ; course simple à un joueur seulement.
+  - Nitro : course simple à un joueur seulement.
   - Textures HD : certaines chaussées restent floues ou rayées, des taches de
     peinture sont lues comme des creux.
   - Textures fabriquées : la licence des poids du modèle realesrgan-x4plus
