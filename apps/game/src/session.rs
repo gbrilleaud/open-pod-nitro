@@ -12,7 +12,7 @@ use open_pod_physics::{
     CollisionWorld, Collisions, Controller, Difficulty, FrameClock, GraphPosition, Progress, Race,
     RaceMessage, RaceView, Racer, RacerKind, RankView, Ranking, RunKind, START_PHASE, Script,
     ScriptState, Scripting, Standing, TICK_DT, TrackObject, TrackObjects, TrackSound, Views,
-    WHEELS, collide_all,
+    WHEELS, Way, collide_all,
 };
 
 use crate::audio::RaceAudio;
@@ -1160,7 +1160,7 @@ impl Session {
 
     /// The running rank update as racers move on along the track graph: any racer that reaches
     /// another arc, and within an arc a human and the car just behind it. So an overtake of or by a
-    /// human shows at once.
+    /// human shows at once. A racer that steps back is checked against those behind it.
     fn update_ranks_on_the_graph(&mut self) {
         let Some(graph) = &self.world.graph else {
             return;
@@ -1180,7 +1180,10 @@ impl Session {
             if now == before {
                 continue;
             }
-            let due = if now.arc == before.arc {
+            let way = Way::of(graph, before, now);
+            let due = if way == Way::Back {
+                !finished(self, racer)
+            } else if now.arc == before.arc {
                 let rank = usize::from(self.ranking.rank(racer));
                 (!finished(self, racer) && racer < humans)
                     || (rank > 1 && {
@@ -1206,12 +1209,17 @@ impl Session {
                     position: car.pos,
                 })
                 .collect();
-            for (passer, passed) in self.ranking.update(racer, &views, graph, 0..humans) {
-                // A pass drops the gap messages asked for.
-                if let Some(human) = self.humans.get_mut(passer) {
+            let passes = match way {
+                Way::Forward => self.ranking.update(racer, &views, graph, 0..humans),
+                Way::Back => self.ranking.update_back(racer, &views, graph, 0..humans),
+            };
+            // A pass drops the moving racer's request for the gap ahead and the other's for the
+            // gap behind, whichever way it went.
+            for (moving, other) in passes {
+                if let Some(human) = self.humans.get_mut(moving) {
                     human.gap_requests.ahead = false;
                 }
-                if let Some(human) = self.humans.get_mut(passed) {
+                if let Some(human) = self.humans.get_mut(other) {
                     human.gap_requests.behind = false;
                 }
             }

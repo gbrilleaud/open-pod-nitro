@@ -273,19 +273,51 @@ enum Scrutiny {
     Places,
 }
 
-/// Whether `me` is ahead of `them` on the same lap.
+/// Which way a racer's place on the track graph moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// On along the lap.
+    Forward,
+    /// Back, against it.
+    Back,
+}
+
+impl Way {
+    /// How a place moved from `before` to `now`: back if its lap distance grew by less than half
+    /// a lap; more is a crossing of the line.
+    #[must_use]
+    pub fn of(graph: &Graph, before: GraphPosition, now: GraphPosition) -> Self {
+        let grown = graph.distance(now) - graph.distance(before);
+        let half = Fixed::from_raw(graph.length().raw() >> 1);
+        if grown > Fixed::ZERO && grown < half {
+            Self::Back
+        } else {
+            Self::Forward
+        }
+    }
+}
+
+/// On the same lap: [`Way::Forward`], whether `me` is ahead of `them`, one ranked above it;
+/// [`Way::Back`], whether `them`, ranked below, is ahead of `me`. The mirror swaps only the lap
+/// distances and the side-by-side sign; arcs and car positions keep their roles.
 fn passes_on_the_lap(
     me: &RankView<'_>,
     them: &RankView<'_>,
     graph: &Graph,
     scrutiny: Scrutiny,
+    way: Way,
 ) -> bool {
     let (Some(mine), Some(theirs)) = (me.at, them.at) else {
         return false;
     };
     let (dist_me, dist_them) = (graph.distance(mine), graph.distance(theirs));
+    // The one that would be ahead, and the other.
+    let (lead, trail) = match way {
+        Way::Forward => (dist_me, dist_them),
+        Way::Back => (dist_them, dist_me),
+    };
     // The lap distance counts down: less is further.
-    let closer = || dist_me < dist_them;
+    let closer = || lead < trail;
     if scrutiny == Scrutiny::Distance {
         return closer();
     }
@@ -325,11 +357,11 @@ fn passes_on_the_lap(
             return false;
         };
         let (first, last) = (graph.node_distance(first), graph.node_distance(last));
-        if (dist_me - last).abs() >= first - dist_me {
+        if (lead - last).abs() >= first - lead {
             return false;
         }
         let half = Fixed::from_raw((first - last).raw().wrapping_abs() >> 1);
-        return dist_them - dist_me >= half;
+        return trail - lead >= half;
     }
 
     // Side by side, along the track's direction.
@@ -338,7 +370,11 @@ fn passes_on_the_lap(
         return false;
     }
     let along = dir_them + dir_me;
-    along.x * d.x + along.y * d.y > Fixed::ZERO
+    let ahead = along.x * d.x + along.y * d.y;
+    match way {
+        Way::Forward => ahead > Fixed::ZERO,
+        Way::Back => ahead < Fixed::ZERO,
+    }
 }
 
 /// The first neighbour record both arcs' start nodes reach.
@@ -575,6 +611,7 @@ impl Ranking {
                     } else {
                         Scrutiny::Distance
                     },
+                    Way::Forward,
                 );
             if pass {
                 self.order[own] = other;
@@ -588,6 +625,62 @@ impl Ranking {
             ahead = next;
             if racers[self.order[ahead]].progress.lap > me.progress.lap {
                 return passes;
+            }
+        }
+    }
+
+    /// The mirror of [`Self::update`], as `racer` steps back along the track graph: the racers
+    /// behind that are on a later lap or sector, or on the same and ahead of it on the lap, pass
+    /// it. Gives pairs of `racer` and who passed it.
+    ///
+    /// *Quirks kept:* the scan goes on past racers that do not pass, while they are on `racer`'s
+    /// lap or later; finishers are not skipped.
+    pub fn update_back(
+        &mut self,
+        racer: usize,
+        racers: &[RankView<'_>],
+        graph: &Graph,
+        humans: Range<usize>,
+    ) -> Vec<(usize, usize)> {
+        let mut passes = Vec::new();
+        let Some(mut own) = self.order.iter().position(|&r| r == racer) else {
+            return passes;
+        };
+        let me = &racers[racer];
+        let mut behind = own + 1;
+        let Some(&first) = self.order.get(behind) else {
+            return passes;
+        };
+        let first = racers[first].progress;
+        if first.lap < me.progress.lap || first.sector < me.progress.sector {
+            return passes;
+        }
+        loop {
+            let other = self.order[behind];
+            let them = racers[other].progress;
+            let pass = them.lap > me.progress.lap
+                || them.sector > me.progress.sector
+                || passes_on_the_lap(
+                    me,
+                    &racers[other],
+                    graph,
+                    if humans.contains(&racer) || humans.contains(&other) {
+                        Scrutiny::Places
+                    } else {
+                        Scrutiny::Distance
+                    },
+                    Way::Back,
+                );
+            if pass {
+                self.order[own] = other;
+                self.order[behind] = racer;
+                passes.push((racer, other));
+                own = behind;
+            }
+            behind += 1;
+            match self.order.get(behind) {
+                Some(&next) if racers[next].progress.lap >= me.progress.lap => {}
+                _ => return passes,
             }
         }
     }
@@ -748,6 +841,63 @@ mod tests {
             // And not back: the first is still behind.
             assert_eq!(ranking.update(0, &racers, &graph, player..player + 1), []);
         }
+    }
+
+    /// The mirror: the racer ranked first steps back behind the second, which passes it at once.
+    #[test]
+    fn a_racer_stepping_back_is_passed_at_once() {
+        use open_pod_data::{DirSource, GameData, locate_data_dir};
+        use open_pod_formats::AssetVariant;
+        let Some(root) = locate_data_dir(None) else {
+            eprintln!("no game data: skipped");
+            return;
+        };
+        let data = GameData::new(DirSource::new(root));
+        let tracks = data.tracks(AssetVariant::Voodoo).expect("tracks");
+        let track = data
+            .load_track(tracks.iter().find(|t| t.id == "BELTANE").expect("BELTANE"))
+            .expect("track");
+        let graph = Graph::from_level(&track.forward.difficulties[1]).expect("graph");
+        let arc = (0..track.forward.difficulties[1]
+            .graph
+            .as_ref()
+            .expect("graph")
+            .arcs
+            .len())
+            .find(|&a| graph.arc_points(a).len() > 40)
+            .expect("a long arc");
+        let points = graph.arc_points(arc);
+        let place = |index: usize| (GraphPosition { arc, index }, points[index]);
+        let (behind, ahead) = (place(5), place(30));
+        let progress = at(1, 0);
+        for player in [2, 0, 1] {
+            let racers = [
+                RankView {
+                    progress: &progress,
+                    at: Some(behind.0),
+                    position: behind.1,
+                },
+                RankView {
+                    progress: &progress,
+                    at: Some(ahead.0),
+                    position: ahead.1,
+                },
+            ];
+            let mut ranking = Ranking::on_grid(&[0, 1]);
+            assert_eq!(
+                ranking.update_back(0, &racers, &graph, player..player + 1),
+                [(0, 1)],
+                "player {player}"
+            );
+            assert_eq!(ranking.order(), [1, 0]);
+            // And not back: the second is still behind.
+            assert_eq!(
+                ranking.update_back(0, &racers, &graph, player..player + 1),
+                []
+            );
+        }
+        assert_eq!(Way::of(&graph, ahead.0, behind.0), Way::Back);
+        assert_eq!(Way::of(&graph, behind.0, ahead.0), Way::Forward);
     }
 
     /// The `RACE` cheat's leader: the racers ahead of it move one down, those behind stay.

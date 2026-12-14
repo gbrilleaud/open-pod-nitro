@@ -53,7 +53,8 @@ pub use graph::{Graph, GraphPosition};
 pub use input::{AnalogControls, Axis, Input};
 pub use objects::{NormalRef, Plane, Sphere, TrackObject, TrackObjects};
 pub use race::{
-    DEFAULT_LAPS, Gap, Progress, Race, RaceMessage, RankView, Ranking, RunKind, gap, gap_to_ahead,
+    DEFAULT_LAPS, Gap, Progress, Race, RaceMessage, RankView, Ranking, RunKind, Way, gap,
+    gap_to_ahead,
 };
 pub use script::{
     Action, AnimationEvent, AnimationTarget, Controller, DriverEvent, Effect, EventList, EventRef,
