@@ -22,6 +22,7 @@
 //! parallax = 1.0               # how deep the heights look as the view moves (0: none)
 //! cavity = 1.0                 # how much the hollows darken (0: none)
 //! shine = 1.0                  # how bright the reflections on glossy texels (0: none)
+//! detail = 1.0                 # how strongly a fine grain shows on the track close up (0: none)
 //!
 //! [textures.generate]          # HD textures made by the game from the player's copy
 //! enabled = true               # off by default
@@ -121,6 +122,8 @@ pub struct TextureSettings {
     pub cavity: f32,
     /// How bright the reflections on the pack's glossy texels, 0 (none) to 4.
     pub shine: f32,
+    /// How strongly the detail grain shows on the track's HD surfaces close up, 0 (none) to 4.
+    pub detail: f32,
     /// HD textures made by the game itself (`docs/nitro/hd-generation.md`).
     pub generate: GenerateSettings,
 }
@@ -173,6 +176,7 @@ impl Default for TextureSettings {
             parallax: 1.0,
             cavity: 1.0,
             shine: 1.0,
+            detail: 1.0,
             generate: GenerateSettings::default(),
         }
     }
@@ -194,6 +198,7 @@ impl TextureSettings {
             ("parallax", &mut self.parallax),
             ("cavity", &mut self.cavity),
             ("shine", &mut self.shine),
+            ("detail", &mut self.detail),
         ] {
             if !(value.is_finite() && (0.0..=4.0).contains(value)) {
                 notes.push(format!("{name} {value} not in [0, 4]: 1"));
@@ -435,6 +440,18 @@ mod tests {
         let (checked, notes) = config.textures.checked();
         assert_eq!((checked.relief, notes.len()), (1.0, 1));
         assert_eq!(NitroConfig::default().textures.pack_dir(save), None);
+        // The detail grain: on by default, a value out of range falls back to 1, 0 is off.
+        assert!((NitroConfig::default().textures.detail - 1.0).abs() < f32::EPSILON);
+        let grain = |text: &str| {
+            NitroConfig::from_toml(text)
+                .unwrap()
+                .textures
+                .checked()
+                .0
+                .detail
+        };
+        assert!((grain("[textures]\ndetail = -2.0\n") - 1.0).abs() < f32::EPSILON);
+        assert!(grain("[textures]\ndetail = 0.0\n").abs() < f32::EPSILON);
         assert_eq!(
             NitroConfig::from_toml(&config_with_pack().to_toml()).unwrap(),
             config_with_pack()

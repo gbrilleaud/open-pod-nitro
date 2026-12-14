@@ -248,6 +248,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      prioritaire page par page sur le cache. Workspace : fmt/clippy OK, 941 tests sans données,
      avec données 923 + les 18 échecs de la baseline. Non essayés en jeu : l'appui sur le bouton,
      une course lancée pendant la génération des menus ; scripts de packaging non exécutés ;
+     texture de micro-détail de la piste (`[textures] detail`, 0 à 4, 1 par défaut ; bruit
+     calculé, aucune image livrée ; `docs/nitro/hd-texture-packs.md`), vue sur captures
+     `hd-detail-*.png` ;
   10. interface HD (14/12/2026, `feature/nitro-menus-hud` sur `feature/nitro-essai`) : images des
      menus (792 images distinctes des `.IMG`, repérées par empreinte) et pages de glyphes des
      polices, dont tout le cockpit du HUD (panneaux, cadrans, silhouette des dégâts), remplacées

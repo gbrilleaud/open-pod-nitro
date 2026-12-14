@@ -116,6 +116,7 @@ relief = 1.0                # force du relief des cartes de normales, 0 (plat) �
 parallax = 1.0              # profondeur apparente des creux quand la vue bouge, 0 à 4
 cavity = 1.0                # assombrissement des creux, 0 à 4
 shine = 1.0                 # reflets sur les texels brillants, 0 à 4
+detail = 1.0                # grain fin de la piste vu de près, 0 (aucun) à 4
 ```
 
 Le pack vaut pour toutes les courses (solo, championnat, écran partagé, réseau) : c'est un
@@ -139,6 +140,21 @@ textures du jeu.
   une normale plate. La lumière du relief vient d'au-dessus de l'œil (le haut de la vue), comme
   des plafonniers du tunnel : une fissure ou un joint a un côté éclairé et un côté ombré.
 - La rugosité des packs est lue mais pas encore utilisée par le rendu.
+- **Texture de micro-détail** (`detail`, ajoutée le 14/12/2026) : un grain fin (bitume, béton)
+  posé sur les surfaces de la piste qui ont du relief, là où même les pages HD sont agrandies à
+  l'écran. L'image (512 × 512, grise) est **calculée au chargement** à partir d'un bruit qui se
+  répète sans raccord (`crates/open-pod-render/src/detail.rs`) : aucune image n'est livrée ni
+  tirée des données du jeu. Le shader de relief la projette selon la position dans le monde
+  (projection sur trois plans, pondérée par la normale de la face), en deux échelles (2,3 et
+  0,61 unité par répétition, rapport non entier pour qu'elles ne s'alignent jamais). Elle module
+  la lumière, `1 + 2 × 0,3 × detail × (grain − 0,5)`, pleinement jusqu'à 3 unités de la caméra,
+  puis de moins en moins jusqu'à 25 unités, où elle disparaît. Ses mipmaps tendent vers le gris
+  moyen : elle ne scintille pas au loin et ne change pas la couleur moyenne. Les voitures n'en
+  ont pas (la peinture n'a pas de grain), ni les pistes sans pack HD avec relief. Captures :
+  `nitro-captures\hd-detail-0.png`, `-1.png`, `-2.png` (Beltane, 2560 × 1442, même instant de
+  course) : le grain se voit nettement sur la route devant la voiture à 1, il est fort à 2.
+  Non mesuré : le coût en images par seconde (six lectures de texture de plus par pixel de
+  piste ; aucune baisse perceptible sur RTX 5070, non chiffrée).
 
 ### Comparaison des trois versions (Beltane, départ et tunnel)
 

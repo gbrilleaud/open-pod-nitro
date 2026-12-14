@@ -123,6 +123,7 @@ impl Hd {
                 parallax: cli.parallax,
                 cavity: cli.cavity,
                 shine: cli.shine,
+                detail: 0.0,
             },
         })
     }

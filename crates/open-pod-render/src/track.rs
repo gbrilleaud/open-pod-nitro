@@ -190,6 +190,33 @@ Relief reliefAt() {
     float spec = shine * m.a * pow(max(dot(bumped, half), 0.0), mix(12.0, 80.0, m.a));
     return Relief(uv, shade, spec);
 }
+// Open-Pod Nitro: the detail texture (detail.rs), a fine grain mapped by the place in the world
+// (so it repeats over the whole track whatever the atlas), what the light is multiplied by. It
+// is strongest close up, where the HD pages are magnified, and gone from DETAIL_FAR; the
+// picture's mipmaps fade to its mean on their own as well. Computed everywhere: the samples
+// need the screen derivatives, which a branch on the depth would leave undefined.
+uniform sampler2D texture1;
+uniform float detail;
+const float DETAIL_NEAR = 3.0;
+const float DETAIL_FAR = 25.0;
+// Units per repeat of the coarse and the fine layer; a ratio far from a whole number keeps
+// their repeats from lining up.
+const float DETAIL_COARSE = 2.3;
+const float DETAIL_FINE = 0.61;
+float detailGrain(vec3 at, vec3 w) {
+    return w.x * texture(texture1, at.zy).r + w.y * texture(texture1, at.xz).r
+        + w.z * texture(texture1, at.xy).r - 0.5;
+}
+float detailShade() {
+    // Triplanar: the face's normal in the world weighs the three planar projections.
+    vec3 wn = abs(normalize(cross(dFdx(fragWorld), dFdy(fragWorld))));
+    vec3 w = wn * wn * wn * wn;
+    w /= max(w.x + w.y + w.z, 1e-6);
+    float grain = 0.45 * detailGrain(fragWorld / DETAIL_COARSE, w)
+        + 0.55 * detailGrain(fragWorld / DETAIL_FINE, w);
+    float near = detail * (1.0 - smoothstep(DETAIL_NEAR, DETAIL_FAR, fragDepth));
+    return max(1.0 + 2.0 * near * grain, 0.0);
+}
 #endif
 // Glide (PODX3DFX): above the plain colour the light adds grey, 4 per row of 1/32.
 const float GLIDE_GREY = 128.0 / 255.0;
@@ -233,7 +260,7 @@ void main() {
 #ifdef RELIEF
     // The reflection follows the light the texel gets (lamps, fog), as its colour does.
     float level = dot(lit, vec3(1.0)) / max(dot(texel.rgb, vec3(1.0)), 0.15);
-    lit = min(lit * surface.shade + surface.spec * clamp(level, 0.0, 1.0), 1.0);
+    lit = min(lit * surface.shade * detailShade() + surface.spec * clamp(level, 0.0, 1.0), 1.0);
 #endif
     finalColor = vec4(lit * colDiffuse.rgb, colDiffuse.a);
 }
@@ -336,6 +363,8 @@ pub struct ReliefLook {
     pub cavity: f32,
     /// How bright the reflections on glossy texels.
     pub shine: f32,
+    /// How strongly the detail texture's grain shows close up (`detail`); the track's only.
+    pub detail: f32,
 }
 
 impl Default for ReliefLook {
@@ -345,6 +374,7 @@ impl Default for ReliefLook {
             parallax: 1.0,
             cavity: 1.0,
             shine: 1.0,
+            detail: 1.0,
         }
     }
 }
@@ -355,6 +385,9 @@ const PARALLAX_DEPTH: f32 = 0.02;
 const CAVITY: f32 = 0.45;
 /// The brightest reflection at `shine` 1.
 const SHINE: f32 = 0.6;
+/// The grain's strength at `detail` 1: at one standard deviation of the grain, about ±12 % of
+/// the light, close up.
+const DETAIL: f32 = 0.3;
 
 /// Sets a relief shader's uniforms (`track_relief_shaders`) for `look`.
 pub(crate) fn set_relief_look(shader: &mut Shader, look: ReliefLook) {
@@ -363,6 +396,7 @@ pub(crate) fn set_relief_look(shader: &mut Shader, look: ReliefLook) {
         ("parallaxDepth", PARALLAX_DEPTH * look.parallax),
         ("cavity", CAVITY * look.cavity),
         ("shine", SHINE * look.shine),
+        ("detail", DETAIL * look.detail),
     ] {
         let at = shader.get_shader_location(name);
         shader.set_shader_value(at, value);
@@ -409,7 +443,7 @@ pub struct GpuTrack {
     locations: Locations,
     // Materials only borrow these; declared last so they are dropped last.
     _textures: Vec<GpuTexture>,
-    /// Open-Pod Nitro: the HD packs' normal maps.
+    /// Open-Pod Nitro: the HD packs' normal maps, then the detail texture.
     _normals: Vec<GpuTexture>,
     /// Open-Pod Nitro: the track shader with relief, for atlases with normal maps.
     relief: Option<(Shader, Locations, LampLocations)>,
@@ -516,14 +550,14 @@ impl GpuTrack {
 
         let mut upload_sourced = |mesh: &TriMesh,
                                   texture: &GpuTexture,
-                                  (shader, normal): (&Shader, Option<&GpuTexture>)|
+                                  (shader, maps): (&Shader, Option<Maps<'_>>)|
          -> Result<(Vec<GpuModel>, Vec<Sources>), RenderError> {
             let mut models = Vec::new();
             let mut sources = Vec::new();
             for (piece, from) in mesh.split_with_sources(MAX_VERTICES) {
                 let mut model = GpuModel::upload(rl, thread, &piece, Mat4::IDENTITY)?;
                 model.set_material(texture, shader);
-                normal.inspect(|normal| model.set_normal_map(normal));
+                maps.inspect(|&(normal, detail)| model.set_relief_maps(normal, detail));
                 models.push(model);
                 sources.push(from);
             }
@@ -778,6 +812,9 @@ impl GpuTrack {
     }
 }
 
+/// Open-Pod Nitro: a relief model's normal map and detail texture.
+type Maps<'s> = (&'s GpuTexture, &'s GpuTexture);
+
 /// Open-Pod Nitro: the atlases' textures, `hd`'s in place of the game's where it gives some,
 /// the normal maps and the relief shader that reads them.
 struct Looks {
@@ -785,6 +822,9 @@ struct Looks {
     normals: Vec<GpuTexture>,
     /// Per atlas, its normal map's index in `normals`.
     normal_of: Vec<Option<usize>>,
+    /// The detail texture's index in `normals`, after the normal maps; the relief shader reads
+    /// it with them.
+    detail: Option<usize>,
     relief: Option<(Shader, Locations, LampLocations)>,
 }
 
@@ -819,6 +859,14 @@ impl Looks {
                 },
             );
         }
+        let relief_maps = normals.len();
+        let detail = if relief_maps == 0 {
+            None
+        } else {
+            let image = crate::detail::detail_image();
+            normals.push(GpuTexture::upload(rl, thread, &image, hd_filtering)?);
+            Some(relief_maps)
+        };
         let relief = (!normals.is_empty()).then(|| {
             let (shader, locations) =
                 load_track_shader(rl, thread, scene.draw_distance, profile, Some(hd.relief));
@@ -829,14 +877,18 @@ impl Looks {
             textures,
             normals,
             normal_of,
+            detail,
             relief,
         })
     }
 
-    /// The shader and normal map of atlas `a`'s models: `plain` without a normal map.
-    fn of<'s>(&'s self, a: usize, plain: &'s Shader) -> (&'s Shader, Option<&'s GpuTexture>) {
-        match (self.normal_of[a], &self.relief) {
-            (Some(n), Some((relief, _, _))) => (relief, Some(&self.normals[n])),
+    /// The shader and the normal map and detail texture of atlas `a`'s models: `plain` without
+    /// a normal map.
+    fn of<'s>(&'s self, a: usize, plain: &'s Shader) -> (&'s Shader, Option<Maps<'s>>) {
+        match (self.normal_of[a], &self.relief, self.detail) {
+            (Some(n), Some((relief, _, _)), Some(d)) => {
+                (relief, Some((&self.normals[n], &self.normals[d])))
+            }
             _ => (plain, None),
         }
     }
