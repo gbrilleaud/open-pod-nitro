@@ -124,4 +124,5 @@ Rien ne touche la simulation, le réseau, les replays ni les fantômes : c'est p
 
 Limites : le dessin des lettres n'est plus celui de POD (choix assumé) ; les caractères absents
 de la police ou hors lettres, chiffres et ponctuation courante gardent l'image du jeu ; les
-libellés peints dans les images de menus ne changent pas.
+libellés peints dans les images de menus ne changent pas (voir `interface-hd.md` : un pack
+d'interface les agrandit, et la police vectorielle se dessine alors par-dessus ses pages).

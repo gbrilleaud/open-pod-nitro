@@ -59,6 +59,9 @@ hash = "d4116cd5bff5499d"      # facultatif : empreinte de la page du jeu dont l
   `nitro-pack assemble` écrit le `hash` de chaque page et nomme ses fichiers
   `<chapitre>/<page>_<hash>.png` (`_n`, `_r`) : deux images homonymes ne s'écrasent pas.
 
+Le même fichier peut aussi porter des images de l'interface (menus, cockpit du HUD) :
+tables `[[picture]]` et `[[glyph_page]]`, décrites dans `interface-hd.md`.
+
 Le placement par page plutôt que par région nommée (`murco4.TGA`…) est volontaire : les
 régions ne couvrent pas toujours tout ce que les faces adressent, et une page entière laisse
 l'artiste gérer les bords de tuiles (débordement de couleur pour le filtrage bilinéaire).

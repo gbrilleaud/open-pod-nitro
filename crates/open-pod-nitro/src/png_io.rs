@@ -105,6 +105,25 @@ pub fn read_png(path: &Path) -> Result<RgbaImage, PngError> {
 
 /// Writes an image as an 8-bit RGBA PNG, creating the folders on the way.
 pub fn write_png(path: &Path, image: &RgbaImage) -> Result<(), PngError> {
+    write(path, image, png::ColorType::Rgba, image.as_bytes())
+}
+
+/// Writes an image as an 8-bit RGB PNG, its alpha dropped: what an enlarger is given.
+/// `realesrgan-ncnn-vulkan` enlarges an RGBA input's alpha apart and returns noise for many
+/// small pictures (seen on the menus' buttons), even fully opaque ones.
+pub fn write_png_rgb(path: &Path, image: &RgbaImage) -> Result<(), PngError> {
+    let bytes: Vec<u8> = (image.as_bytes().as_chunks::<4>().0.iter())
+        .flat_map(|pixel| pixel[..3].iter().copied())
+        .collect();
+    write(path, image, png::ColorType::Rgb, &bytes)
+}
+
+fn write(
+    path: &Path,
+    image: &RgbaImage,
+    color: png::ColorType,
+    bytes: &[u8],
+) -> Result<(), PngError> {
     let io = |source| PngError::Io {
         path: path.to_owned(),
         source,
@@ -118,20 +137,32 @@ pub fn write_png(path: &Path, image: &RgbaImage) -> Result<(), PngError> {
         image.width() as u32,
         image.height() as u32,
     );
-    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_color(color);
     encoder.set_depth(png::BitDepth::Eight);
     let encode = |source| PngError::Encode {
         path: path.to_owned(),
         source,
     };
     let mut writer = encoder.write_header().map_err(encode)?;
-    writer.write_image_data(image.as_bytes()).map_err(encode)?;
+    writer.write_image_data(bytes).map_err(encode)?;
     writer.finish().map_err(encode)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_rgb_picture_reads_back_opaque() {
+        let mut image = RgbaImage::filled(2, 1, [10, 20, 30, 0]);
+        image.row_mut(0)[1] = [200, 100, 50, 128];
+        let path = std::env::temp_dir().join("open-pod-nitro-png-rgb.png");
+        write_png_rgb(&path, &image).unwrap();
+        let back = read_png(&path).unwrap();
+        assert_eq!(back.get(0, 0), [10, 20, 30, 255]);
+        assert_eq!(back.get(1, 0), [200, 100, 50, 255]);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn a_picture_survives_a_round_trip() {

@@ -62,3 +62,77 @@ fn every_page_is_redrawn_larger() {
     let redrawn = &pages[&(hud.chapters[0].name.clone(), 0)];
     assert_eq!(panel.get(20, 20), redrawn.get(81, 81));
 }
+
+/// An interface pack's page: under the original look the pack's page whole; under the vector
+/// font its pictures kept (the panel's texel is the pack's) and its letters redrawn; a page of
+/// another size brought to the vector font's.
+#[test]
+fn an_interface_page_lies_under_the_vector_font() {
+    use open_pod_mesh::RgbaImage;
+    use open_pod_nitro::font_pages_on;
+    use open_pod_nitro::fonts::Pages;
+    let Some([hud, _]) = files() else {
+        return;
+    };
+    let key = (hud.chapters[0].name.clone(), 0);
+    let marked = [1, 2, 3, 255];
+    let base = |side| Pages::from([(key.clone(), RgbaImage::filled(side, side, marked))]);
+
+    let (pages, _) = font_pages_on(&hud, &FontSettings::default(), base(1024));
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[&key].get(81, 81), marked);
+
+    let vector = FontSettings {
+        style: FontStyle::Vector,
+        ..FontSettings::default()
+    };
+    for side in [1024, 2048] {
+        let (pages, notes) = font_pages_on(&hud, &vector, base(side));
+        assert!(notes.is_empty(), "{notes:?}");
+        let page = &pages[&key];
+        assert_eq!((page.width(), page.height()), (1024, 1024));
+        assert_eq!(page.get(81, 81), marked, "side {side}");
+    }
+}
+
+/// An interface pack finds a glyph page by chapter, page and hash; another hash leaves the
+/// game's page.
+#[test]
+fn an_interface_pack_matches_glyph_pages_by_hash() {
+    use open_pod_mesh::RgbaImage;
+    use open_pod_nitro::texture_pack::{Manifest, TexturePack};
+    use open_pod_nitro::ui_pack::{GlyphPageEntry, glyph_page_hash};
+    let Some([hud, _]) = files() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("nitro-ui-glyphs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    open_pod_nitro::png_io::write_png(&dir.join("p.png"), &RgbaImage::filled(512, 512, [9; 4]))
+        .unwrap();
+    let chapter = &hud.chapters[0];
+    let hash = glyph_page_hash(&original_page(&chapter.chapter, 0).unwrap());
+    let pack = |hash: String| {
+        let manifest = Manifest {
+            name: "ui".to_owned(),
+            scale: 2,
+            pages: Vec::new(),
+            pictures: Vec::new(),
+            glyph_pages: vec![GlyphPageEntry {
+                chapter: chapter.name.to_uppercase(),
+                page: 0,
+                image: "p.png".into(),
+                scale: None,
+                hash: Some(hash),
+            }],
+        };
+        TexturePack::new(&dir, manifest).unwrap()
+    };
+    let (pages, notes) = pack(hash).hd_glyph_pages(&hud);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[&(chapter.name.clone(), 0)].get(0, 0), [9; 4]);
+    let (pages, _) = pack("0".repeat(16)).hd_glyph_pages(&hud);
+    assert!(pages.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}

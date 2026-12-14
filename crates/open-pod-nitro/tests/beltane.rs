@@ -149,6 +149,8 @@ fn a_test_pack_replaces_a_route_page() {
             roughness: None,
             hash: None,
         }],
+        pictures: Vec::new(),
+        glyph_pages: Vec::new(),
     };
     let pack = TexturePack::new(&dir, manifest).unwrap();
     let hd = pack

@@ -1,0 +1,202 @@
+# Interface HD : images des menus et cockpit en course
+
+Statut : **implémenté, testé, pack généré et vu en jeu sur captures** (14/12/2026, POD Gold GOG,
+2560×1440). Désactivé par défaut. Branche `feature/nitro-menus-hud`.
+
+## Ce que le jeu dessine, et comment
+
+| Élément | Nature | Source | Traitement Nitro |
+| --- | --- | --- | --- |
+| Fonds et boutons des menus, libellés fixes (« UN JOUEUR », « OPTIONS »…), aperçus des pistes et voitures, écran de chargement | **images** RGB opaques | fichiers `.IMG` de `BINARY/MIMG` (un dossier par langue + aperçus), `open_pod_formats::picture` | remplacées par le pack (`[[picture]]`) |
+| Cockpit en course : panneaux, cadrans, jauges de vitesse et de rapport, **silhouette de la voiture et marques de dégâts**, pastilles de la carte, chiffres et lettres du HUD | **pages de glyphes** palettisées, index 0 transparent | `HABILAGE.BP3` (pages `habille.PAG` 0 à 3, `polka.PAG` 0) | remplacées par le pack (`[[glyph_page]]`), alpha refait à part |
+| Textes variables des menus (nom de voiture, stats, records) | pages de glyphes | `FNT_MENU.BP3` (`Gothic3.pag` 0 à 2) | idem ; la police vectorielle (`docs/nitro/fonts.md`) peut se dessiner par-dessus |
+| Tracé de la carte en course | **traits** en code (`GpuHud::draw`, `draw_line_ex`, épaisseur = 1 pixel de la grille 640×480) | lignes de conduite de la piste | inchangé (voir Limites) |
+| Jauge du nitro | **rectangles** en code (`apps/game/src/nitro.rs`) | — | inchangée : déjà tracée à la résolution de la fenêtre |
+| Teintes et lignes des graphes des menus | rectangles en code (`GpuMenu::draw`) | — | inchangés |
+
+Tout est placé sur la grille 640×480 du jeu, agrandie à la fenêtre (`layout`, `layout_placement`).
+Une image HD est dessinée **au même endroit et à la même taille** : seul le nombre de texels
+change (rectangle source multiplié par le rapport de taille). Les rectangles et traits codés
+sont déjà nets à toute résolution (alignés sur les axes) ; le flou constaté par Guillaume venait
+des images, agrandies texel pour texel.
+
+## Format du pack
+
+Le même `pack.toml` que les textures (`docs/nitro/hd-texture-packs.md`), avec deux tables de
+plus ; un même dossier peut porter pistes, voitures et interface.
+
+```toml
+name = "Interface x4 (realesrgan-x4plus-anime)"
+scale = 4
+
+[[picture]]                         # une image de menu
+hash = "48bd6f98f10f804e"           # empreinte de l'image du jeu (largeur, hauteur, pixels RGB)
+width = 640                         # taille de l'image du jeu
+height = 480
+image = "pictures/48bd6f98f10f804e.png"   # scale × la taille, opaque
+source = "French/0.img #6"          # facultatif, pour les humains
+# scale = 2                         # facultatif, si ce n'est pas celle du pack
+
+[[glyph_page]]                      # une page de police (HUD ou menus)
+chapter = "habille.PAG"             # chapitre, tel que le fichier le nomme (casse indifférente)
+page = 0
+hash = "…"                          # facultatif : empreinte RGBA de la page du jeu
+image = "glyphs/hud_habille_pag_00.png"   # scale × 256, RGBA, transparent hors dessin
+```
+
+- Une image de menu est trouvée par **son empreinte seule** : les écrans existent dans un dossier
+  par langue et plusieurs fichiers partagent des images (792 images distinctes pour 84 fichiers
+  dans POD Gold GOG). Une image absente du pack garde celle du jeu.
+- Une page de police avec `hash` ne remplace qu'une page de mêmes texels (autre édition du jeu :
+  page d'origine gardée).
+- Une image de mauvaise taille ou illisible est journalisée ; l'image du jeu reste.
+- Filtrage : images HD en trilinéaire (mipmaps, car presque toujours réduites : ×4 dessiné à
+  ×2,25 en 1080p, ×3 en 1440p) ; images du jeu au plus proche, comme avant.
+
+### Activer
+
+Dans `nitro.toml` (dossier de sauvegarde), indépendamment du pack des pistes :
+
+```toml
+[interface]
+pack = "C:/Users/gbril/Documents/pod-fork/nitro-work/packs/ui-hd/anime"   # absolu ou relatif au dossier de sauvegarde
+```
+
+Sans `[interface]`, rien ne change. Le réglage vaut au prochain chargement des menus (démarrage)
+ou de la course. Avec `[fonts] style = "vector"`, la police vectorielle redessine ses lettres
+par-dessus les pages du pack (les panneaux et cadrans restent ceux du pack).
+
+### Transparence du HUD (pas de halo)
+
+Les pages du HUD sont transparentes autour des dessins (index 0, noir). Agrandies telles quelles,
+le noir déborde sur les contours (halo sombre) et l'agrandisseur invente des fantômes dans le
+transparent. La chaîne :
+
+1. `interface-export` écrit chaque page avec ses texels transparents **colorés par leurs voisins**
+   (`ui_pack::bleed`, 16 passes) et, à part, **sa couverture en gris** (`ui_pack::alpha_mask`).
+2. Real-ESRGAN agrandit les deux.
+3. `interface-assemble` refait l'alpha (`ui_pack::with_alpha`) : la couverture agrandie, raidie
+   autour de 50 % (`--sharpness`, 2 par défaut : bord net mais lissé), forcée à 0 là où le texel
+   du jeu et ses 8 voisins sont transparents (pas de fantôme hors du dessin) et à 255 là où ils
+   sont tous dessinés (pas de trou). Les couleurs saignées restent sous l'alpha : le filtrage
+   bilinéaire ne ramène pas de noir sur les bords.
+
+## L'outil `nitro-pack`
+
+```sh
+nitro-pack --data DATA interface-export --out work/export
+# Real-ESRGAN sur work/export/{pictures,glyphs,glyph-alpha}, un lot par taille d'image (voir piège)
+nitro-pack interface-assemble --export work/export --from work/x4 --scale 4 --out packs/ui-hd/anime
+```
+
+- `interface-export` (données du jeu) : `pictures/<hash>.png` (chaque image distincte de tous les
+  `.IMG`), `glyphs/` et `glyph-alpha/` (`hud_…` et `menu_…`), `interface.toml` (gabarit des
+  entrées). `PRGS.IMG` et `PRGS512.IMG` ne sont pas au format des menus : ignorés (journalisés).
+- `interface-assemble` (fichiers seuls, sans données) : vérifie les tailles, **écarte toute image
+  agrandie qui s'écarte de l'originale** une fois réduite (écart moyen des couleurs >
+  `--max-deviation`, 0,08 par défaut ; `ui_pack::deviation`) : elle garde alors l'image du jeu ;
+  une couverture agrandie défaillante cède la place à celle du jeu lissée. Un `pack.toml` déjà là
+  garde ses pages de pistes et voitures.
+
+**Pièges Real-ESRGAN** (`realesrgan-ncnn-vulkan`, build 2022-04-24), constatés sur les 792
+images de menus, chacun produisant du bruit ou des morceaux d'autres images :
+
+1. **une entrée RGBA** (même entièrement opaque) : l'alpha est agrandi à part et beaucoup de
+   petites images (boutons de 202×32, icônes de 9×9) sortent en bruit, même seules ;
+   `interface-export` écrit donc des PNG **RGB** (`png_io::write_png_rgb`) ;
+2. **un dossier qui mélange des tailles** (`-i dossier -o dossier`) : la plupart des sorties sont
+   fausses, même en RGB et avec `-j 1:1:1`. Le script hors dépôt
+   `pod-fork/nitro-work/ui-hd-work/esrgan.sh` range les images par taille (191 tailles) et lance
+   un lot par taille.
+
+Le contrôle d'écart d'`interface-assemble` reste en garde-fou. Les packs des pistes et voitures
+(pages RGB de même taille par chapitre) ne sont pas concernés.
+
+## Packs générés (hors dépôt, images dérivées du jeu : ni versionnées ni distribuées)
+
+`C:\Users\gbril\Documents\pod-fork\nitro-work\packs\ui-hd\` :
+
+| Dossier | Modèle Real-ESRGAN | Contenu |
+| --- | --- | --- |
+| `anime/` | `realesrgan-x4plus-anime` | 777 images de menus sur 792, 8 pages de glyphes sur 8, 217 Mo |
+| `x4plus/` | `realesrgan-x4plus` | 781 images sur 792, 8 pages sur 8, 259 Mo |
+
+Images écartées par le contrôle d'écart (gardent celle du jeu) : surtout des icônes de 9×9 et
+11×12 (boutons radio, pastilles) que Real-ESRGAN rend noires, et quelques petites images
+contrastées. Écart médian des images retenues : 0,03.
+
+Génération (RTX 5070) : export 4 s ; Real-ESRGAN par taille 296 s (`anime`) et 538 s (`x4plus`),
+surtout l'initialisation Vulkan de chacun des 191 lots ; `interface-assemble` ~5 s.
+
+Le choix du modèle est laissé à Guillaume : les deux packs restent disponibles, il suffit de
+changer `[interface] pack`.
+
+## Résultats et captures
+
+Captures hors dépôt (images du jeu) dans `C:\Users\gbril\Documents\pod-fork\nitro-captures\`,
+course sur Beltane (AV1, 3 adversaires, dégâts globaux, 900 pas) et menus, en 2560×1440 :
+
+| Fichier | Contenu |
+| --- | --- |
+| `ui-hd-cockpit-origine-anime-x4plus-animevectoriel.png` | cockpit (vitesse, rapport, jauges ; panneau des dégâts et carte), 4 versions côte à côte |
+| `ui-hd-cockpit-zoom-compteur.png`, `ui-hd-cockpit-zoom-degats.png` | zooms ×2 au plus proche |
+| `ui-hd-course-2560x1440-{orig,anime,x4plus,anime-vector}.png` | images entières |
+| `ui-hd-menu-principal-…`, `ui-hd-menu-voiture-…`, `ui-hd-menu-3-…` | menus 0, 24 et 3, origine / anime / x4plus |
+| `ui-hd-menu{0,24}-2560x1440-{orig,anime,x4plus}.png` | menus entiers |
+
+Constats (vus sur captures, pas en mouvement) :
+
+- Journal : `interface pack glyph pages: habille.PAG 0…3, polka.PAG 0` en course, `Gothic3.pag
+  0…2` et `792 menu pictures` aux menus ; aucun avertissement.
+- **Cockpit** : panneaux, vis, cadres et chiffres du compteur et du rapport nettement plus nets,
+  contours lisses, **sans halo** autour des dessins transparents ; mise en page identique au
+  pixel près. La silhouette bleue de la voiture (traits droits de 1 texel) change peu : elle
+  était déjà nette, agrandie au plus proche.
+- **Menus** : libellés peints (« UN JOUEUR », « MULTI JOUEURS », « VOITURE ») nets à 1440p ;
+  `anime` lisse beaucoup la rouille et les textures (aspect peint), `x4plus` garde plus de grain
+  mais un peu de bruit. **Choix subjectif laissé à Guillaume** : les deux packs restent
+  disponibles.
+- `anime` + police vectorielle : panneaux du pack, chiffres redessinés.
+
+## Points d'intégration au code amont
+
+- `crates/open-pod-render/src/menu.rs` : type `HdPictures` (fonction qui donne l'image HD d'une
+  `Picture`), paramètre de plus à `GpuMenu::upload_with` (déjà propre à Nitro) ; chaque image
+  garde sa taille du jeu et son rapport de texels (`Sprite`). Sans pack : comportement amont.
+- `crates/open-pod-render/src/hud.rs` : inchangé (`GlyphPages` existait pour les polices).
+- `apps/game/src/nitro.rs` : `hd_pictures`, `interface_pack`, `glyph_pages` (pack puis police) ;
+  `apps/game/src/menus.rs` : un argument.
+- `crates/open-pod-nitro` : `ui_pack.rs` (format, empreintes, saignement, alpha, écart),
+  `texture_pack.rs` (`Manifest::pictures`, `Manifest::glyph_pages`, `TexturePack::root`,
+  erreur `PictureSize`, `Fnv`), `fonts.rs` (`font_pages_on`), `config.rs` (`[interface]`).
+- `apps/nitro-pack/src/interface.rs` : les deux sous-commandes.
+
+Purement visuel : rien ne touche la simulation, le réseau, les replays ni les fantômes.
+
+## Tests
+
+- Sans données : empreinte d'image, saignement, alpha borné au dessin, écart (bruit / agrandi),
+  lecture d'un pack d'images par empreinte (taille fausse = erreur), `[interface]` dans
+  `nitro.toml`.
+- Avec données (`OPEN_POD_DATA_DIR`) : page du pack sous la police d'origine et sous la police
+  vectorielle (y compris page de 2048 ramenée à 1024), correspondance des pages par empreinte.
+
+## Validation manuelle
+
+1. `[interface] pack = ".../packs/ui-hd/anime"`, lancer le jeu : menus (principal, choix de la
+   voiture et de la piste, options, records), écran de chargement.
+2. Course : cockpit (vitesse, rapport, jauges), silhouette et marques de dégâts (avec dégâts),
+   carte, classement ; écran partagé (HUD à demi-taille).
+3. Refaire avec `x4plus`, puis sans `[interface]` : rendu identique à open-pod.
+
+## Limites
+
+- Les images sont devinées par un agrandisseur : textes peints plus nets mais parfois arrondis,
+  textures rouillées lissées ; à juger par Guillaume.
+- Tracé de la carte non lissé (traits aliasés, comme l'original) ; un lissage demanderait du MSAA
+  ou des traits antialiasés : non fait (petit, et hors des plaintes).
+- Mémoire : une image de fond 640×480 en ×4 occupe ~26 Mo de texture avec mipmaps ; les aperçus
+  de pistes et voitures (chargés au démarrage des menus) sont agrandis aussi.
+- Non vérifié : autres langues que le français (mêmes empreintes attendues pour les images
+  communes, les autres images de leur dossier sont aussi dans l'export), POD Platinum, Linux et
+  macOS.

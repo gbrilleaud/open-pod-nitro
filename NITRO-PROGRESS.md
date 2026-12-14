@@ -220,6 +220,21 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      clippy `-D warnings` OK, 920 tests sans données ; avec données 902 + les 18 échecs de la
      baseline. Non testé : écran partagé, écrans de records et de résultats avec la police ;
      packaging non exécuté (scripts Linux/macOS).
+  8. interface HD (14/12/2026, `feature/nitro-menus-hud` sur `feature/nitro-essai`) : images des
+     menus (792 images distinctes des `.IMG`, repérées par empreinte) et pages de glyphes des
+     polices, dont tout le cockpit du HUD (panneaux, cadrans, silhouette des dégâts), remplacées
+     par un pack : `[[picture]]` / `[[glyph_page]]` dans `pack.toml`, `[interface] pack` dans
+     `nitro.toml` (désactivé par défaut, à part des textures). Transparence du HUD refaite à part
+     (couleurs saignées + couverture agrandie, re-seuillée, bornée au dessin : pas de halo).
+     `nitro-pack interface-export` / `interface-assemble` (contrôle d'écart qui écarte les
+     sorties ratées de l'agrandisseur). Deux pièges de `realesrgan-ncnn-vulkan` trouvés et
+     contournés : entrée RGBA et dossier de tailles mêlées → bruit. Packs hors dépôt
+     `pod-fork/nitro-work/packs/ui-hd/{anime,x4plus}` (choix du modèle laissé à Guillaume),
+     captures `pod-fork/nitro-captures/ui-hd-*.png` (2560×1440). Doc
+     `docs/nitro/interface-hd.md`. Workspace : fmt OK, clippy `-D warnings` OK, 936 tests
+     sans données ; avec données 918 + les 18 échecs de la baseline. Non fait : tracé de la
+     carte antialiasé, autres langues, Platinum, écran partagé ; validation en mouvement par
+     Guillaume ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

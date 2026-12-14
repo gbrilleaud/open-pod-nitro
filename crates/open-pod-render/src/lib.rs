@@ -33,7 +33,7 @@ pub use gpu::{
     CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
 };
 pub use hud::{GlyphPages, GpuHud, layout_placement, layout_scale};
-pub use menu::{GpuMenu, menu_viewport};
+pub use menu::{GpuMenu, HdPictures, menu_viewport};
 pub use particles::{GpuParticles, ParticleSprite};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
