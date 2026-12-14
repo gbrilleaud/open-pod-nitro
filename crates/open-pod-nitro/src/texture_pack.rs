@@ -327,6 +327,104 @@ pub fn normals_from_brightness(image: &RgbaImage, strength: f32) -> RgbaImage {
     out
 }
 
+/// Brightness of each pixel, 0 to 1, row after row.
+fn luma(image: &RgbaImage) -> Vec<f32> {
+    (0..image.height())
+        .flat_map(|y| (0..image.width()).map(move |x| image.get(x, y)))
+        .map(|[red, green, blue, _]| {
+            (0.299 * f32::from(red) + 0.587 * f32::from(green) + 0.114 * f32::from(blue)) / 255.0
+        })
+        .collect()
+}
+
+/// The mean over a square `2 × radius + 1` across, edges clamped: two passes of running sums.
+fn box_blur(values: &[f32], width: usize, height: usize, radius: usize) -> Vec<f32> {
+    if radius == 0 {
+        return values.to_vec();
+    }
+    let span = (2 * radius + 1) as f32;
+    // One pass along `count` lines of `len` values; `index(line, i)` places a value.
+    let pass = |input: &[f32], len: usize, count: usize, index: &dyn Fn(usize, usize) -> usize| {
+        let mut out = vec![0.0; input.len()];
+        for line in 0..count {
+            // Positions shifted by `radius`, so that the window never goes below zero.
+            let get =
+                |shifted: usize| input[index(line, shifted.saturating_sub(radius).min(len - 1))];
+            let mut sum: f32 = (0..=2 * radius).map(get).sum();
+            for i in 0..len {
+                out[index(line, i)] = sum / span;
+                sum += get(i + 2 * radius + 1) - get(i);
+            }
+        }
+        out
+    };
+    let across = pass(values, width, height, &|row, col| row * width + col);
+    pass(&across, height, width, &|col, row| row * width + col)
+}
+
+/// Tangent-space normals (OpenGL, green up) for a detailed colour picture, such as an AI
+/// enlargement: the height is the brightness smoothed over `smooth` texels, less its mean over
+/// `flatten` texels (0: kept whole), so that the light painted into the picture (dark corners,
+/// glows) does not tilt whole panels while cracks, joints and rivets stand out; `strength` the
+/// slope per unit of height across a texel. Sobel gradients.
+#[must_use]
+pub fn normals_from_detail(
+    image: &RgbaImage,
+    strength: f32,
+    smooth: usize,
+    flatten: usize,
+) -> RgbaImage {
+    let (width, height) = (image.width(), image.height());
+    let brightness = luma(image);
+    let mut heights = box_blur(&brightness, width, height, smooth);
+    if flatten > 0 {
+        let broad = box_blur(&brightness, width, height, flatten);
+        for (fine, broad) in heights.iter_mut().zip(broad) {
+            *fine -= broad;
+        }
+    }
+    // The height at a neighbour, `dx`/`dy` in -1..=1, edges clamped.
+    let at = |col: usize, row: usize, dx: i8, dy: i8| {
+        let col = col.saturating_add_signed(dx.into()).min(width - 1);
+        let row = row.saturating_add_signed(dy.into()).min(height - 1);
+        heights[row * width + col]
+    };
+    let mut out = RgbaImage::filled(width, height, FLAT_NORMAL);
+    for row in 0..height {
+        for (col, pixel) in out.row_mut(row).iter_mut().enumerate() {
+            let h = |dx, dy| at(col, row, dx, dy);
+            let across =
+                (h(1, -1) + 2.0 * h(1, 0) + h(1, 1) - h(-1, -1) - 2.0 * h(-1, 0) - h(-1, 1)) / 8.0;
+            let down =
+                (h(-1, 1) + 2.0 * h(0, 1) + h(1, 1) - h(-1, -1) - 2.0 * h(0, -1) - h(1, -1)) / 8.0;
+            let normal = [-across * strength, down * strength, 1.0];
+            let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let encode = |v: f32| ((v / length * 0.5 + 0.5) * 255.0).round() as u8;
+            *pixel = [encode(normal[0]), encode(normal[1]), encode(normal[2]), 255];
+        }
+    }
+    out
+}
+
+/// `enlarged` (an enlargement of `original` by `scale`) with the game's colour key kept: pure
+/// black where the original's texel is pure black (faces drop those texels), never pure black
+/// elsewhere. An AI enlargement blurs both ways.
+#[must_use]
+pub fn keep_color_key(enlarged: &RgbaImage, original: &RgbaImage, scale: usize) -> RgbaImage {
+    let mut out = enlarged.clone();
+    for y in 0..out.height() {
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let [red, green, blue, _] = original.get(x / scale, y / scale);
+            if red == 0 && green == 0 && blue == 0 {
+                *pixel = [0, 0, 0, 255];
+            } else if pixel[..3] == [0, 0, 0] {
+                *pixel = [1, 1, 1, 255];
+            }
+        }
+    }
+    out
+}
+
 /// Copies `picture` into `target` from row `top`, at the left edge.
 fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
     for y in 0..picture.height() {
@@ -545,5 +643,38 @@ mod tests {
             Err(PackError::Png(_))
         ));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detail_normals_ignore_broad_light_and_follow_cracks() {
+        // A left-to-right glow with a dark crack across the middle row.
+        let mut image = RgbaImage::filled(64, 64, [0; 4]);
+        for y in 0..64 {
+            for (x, pixel) in image.row_mut(y).iter_mut().enumerate() {
+                let v = if y == 32 { 20 } else { 100 + x as u8 * 2 };
+                *pixel = [v, v, v, 255];
+            }
+        }
+        let normals = normals_from_detail(&image, 8.0, 0, 8);
+        // Away from the crack and the edges the broad glow leaves the normal nearly straight.
+        let [_, _, z, _] = normals.get(30, 10);
+        assert!(z > 245, "{z}");
+        // Above the crack (it lies lower down the picture) the surface tilts down towards it.
+        let [_, above, _, _] = normals.get(30, 31);
+        let [_, below, _, _] = normals.get(30, 33);
+        assert!(above < 128 && below > 128, "{above} {below}");
+    }
+
+    #[test]
+    fn the_color_key_survives_an_enlargement() {
+        let mut original = RgbaImage::filled(2, 1, [50, 60, 70, 255]);
+        original.row_mut(0)[0] = [0, 0, 0, 255];
+        let enlarged = RgbaImage::filled(4, 2, [3, 0, 0, 255]);
+        let mut blacked = enlarged.clone();
+        blacked.row_mut(1)[3] = [0, 0, 0, 255];
+        let kept = keep_color_key(&blacked, &original, 2);
+        assert_eq!(kept.get(1, 1), [0, 0, 0, 255]);
+        assert_eq!(kept.get(2, 0), [3, 0, 0, 255]);
+        assert_eq!(kept.get(3, 1), [1, 1, 1, 255]);
     }
 }

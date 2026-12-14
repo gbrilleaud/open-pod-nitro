@@ -175,6 +175,11 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
 - Suite, dans l'ordre :
   1. validation manuelle du nitro (`docs/nitro/catch-up-nitro.md`) ;
   2. retour de Guillaume sur l'allure de la flamme et de la fumée en jeu ;
+  3 bis. pack HD Real-ESRGAN (14/12/2026, `feature/nitro-hd-render`) : outil local hors dépôt
+     (`pod-fork/tools/realesrgan`), `nitro-pack assemble` (couleur clé, normales du détail),
+     lumière du relief au-dessus de l'œil ; workspace OK, 912 tests sans données, avec données
+     894 + 18 échecs de la baseline. Pack et captures hors dépôt (`pod-fork/nitro-work`,
+     `pod-fork/nitro-captures`). Suite : voiture HD (lot 4) par la même chaîne ;
   3. lot 3 fait (14/12/2026) : workspace fmt/clippy OK, 910 tests sans données ; avec
      données 892 + les 18 échecs de la baseline. Suite : matériaux HD réels (décision et
      éventuelles dépenses : Guillaume), touche de bascule en course, visionneuse ;

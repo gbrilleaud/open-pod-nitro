@@ -116,7 +116,8 @@ textures du jeu.
   position et des UV (« cotangent frame ») ; aucun maillage n'est modifié. L'éclairage du jeu
   reste celui des couleurs de sommets ; le relief le module par
   `1 + relief × (dot(N_relief, œil) − dot(N_face, œil))`, borné à [0,4 ; 1,6] : 1 exactement sur
-  une normale plate. Lumière venant de l'œil : le relief se lit en se déplaçant.
+  une normale plate. La lumière du relief vient d'au-dessus de l'œil (le haut de la vue), comme
+  des plafonniers du tunnel : une fissure ou un joint a un côté éclairé et un côté ombré.
 - La rugosité des packs est lue mais pas encore utilisée par le rendu.
 
 ### Comparaison des trois versions (Beltane, départ et tunnel)
@@ -144,6 +145,37 @@ Constats sur les captures du 14/12/2026 (non versionnées : images du jeu) :
 - un agrandissement lissé d'une page de 256 px n'apporte **aucun détail** : le gain HD viendra
   des matériaux retravaillés (Blender / Material Maker, ou un agrandisseur dédié — à décider par
   Guillaume, éventuel coût) ; les normales devinées de la luminosité ne servent qu'à tester.
+
+### Pack HD par agrandisseur IA local (Real-ESRGAN)
+
+Statut : **fait et vu en jeu sur captures** (14/12/2026), avec l'accord de Guillaume.
+
+Outil : `realesrgan-ncnn-vulkan` (Real-ESRGAN, licence BSD-3, build officiel 2022-04-24 de
+xinntao/Real-ESRGAN), local, sur la carte graphique via Vulkan, gratuit. Installé hors du
+dépôt dans `pod-fork/tools/realesrgan` ; il n'est ni versionné ni distribué.
+
+```sh
+nitro-pack export --track BELTANE --out work/export          # les 5 pages du jeu en PNG
+realesrgan-ncnn-vulkan -i work/export/n_beltan -o work/esrgan -n realesrgan-x4plus -s 4 -f png
+nitro-pack assemble --track BELTANE --from work/esrgan --out work/packs/beltane-hd
+```
+
+`assemble` relit les pages agrandies (`NN.png`) et :
+
+- rétablit la couleur clé du jeu (noir pur des texels transparents) que l'agrandissement brouille
+  (`texture_pack::keep_color_key`) ;
+- dessine les normales du relief à partir du détail agrandi (`texture_pack::normals_from_detail`) :
+  luminosité lissée sur `--smooth` texels (1), moins sa moyenne sur `--flatten` texels (24) pour
+  ne pas lire les dégradés de lumière peints comme des pentes, gradients de Sobel, pente
+  `--strength` (24 par défaut, réglé sur captures).
+
+Constats : les murs du tunnel (panneaux, rivets, rouille, grilles) gagnent nettement en détail ;
+la chaussée reste douce de près (la page d'origine est floue), mais fissures et veinage ont un
+relief visible avec la lumière d'au-dessus. Coût : 5 pages agrandies en ~4 s sur RTX 5070.
+
+Limites : les normales sont devinées de la luminosité (un creux sombre est lu comme un creux, ce
+qui est juste pour les fissures et joints, faux pour une tache sombre) ; des normales peintes
+ou cuites sous Blender feraient mieux.
 
 ### Reste à vérifier
 

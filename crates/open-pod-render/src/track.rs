@@ -112,8 +112,9 @@ out vec4 finalColor;
 in vec3 fragView;
 uniform sampler2D texture2;
 uniform float relief;
-// The light's change across the relief, the light coming from the eye: 1 on a flat normal.
-// The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
+// The light's change across the relief: 1 on a flat normal. The light comes from above the
+// eye (the view's up), as from a tunnel's ceiling lamps, so that a crack or a joint has a lit
+// and a shaded side whichever way it runs. The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
 // frame), so the meshes need no tangents; the face's own normal from those of the place.
 float reliefShade() {
     vec3 dpx = dFdx(fragView);
@@ -133,7 +134,8 @@ float reliefShade() {
     // Pictures are stored top row first: their green points up, against growing V.
     vec3 m = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
     vec3 bumped = normalize(mat3(t * scale, b * scale, n) * vec3(m.x, -m.y, m.z));
-    return clamp(1.0 + relief * (dot(bumped, eye) - dot(n, eye)), 0.4, 1.6);
+    vec3 light = normalize(eye + vec3(0.0, 1.5, 0.0));
+    return clamp(1.0 + relief * (dot(bumped, light) - dot(n, light)), 0.3, 1.7);
 }
 #endif
 // Glide (PODX3DFX): above the plain colour the light adds grey, 4 per row of 1/32.

@@ -9,6 +9,10 @@
 //!   and normals guessed from their brightness. Not artwork: a test resource made from the
 //!   player's own copy of the game, never to be shared.
 //!
+//! - `assemble`: a pack from pages enlarged by another tool (an AI upscaler such as
+//!   Real-ESRGAN, run locally on `export`'s pages): the game's colour key restored, relief
+//!   normals drawn from the enlarged detail.
+//!
 //! Everything written comes from the game's data: keep it out of the repository and of any
 //! release.
 
@@ -103,6 +107,30 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Make a pack from enlarged pages (`NN.png`, as `export` names them), with relief normals.
+    Assemble {
+        /// Track, by file name.
+        #[arg(long, default_value = "BELTANE")]
+        track: String,
+        /// Chapter, by name [default: the route's].
+        #[arg(long)]
+        chapter: Option<String>,
+        /// Folder of the enlarged pages; pages missing there keep the game's.
+        #[arg(long)]
+        from: PathBuf,
+        /// How steep the relief is.
+        #[arg(long, default_value_t = 24.0)]
+        strength: f32,
+        /// Texels the height is smoothed over (noise), 0 for none.
+        #[arg(long, default_value_t = 1)]
+        smooth: usize,
+        /// Texels of the broad light painted in the pages, taken out of the height; 0 keeps it.
+        #[arg(long, default_value_t = 24)]
+        flatten: usize,
+        /// Folder to write the pack to.
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -188,6 +216,24 @@ fn main() -> Result<()> {
                 (0..chapter_data.page_count()).collect()
             };
             reference(&name, chapter_data, &pages, scale, strength, &out)?;
+        }
+        Command::Assemble {
+            track,
+            chapter,
+            from,
+            strength,
+            smooth,
+            flatten,
+            out,
+        } => {
+            let track = load_track(&data, variant, &track)?;
+            let (name, chapter) = pick(&track, chapter.as_deref())?;
+            let relief = Relief {
+                strength,
+                smooth,
+                flatten,
+            };
+            assemble(&name, chapter, &from, relief, &out)?;
         }
     }
     Ok(())
@@ -397,6 +443,89 @@ fn reference(
     log::info!(
         "test pack of {} pages of {name} written to {}",
         pages.len(),
+        out.display()
+    );
+    Ok(())
+}
+
+/// How `assemble` draws relief from the enlarged pages.
+#[derive(Clone, Copy, Debug)]
+struct Relief {
+    strength: f32,
+    smooth: usize,
+    flatten: usize,
+}
+
+fn assemble(
+    name: &str,
+    chapter: &TextureChapter,
+    from: &Path,
+    relief: Relief,
+    out: &Path,
+) -> Result<()> {
+    let atlas = TextureAtlas::from_chapter(Some(chapter));
+    let size = atlas.image().width();
+    let stem = file_stem(name);
+    let mut scale = None;
+    let mut pages = Vec::new();
+    for page in 0..atlas.page_count() {
+        let source = from.join(format!("{page:02}.png"));
+        if !source.is_file() {
+            continue;
+        }
+        let enlarged = open_pod_nitro::png_io::read_png(&source)
+            .with_context(|| format!("reading {}", source.display()))?;
+        let page_scale = enlarged.width() / size;
+        if enlarged.width() != size * page_scale || enlarged.height() != enlarged.width() {
+            bail!(
+                "{}: {}×{} is not a square multiple of {size}",
+                source.display(),
+                enlarged.width(),
+                enlarged.height()
+            );
+        }
+        if *scale.get_or_insert(page_scale) != page_scale {
+            bail!("{}: every page must be enlarged as much", source.display());
+        }
+        let original = page_image(&atlas, page);
+        let color = open_pod_nitro::texture_pack::keep_color_key(&enlarged, &original, page_scale);
+        let normal = open_pod_nitro::texture_pack::normals_from_detail(
+            &color,
+            relief.strength,
+            relief.smooth,
+            relief.flatten,
+        );
+        let (color_file, normal_file) = (
+            PathBuf::from(format!("{stem}/{page:02}.png")),
+            PathBuf::from(format!("{stem}/{page:02}_n.png")),
+        );
+        write_png(&out.join(&color_file), &color)?;
+        write_png(&out.join(&normal_file), &normal)?;
+        pages.push(PageEntry {
+            chapter: name.to_owned(),
+            page,
+            color: Some(color_file),
+            normal: Some(normal_file),
+            roughness: None,
+        });
+    }
+    let Some(scale) = scale else {
+        bail!("no enlarged page (00.png, 01.png…) in {}", from.display());
+    };
+    let scale = u32::try_from(scale)?;
+    if !(scale.is_power_of_two() && (2..=MAX_SCALE).contains(&scale)) {
+        bail!("pages enlarged ×{scale}: 2, 4 or 8");
+    }
+    let manifest = Manifest {
+        name: format!("{name}, enlarged x{scale}"),
+        scale,
+        pages,
+    };
+    std::fs::write(out.join(MANIFEST), toml::to_string(&manifest)?)?;
+    std::fs::write(out.join("LISEZMOI.txt"), NOTICE)?;
+    log::info!(
+        "pack of {} pages of {name} written to {}",
+        manifest.pages.len(),
         out.display()
     );
     Ok(())
