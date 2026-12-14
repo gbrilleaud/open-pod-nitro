@@ -40,6 +40,12 @@
 enabled = true                # false : pas de nitro, courses d'origine
 key = "Space"                 # touche du nitro : "Space", "Enter", "Tab", une lettre ("N"),
                               # "F10"… (noms de controls.toml ; pas une touche de conduite)
+pad_button = "B"              # bouton de manette du nitro, sur toute manette branchée (noms
+                              #   Xbox de controls.toml) : "A", "B", "X", "Y", "LB", "RB",
+                              #   "LT", "RT", "LS", "RS" (sticks enfoncés), "Up", "Down",
+                              #   "Left", "Right" (croix) ; "none" : pas de bouton. Pas "Back"
+                              #   ni "Start" (caméra, pause). Un bouton déjà lié à la conduite
+                              #   de cette manette (Options > Commandes) reste à la conduite.
 
 # Quand la jauge se remplit
 damage_threshold = 10         # % de dégâts à partir duquel la jauge se remplit (0 à 100)

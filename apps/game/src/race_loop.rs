@@ -546,7 +546,7 @@ impl RaceLoop {
         }
         self.hud.handle_keys(rl);
         if let Some(nitro) = &mut session.nitro {
-            nitro.poll(rl);
+            nitro.poll(rl, pads, &self.bindings);
         }
         let keys = input::view_keys(rl, setup.language);
         if alone && keys.watch_first {

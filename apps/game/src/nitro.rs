@@ -18,7 +18,7 @@ use open_pod_data::{AssetSource, DirSource, GameData};
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
-use open_pod_input::Key;
+use open_pod_input::{Action, Bindings, Key, Pad, PadButton, Player, Source};
 use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::hd_generate::{self, GenerateError, HdCache, Progress, RealEsrgan};
@@ -32,6 +32,7 @@ use open_pod_render::{
 };
 use raylib::prelude::*;
 
+use crate::pads::Pads;
 use crate::{RaceMode, RaceSetup};
 
 /// `nitro.toml` in the save folder, and that folder; the defaults without one.
@@ -506,6 +507,24 @@ pub(crate) fn generation_screen(
     !(rl.window_should_close() || rl.is_key_pressed(KeyboardKey::KEY_ESCAPE))
 }
 
+/// Whether the nitro's pad `button`, gone down on `pressed` pads, fires it: on a pad where no
+/// driving action is bound to it: a button bound to drive stays the driving's (said in the log
+/// at debug level, on each press).
+fn pad_fires(button: PadButton, pressed: &[Pad], bindings: &Bindings) -> bool {
+    pressed.iter().any(|&pad| {
+        let source = Source::PadButton { pad, button };
+        let drives = Player::ALL.into_iter().any(|player| {
+            Action::ALL
+                .into_iter()
+                .any(|action| bindings.source(player, action) == Some(source))
+        });
+        if drives {
+            log::debug!("Nitro: pad {pad} {button:?} drives: no nitro from it");
+        }
+        !drives
+    })
+}
+
 /// Ticks a full gauge's blink lasts.
 const BLINK_TICKS: u32 = 15;
 
@@ -515,7 +534,9 @@ pub(crate) struct SoloNitro {
     boost: CatchUpBoost,
     /// The key that fires it.
     key: Key,
-    /// The key went down since the last tick.
+    /// The pad button that fires it too, on any pad that does not drive with it.
+    pad_button: Option<PadButton>,
+    /// The key or the pad button went down since the last tick.
     fire: bool,
     /// The flame and smoke at the exhaust while the nitro runs: visual only.
     exhaust: Emitter,
@@ -552,9 +573,12 @@ impl SoloNitro {
         };
         let boost = CatchUpBoost::new(&tuning, top, car.damage.mode);
         log::info!(
-            "Nitro: catch-up nitro on {} ({:.0} km/h geared top speed: full in {} ticks), from \
+            "Nitro: catch-up nitro on {}{} ({:.0} km/h geared top speed: full in {} ticks), from \
              {} % damage; {} s of +{:.0} % drive, +{} km/h/s push, {} km/h kick",
             tuning.key,
+            tuning
+                .pad_button
+                .map_or(String::new(), |button| format!(" and pad {button:?}")),
             top * 3.6,
             boost.ticks_to_full(),
             tuning.damage_threshold,
@@ -566,16 +590,24 @@ impl SoloNitro {
         Some(Self {
             boost,
             key: tuning.key,
+            pad_button: tuning.pad_button,
             fire: false,
             exhaust: Emitter::nitro(),
             particles: Particles::new(),
         })
     }
 
-    /// Reads the nitro key this frame; a press waits for the next tick.
-    pub(crate) fn poll(&mut self, rl: &RaylibHandle) {
+    /// Reads the nitro key and pad button this frame (`pads` polled); a press waits for the next
+    /// tick. A pad whose nitro button drives (`bindings`) keeps it for driving.
+    pub(crate) fn poll(&mut self, rl: &RaylibHandle, pads: &Pads, bindings: &Bindings) {
         let key = raylib::core::input::key_from_i32(i32::from(self.key.code()));
         if key.is_some_and(|key| rl.is_key_pressed(key)) {
+            self.fire = true;
+        }
+        if let Some(button) = self.pad_button
+            && pad_fires(button, &pads.pads_pressed(button), bindings)
+        {
+            log::info!("Nitro: pad {button:?} pressed");
             self.fire = true;
         }
     }
@@ -655,5 +687,40 @@ impl SoloNitro {
             );
             d.draw_rectangle_rec(screen, Color::new(r, g, b, a));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAD: Pad = Pad {
+        uuid: [7; 16],
+        number: 1,
+    };
+    const OTHER: Pad = Pad {
+        uuid: [7; 16],
+        number: 2,
+    };
+
+    /// The nitro's pad button fires from any pad, except one that drives with that button.
+    #[test]
+    fn a_pad_button_fires_unless_it_drives() {
+        let free = Bindings::default();
+        assert!(pad_fires(PadButton::B, &[PAD], &free));
+        assert!(!pad_fires(PadButton::B, &[], &free));
+
+        let mut driving = Bindings::default();
+        driving.bind(
+            Player::One,
+            Action::GearUp,
+            Source::PadButton {
+                pad: PAD,
+                button: PadButton::B,
+            },
+        );
+        assert!(!pad_fires(PadButton::B, &[PAD], &driving));
+        assert!(pad_fires(PadButton::B, &[PAD, OTHER], &driving));
+        assert!(pad_fires(PadButton::Y, &[PAD], &driving));
     }
 }
