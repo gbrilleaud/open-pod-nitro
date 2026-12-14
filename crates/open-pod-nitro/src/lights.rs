@@ -2,14 +2,15 @@
 //! Placed lights of a track, `lights.toml` (ray-tracing study, `docs/nitro/raytracing-study.md`):
 //! point and spot lights drawn per pixel over the track's own baked light.
 //!
-//! **Prototype.** The file is read from `OPEN_POD_NITRO_LIGHTS` only; nothing in `nitro.toml`
-//! points at it yet. Positions are in the renderer's space (Y up, POD's `(x, y, z)` is
-//! `(x, z, −y)`), in track units (about metres).
+//! A track's file lives in an HD texture pack, `lights/<TRACK>.toml` ([`pack_file`]); `nitro.toml`'s
+//! `[lighting]` turns the lights on or off, scales them and may name another file
+//! ([`crate::config::LightingSettings`]). Positions are in the renderer's space (Y up, POD's
+//! `(x, y, z)` is `(x, z, −y)`), in track units (about metres).
 //!
 //! `nitro-pack lights` writes a first draft from the track's own light lists (`.lum` part of
 //! the track file: the lights the game uses for decorations and cars, never for the road).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use open_pod_formats::common::{Light, LightKind};
 use open_pod_mesh::coords;
@@ -18,6 +19,18 @@ use serde::{Deserialize, Serialize};
 /// The game's plain light: a light index of 8192 leaves a texel as painted
 /// (`open_pod_render`'s `PLAIN_LIGHT`).
 const PLAIN_LIGHT: f32 = 8192.0;
+
+/// The folder of an HD texture pack holding its tracks' lights.
+pub const PACK_FOLDER: &str = "lights";
+
+/// Where the lights of the track of file name `track` lie in the pack at `pack_dir`:
+/// `lights/<TRACK>.toml`, the name in capitals as the game's files.
+#[must_use]
+pub fn pack_file(pack_dir: &Path, track: &str) -> PathBuf {
+    pack_dir
+        .join(PACK_FOLDER)
+        .join(format!("{}.toml", track.to_ascii_uppercase()))
+}
 
 /// A `lights.toml` file: the track it is for and its lights.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -64,6 +77,10 @@ pub struct PlacedLight {
     /// A spot's half angle, in degrees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<f32>,
+    /// The route sector it stands in: it shines only when that sector is drawn (as the game's
+    /// lights of a sector), so it does not light the far side of a wall. None: always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<usize>,
     /// Where it comes from, for the reader: free text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -178,6 +195,7 @@ impl PlacedLight {
             radius,
             direction,
             angle,
+            sector,
             note: Some(format!(
                 "track light ({place}), {:?} {:?}",
                 light.kind, light.diffusion
@@ -218,6 +236,13 @@ angle = 40.0
         assert_eq!(file.lights[0].intensity, 1.0);
         assert_eq!(file.lights[1].kind, LightShape::Spot);
         assert_eq!(file.lights[1].angle, Some(40.0));
+        assert_eq!(file.lights[0].sector, None);
+    }
+
+    #[test]
+    fn a_pack_keeps_its_lights_by_track() {
+        let file = pack_file(Path::new("packs/beltane-hd"), "Beltane");
+        assert_eq!(file, Path::new("packs/beltane-hd/lights/BELTANE.toml"));
     }
 
     #[test]
@@ -246,6 +271,7 @@ angle = 40.0
                 radius: 9.0,
                 direction: Some([0.0, -1.0, 0.0]),
                 angle: Some(30.0),
+                sector: Some(4),
                 note: Some("test".into()),
             }],
         };

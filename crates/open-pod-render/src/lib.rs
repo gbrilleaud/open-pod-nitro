@@ -19,6 +19,7 @@ mod gpu;
 mod hud;
 mod menu;
 mod particles;
+mod placed;
 mod projection;
 mod sky;
 mod sprite;
@@ -36,13 +37,11 @@ pub use gpu::{
 pub use hud::{GlyphPages, GpuHud, layout_placement, layout_scale};
 pub use menu::{GpuMenu, HdPictures, menu_viewport};
 pub use particles::{GpuParticles, ParticleSprite};
+pub use placed::{MAX_PLACED_LAMPS, PlacedLamp, nearest_placed_lamps};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
-pub use track::{
-    GpuTrack, HdTextures, HdTrack, MAX_PLACED_LAMPS, PlacedLamp, ReliefLook, TrackView,
-    nearest_placed_lamps,
-};
+pub use track::{GpuTrack, HdTextures, HdTrack, ReliefLook, TrackView};
 pub use viewport::{Viewport, views};
 
 #[cfg(test)]

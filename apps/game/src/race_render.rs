@@ -10,7 +10,7 @@ use open_pod_hud::TextSize;
 use open_pod_menu::Split;
 use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
-use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_glow, repair_tint};
+use open_pod_mesh::light::{PLAIN_FACTOR, PLAIN_LIGHT, RenderProfile, repair_glow, repair_tint};
 use open_pod_mesh::{
     BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitPoint, PartKind,
     SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene, build_lit_mesh,
@@ -58,8 +58,8 @@ pub(crate) struct Graphics<'a> {
     split: Split,
     /// The track animations' playback: per machine, out of the race's lockstep.
     animations: AnimationPlayer,
-    /// Open-Pod Nitro, ray-tracing study: the track's placed lights (`lights.toml`).
-    placed_lamps: Vec<PlacedLamp>,
+    /// Open-Pod Nitro: the track's placed lights (`[lighting]`, `lights/<TRACK>.toml`).
+    placed: crate::nitro::PlacedLights,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
     /// By human, their view's wrong-way sign.
@@ -96,6 +96,27 @@ struct SceneLight<'a> {
     view: glam::Vec3,
     /// The headlights burning, by racer.
     headlights: &'a [(usize, Headlight)],
+    /// Open-Pod Nitro: the track's placed lights, if they light the cars, and its sectors.
+    placed: &'a [PlacedLamp],
+    scene: &'a TrackScene,
+}
+
+/// Open-Pod Nitro: the light index the placed lights add at a point of a car standing in
+/// `sector`: those of the sectors seen from it, their colour taken as grey (a car's corner has
+/// one light index). The shader's measure 1 is the plain light.
+fn placed_on_car<'p>(
+    placed: &'p [PlacedLamp],
+    scene: &'p TrackScene,
+    sector: Option<usize>,
+) -> impl Fn(LitPoint) -> i32 + 'p {
+    let seen = move |s| sector.is_none_or(|c| scene.draws(c, s));
+    let near: Vec<&PlacedLamp> = placed.iter().filter(|l| l.shines_in(seen)).collect();
+    move |point: LitPoint| {
+        let light: glam::Vec3 = (near.iter())
+            .map(|lamp| lamp.light_at(point.position, point.normal))
+            .sum();
+        (light.element_sum() / 3.0 * PLAIN_LIGHT) as i32
+    }
 }
 
 impl<'a> CarGraphics<'a> {
@@ -149,6 +170,8 @@ impl<'a> CarGraphics<'a> {
             profile,
             view,
             headlights,
+            placed,
+            scene,
         } = *scene_light;
         let level = car.damage.pulse.level();
         let (glow, tint) = match (car.damage.repairing, profile) {
@@ -172,6 +195,7 @@ impl<'a> CarGraphics<'a> {
                 .filter(|(of, _)| racer_number(*of) != number);
             others.map(|(_, lamp)| lamp.index_at(at)).sum()
         };
+        let placed = placed_on_car(placed, scene, car.parts[1].sector);
         // Only the body pieces in their current state are drawn, so only they are lit.
         let shown = SceneOptions {
             body: Some(body),
@@ -188,7 +212,9 @@ impl<'a> CarGraphics<'a> {
                             .transform_vector3(corner.normal)
                             .normalize_or_zero(),
                     };
-                    lighting.index(mode, &sources, point, view) + lamps(point.position)
+                    lighting.index(mode, &sources, point, view)
+                        + lamps(point.position)
+                        + placed(point)
                 }),
             };
             self.scene.recolor(*kind, &lit.colors);
@@ -317,24 +343,27 @@ impl<'a> Graphics<'a> {
             split,
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
-            placed_lamps: Vec::new(),
+            placed: crate::nitro::PlacedLights::default(),
         })
     }
 
-    /// Open-Pod Nitro, ray-tracing study: the track's placed lights; each view draws with the
-    /// nearest.
-    pub(crate) fn set_placed_lamps(&mut self, lamps: Vec<PlacedLamp>) {
-        self.placed_lamps = lamps;
+    /// Open-Pod Nitro: the track's placed lights; each view draws with the nearest of those its
+    /// sectors show, and the cars take them too if `[lighting]` wants.
+    pub(crate) fn set_placed_lamps(&mut self, placed: crate::nitro::PlacedLights) {
+        self.placed = placed;
     }
 
     /// Relights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
-    /// placed lights nearest to its `eye`.
-    fn relight_track(&mut self, forward: glam::Vec3, eye: glam::Vec3) {
+    /// placed lights nearest to its `eye` among those of the sectors drawn from `viewed`.
+    fn relight_track(&mut self, forward: glam::Vec3, eye: glam::Vec3, viewed: Option<usize>) {
         /// How far from the eye a placed light still counts.
         const PLACED_REACH: f32 = 150.0;
         self.track.relight(&self.scene, forward);
-        if !self.placed_lamps.is_empty() {
-            let near = nearest_placed_lamps(&self.placed_lamps, eye, PLACED_REACH);
+        if !self.placed.lamps.is_empty() {
+            let scene = &self.scene;
+            let seen = |s| viewed.is_none_or(|v| scene.draws(v, s));
+            let shown = self.placed.lamps.iter().filter(|lamp| lamp.shines_in(seen));
+            let near = nearest_placed_lamps(shown, eye, PLACED_REACH);
             self.track.set_placed_lamps(&near);
         }
     }
@@ -353,6 +382,12 @@ impl<'a> Graphics<'a> {
             lighting: &self.lighting,
             profile: self.profile,
             view: from_pod_f32(session.latest_view_forward(human)),
+            placed: if self.placed.cars {
+                &self.placed.lamps
+            } else {
+                &[]
+            },
+            scene: &self.scene,
         };
         for (human, graphics) in self.humans.iter_mut().enumerate() {
             graphics.light(
@@ -514,7 +549,7 @@ impl<'a> Graphics<'a> {
             // Cars and objects in this view's light (their highlight follows its camera).
             self.light_cars(session, human);
             let forward = from_pod_f32(session.latest_view_forward(human));
-            self.relight_track(forward, shot.eye);
+            self.relight_track(forward, shot.eye, self.viewed[k]);
             self.draw_view(
                 &mut d,
                 session,

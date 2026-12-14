@@ -158,8 +158,9 @@ atteignable par A1 + A3 + A6 + A7 (et 2.b au besoin) sans quitter raylib.
 
 ### 3.1 Format proposé : `lights.toml` (implémenté pour le prototype)
 
-Un fichier par piste, à terme **dans le pack HD** de la piste (à côté de son manifeste) ; pour le
-prototype, désigné par la variable `OPEN_POD_NITRO_LIGHTS`. Module :
+Un fichier par piste **dans le pack HD** de `[textures]` : `lights/<PISTE>.toml` (par exemple
+`lights/BELTANE.toml`), ou le fichier désigné par `[lighting] file` dans `nitro.toml` (phase 1,
+§5.1). Module :
 `crates/open-pod-nitro/src/lights.rs` (lecture, contrôle, écriture, tests).
 
 ```toml
@@ -173,13 +174,15 @@ intensity = 1.4            # 1 = ajoute une fois la lumière normale au centre ;
 radius = 11.4              # portée, en unités (~ mètres)
 direction = [0.0, -1.0, 0.0]        # spot : axe
 angle = 62.8               # spot : demi-angle en degrés
+sector = 0                 # secteur de route : la lampe ne brille que si ce secteur est dessiné
 note = "plafonnier, secteur 0"      # libre
 ```
 
 Choix : clés inconnues refusées (comme `nitro.toml`), lumière sans rayon ou intensité positive
-écartée avec un avertissement. Pour la suite : `kind = "area"` (néon rectangulaire, pour le
-bloom et la lightmap), `emissive = true` (sert de masque de bloom), `shadows = true`,
-`sector` (pour éteindre les lampes des secteurs non visibles comme le fait le jeu).
+écartée avec un avertissement. `sector` (phase 1) éteint la lampe quand son secteur n'est pas
+dessiné depuis celui de la vue, comme le jeu le fait pour ses lumières ; sans `sector`, la lampe
+brille toujours. Pour la suite : `kind = "area"` (néon rectangulaire, pour le bloom et la
+lightmap), `emissive = true` (sert de masque de bloom), `shadows = true`.
 
 ### 3.2 Moyens de placement
 
@@ -215,7 +218,7 @@ bloom et la lightmap), `emissive = true` (sert de masque de bloom), `shadows = t
 | `crates/open-pod-nitro/src/lights.rs` | format `lights.toml` (§3.1), lecture contrôlée, écriture, conversion d'une lumière du jeu (`PlacedLight::from_pod`), 4 tests |
 | `apps/nitro-pack/src/main.rs` | commande `lights` : liste les lumières de la piste (ambiant, niveau tunnel, direction, chaque lampe avec son secteur, marquée « tunnel » si besoin) et écrit un `lights.toml` |
 | `crates/open-pod-render/src/track.rs` | bloc GLSL `placed_lamps_glsl` (16 lampes point/spot max, décroissance `(1 − d²/r²)²`, cône adouci, `N·L` + reflet spéculaire selon la brillance du pack) ajouté à `TRACK_FS` ; `PlacedLamp`, `GpuTrack::set_placed_lamps`, `nearest_placed_lamps` |
-| `apps/game/src/nitro.rs`, `race_loop.rs`, `race_render.rs` | lecture de `OPEN_POD_NITRO_LIGHTS` pour la piste courante ; à chaque vue, les 16 lampes les plus proches de l'œil (portée 150 unités) |
+| `apps/game/src/nitro.rs`, `race_loop.rs`, `race_render.rs` | lecture du fichier de la piste courante (prototype : variable `OPEN_POD_NITRO_LIGHTS`, remplacée en phase 1 par le pack et `[lighting]`, §5.1) ; à chaque vue, les 16 lampes les plus proches de l'œil (portée 150 unités) |
 
 Fonctionnement : la contribution des lampes s'ajoute à la lumière `s` du sommet, exactement là où
 s'ajoutent déjà les phares, donc après la lumière cuite et avant le brouillard. Avec un pack HD,
@@ -239,7 +242,7 @@ Commande (simulation déterministe, mêmes images à chaque tick ; seule la vari
 open-pod --race --track BELTANE --car AV1 --difficulty easy --damage off --opponents 0 \
   --intro skipped --music off --hud hidden --drive-ticks 900 --screenshot-every 60 \
   --save-dir <essai> --screenshot <sortie.png>
-# puis la même avec OPEN_POD_NITRO_LIGHTS=<lights.toml>
+# puis la même avec OPEN_POD_NITRO_LIGHTS=<lights.toml> (prototype ; phase 1 : [lighting], §5.1)
 ```
 
 Trois versions : **origine** (sans lampes) ; **lampes du jeu** (les 18 cônes de
@@ -285,13 +288,13 @@ rendu (décision de Guillaume).
 | Phase | Contenu | Effort (estimé) | Dépend de |
 | --- | --- | --- | --- |
 | **0** (fait) | Étude ; `nitro-pack lights` ; prototype de lampes placées par pixel | — | — |
-| **1** | Lampes placées propres : `lights.toml` dans le pack HD de la piste, réglage `[lighting]` dans `nitro.toml` (activé, intensité globale), voitures éclairées par les mêmes lampes, lampes par secteur visible, tests | 3 à 5 j | validation des captures du prototype |
+| **1** (fait, §5.1) | Lampes placées propres : `lights.toml` dans le pack HD de la piste, réglage `[lighting]` dans `nitro.toml` (activé, intensité globale), voitures éclairées par les mêmes lampes, lampes par secteur visible, tests | 3 à 5 j | validation des captures du prototype |
 | **2** | Bloom HDR du tunnel (cible RGBA16F, masque émissif) | 2 à 3 j | phase 1 (lampes « émissives ») |
 | **3** | Ombre du soleil en cascade pour les voitures (et option pour la piste) ; les ombres polygonales d'origine restent en mode classique | 4 à 6 j | — |
 | **4** | Mode éditeur de lampes dans la visionneuse ; lampes complètes sur Beltane | 4 à 6 j + 1 j | phase 1 |
 | **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
 | **6** (option) | Lumière cuite hors ligne : recalcul des couleurs de sommets, puis lightmap si besoin (`nitro-pack bake`) | 3 à 15 j | phases 1 et 4 |
-| **7** (option, **validation requise**) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
+| **7** (option, **accord de Guillaume le 14/12/2026**) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
 | **8** (proposition seulement) | Portage du rendu sur wgpu avec ray queries | 2 à 3 mois | décision de Guillaume ; wgpu RT stabilisé |
 
 Points d'intégration avec l'amont (pour les fusions) : le shader de piste (`TRACK_FS`, bloc
@@ -302,6 +305,30 @@ Points d'intégration avec l'amont (pour les fusions) : le shader de piste (`TRA
 
 Simulation : aucun impact. Tout est graphique ; physique, IA, replays et réseau ne lisent rien de
 ces lampes (les lumières des voitures du jeu, `CarLighting`, sont inchangées).
+
+### 5.1 Phase 1 réalisée (14/12/2026)
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-nitro/src/lights.rs` | `sector` par lampe ; `pack_file` : `lights/<PISTE>.toml` dans un pack ; 5 tests |
+| `crates/open-pod-nitro/src/config.rs` | `[lighting]` : `enabled` (vrai), `intensity` (1, de 0 à 4), `cars` (vrai), `file` (facultatif) ; 1 test |
+| `crates/open-pod-render/src/placed.rs` (nouveau) | `PlacedLamp` (avec `sector`), `light_at` (même formule que le shader, sans reflet, pour les voitures), `shines_in`, `nearest_placed_lamps`, envoi des uniformes ; 4 tests. Sorti de `track.rs` : l'amont n'y voit plus que le bloc GLSL et `set_placed_lamps` |
+| `apps/game/src/nitro.rs` | `placed_lamps(data, hd, piste)` : `[lighting] file`, sinon le premier pack de la course qui a `lights/<PISTE>.toml` ; intensité globale appliquée ; la variable `OPEN_POD_NITRO_LIGHTS` du prototype est retirée |
+| `apps/game/src/race_render.rs` | par vue, seules les lampes des secteurs dessinés depuis le secteur de la vue ; voitures : la lumière des lampes (en gris, un coin de voiture n'a qu'un indice de lumière) s'ajoute par sommet à celle du jeu et aux phares, lampes filtrées par le secteur de la voiture |
+| `nitro-pack lights` | écrit le secteur de chaque lampe |
+| `docs/nitro/nitro.toml.example`, `packaging/nitro/readme.txt` | section `[lighting]` |
+
+Essai réel (14/12/2026, même commande qu'au §4.2, pack `beltane-hd` **copié** dans un dossier
+d'essai avec `lights/BELTANE.toml` = les 18 lampes du jeu en teinte chaude, portée ×2,
+intensité ×1,5) : trois courses, `[lighting] enabled = false` ; lampes du pack ; `[lighting]
+file` = les lampes du jeu brutes avec `intensity = 2`. Journal : `18 placed lights on BELTANE
+from …/pack/lights/BELTANE.toml` puis `… from …/game-lights.toml`, aucune erreur de shader. Aux
+ticks 600 à 780 l'écart est **faible à l'œil** (zone déjà presque saturée par la lumière cuite,
+cf. §4.2) ; l'éclairage des voitures n'est pas discernable sur ces captures : il est en place et
+couvert par des tests unitaires de la formule, **non validé visuellement**.
+
+Non testé : écran partagé, rétroviseur, profil logiciel, autres pistes, Linux/macOS, coût en
+images par seconde. Simulation inchangée (rien de physique ne lit ces lampes).
 
 ## Sources externes
 

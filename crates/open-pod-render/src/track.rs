@@ -7,6 +7,7 @@ use raylib::prelude::*;
 
 use crate::convert::vec3;
 use crate::gpu::Switch;
+use crate::placed::{PlacedLamp, PlacedLocations};
 use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError};
 
 /// Headlights at once: every racer's.
@@ -39,9 +40,6 @@ float headlights(vec3 at) {
 "
     };
 }
-
-/// Open-Pod Nitro: placed lights at once (`PlacedLamp`), the nearest to the eye.
-pub const MAX_PLACED_LAMPS: usize = 16;
 
 /// GLSL of Open-Pod Nitro's placed lights (`lights.toml`, ray-tracing study): what they add to
 /// the light `s` at a world point, per pixel, lit by the facing of its normal. No shadows: a
@@ -577,71 +575,6 @@ impl LampLocations {
         let shapes = all(|lamp| Vec3::new(lamp.radius, lamp.tan2, lamp.intensity));
         shader.set_shader_value_v(self.shape, &shapes);
     }
-}
-
-/// Open-Pod Nitro: a placed light (`lights.toml`, ray-tracing study), in the world.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlacedLamp {
-    /// Where.
-    pub position: Vec3,
-    /// Its colour times its intensity: 1 adds the plain light at its centre.
-    pub color: Vec3,
-    /// Where its light ends.
-    pub radius: f32,
-    /// A spot's unit axis and half angle in radians; `None`: all around.
-    pub spot: Option<(Vec3, f32)>,
-}
-
-/// Where a shader takes the placed lights (`placed_lamps_glsl`).
-struct PlacedLocations {
-    count: i32,
-    position: i32,
-    color: i32,
-    axis: i32,
-    radius: i32,
-}
-
-impl PlacedLocations {
-    fn of(shader: &Shader) -> Self {
-        Self {
-            count: shader.get_shader_location("placedCount"),
-            position: shader.get_shader_location("placedPosition"),
-            color: shader.get_shader_location("placedColor"),
-            axis: shader.get_shader_location("placedAxis"),
-            radius: shader.get_shader_location("placedRadius"),
-        }
-    }
-
-    fn set(&self, shader: &mut Shader, lamps: &[PlacedLamp]) {
-        let lamps = &lamps[..lamps.len().min(MAX_PLACED_LAMPS)];
-        shader.set_shader_value(self.count, lamps.len() as i32);
-        if lamps.is_empty() {
-            return;
-        }
-        let positions: Vec<Vector3> = lamps.iter().map(|lamp| vec3(lamp.position)).collect();
-        let colors: Vec<Vector3> = lamps.iter().map(|lamp| vec3(lamp.color)).collect();
-        let axes: Vec<Vector4> = (lamps.iter())
-            .map(|lamp| match lamp.spot {
-                Some((axis, angle)) => Vector4::new(axis.x, axis.y, axis.z, angle.cos()),
-                None => Vector4::new(0.0, 0.0, 0.0, -2.0),
-            })
-            .collect();
-        let radii: Vec<f32> = lamps.iter().map(|lamp| lamp.radius).collect();
-        shader.set_shader_value_v(self.position, &positions);
-        shader.set_shader_value_v(self.color, &colors);
-        shader.set_shader_value_v(self.axis, &axes);
-        shader.set_shader_value_v(self.radius, &radii);
-    }
-}
-
-/// Open-Pod Nitro: the `MAX_PLACED_LAMPS` lamps nearest to `eye` whose light reaches nearer
-/// than `reach` to it, nearest first.
-pub fn nearest_placed_lamps(lamps: &[PlacedLamp], eye: Vec3, reach: f32) -> Vec<PlacedLamp> {
-    let gap = |lamp: &PlacedLamp| (lamp.position.distance(eye) - lamp.radius).max(0.0);
-    let mut near: Vec<PlacedLamp> = lamps.iter().filter(|l| gap(l) < reach).copied().collect();
-    near.sort_by(|a, b| gap(a).total_cmp(&gap(b)));
-    near.truncate(MAX_PLACED_LAMPS);
-    near
 }
 
 /// What a track is drawn for.

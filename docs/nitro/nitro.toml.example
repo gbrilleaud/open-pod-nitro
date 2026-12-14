@@ -114,6 +114,24 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 
 
 # --------------------------------------------------------------------------------------------
+#  [lighting] : les lampes placées des pistes
+# --------------------------------------------------------------------------------------------
+#
+#  Des lampes posées sur la piste (plafonniers du tunnel...) éclairent la route, les murs et,
+#  avec un pack à relief, ses creux et bosses depuis la vraie position de la lampe. Elles
+#  viennent du pack de [textures] (fichier lights/<PISTE>.toml, par exemple
+#  lights/BELTANE.toml) ou du fichier nommé ici. Sans fichier : la lumière d'origine.
+#  Un brouillon se fabrique avec : nitro-pack lights --track BELTANE --out BELTANE.toml
+
+[lighting]
+enabled = true                # false : jamais de lampes placées
+intensity = 1.0               # toutes les lampes plus fortes ou plus faibles : 0 à 4
+cars = true                   # elles éclairent aussi les voitures
+# file = "mes-lampes.toml"    # un autre fichier, absolu ou relatif au dossier de sauvegarde ;
+                              #   il dit lui-même pour quelle piste il est
+
+
+# --------------------------------------------------------------------------------------------
 #  [fonts] : les polices des menus et du tableau de bord
 # --------------------------------------------------------------------------------------------
 #

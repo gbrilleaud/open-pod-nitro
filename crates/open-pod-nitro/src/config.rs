@@ -31,6 +31,12 @@
 //! cache = "hd-cache"           # the cache's folder, relative to the save folder
 //! gpu = 0                      # the graphics card, by the program's numbering [default: its choice]
 //!
+//! [lighting]                   # the placed lights of the pack's `lights/<TRACK>.toml`
+//! enabled = true               # off: the game's light only
+//! intensity = 1.0              # all of them brighter or dimmer (0 to 4)
+//! cars = true                  # they light the cars too
+//! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
+//!
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
 //! scale = 4                    # vector pages this many times as large as the game's (2 to 8)
@@ -85,6 +91,59 @@ pub struct NitroConfig {
     pub fonts: FontSettings,
     /// The interface's HD pictures: menus and the HUD's cockpit.
     pub interface: InterfaceSettings,
+    /// The tracks' placed lights (`docs/nitro/raytracing-study.md`).
+    pub lighting: LightingSettings,
+}
+
+/// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
+/// light. They come from the texture pack's `lights/<TRACK>.toml`, or from `file`; without
+/// either the track is lit as the game lights it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LightingSettings {
+    /// Whether placed lights are drawn at all.
+    pub enabled: bool,
+    /// Their brightness, all together, 0 (none) to 4.
+    pub intensity: f32,
+    /// Whether they light the cars too (per vertex, as the game's own lights do).
+    pub cars: bool,
+    /// A lights file of the player's, absolute or relative to the save folder, used over the
+    /// pack's; it holds the track it is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+}
+
+impl Default for LightingSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            intensity: 1.0,
+            cars: true,
+            file: None,
+        }
+    }
+}
+
+impl LightingSettings {
+    /// The player's file, a relative one taken from `save_dir`.
+    #[must_use]
+    pub fn file_path(&self, save_dir: &Path) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| save_dir.join(file))
+    }
+
+    /// The settings brought into range, with a note for each that was not.
+    #[must_use]
+    pub fn checked(mut self) -> (Self, Vec<String>) {
+        let mut notes = Vec::new();
+        if !(self.intensity.is_finite() && (0.0..=4.0).contains(&self.intensity)) {
+            notes.push(format!(
+                "lighting intensity {} not in [0, 4]: 1",
+                self.intensity
+            ));
+            self.intensity = 1.0;
+        }
+        (self, notes)
+    }
 }
 
 /// The interface's HD pictures (`docs/nitro/interface-hd.md`): a pack with `[[picture]]` and
@@ -349,6 +408,8 @@ impl NitroConfig {
         notes.extend(texture_notes);
         let (fonts, font_notes) = config.fonts.checked();
         notes.extend(font_notes);
+        let (lighting, lighting_notes) = config.lighting.checked();
+        notes.extend(lighting_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -357,6 +418,7 @@ impl NitroConfig {
             textures,
             fonts,
             interface: config.interface,
+            lighting,
         }
     }
 
@@ -375,6 +437,22 @@ impl NitroConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_lights_are_on_with_a_file_and_in_range() {
+        let config = NitroConfig::from_toml("").unwrap();
+        assert!(config.lighting.enabled && config.lighting.cars);
+        assert_eq!(config.lighting.file_path(Path::new("save")), None);
+        let config = NitroConfig::from_toml(
+            "[lighting]\nenabled = false\nintensity = 9.0\nfile = \"l.toml\"\n",
+        )
+        .unwrap();
+        assert!(!config.lighting.enabled);
+        let path = config.lighting.file_path(Path::new("save"));
+        assert_eq!(path, Some(Path::new("save").join("l.toml")));
+        let (lighting, notes) = config.lighting.checked();
+        assert_eq!((lighting.intensity, notes.len()), (1.0, 1));
+    }
 
     #[test]
     fn an_empty_file_takes_the_defaults() {
