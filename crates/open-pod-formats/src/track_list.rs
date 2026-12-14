@@ -98,4 +98,26 @@ mod tests {
             }]
         );
     }
+
+    /// Add-on installs (the original's CD patcher, fan-made editions) grow the list past the 32
+    /// shipped tracks: every record is read, up to the loader's 96.
+    #[test]
+    fn reads_an_add_on_list_up_to_the_loader_s_limit() {
+        let list = |count: u32| {
+            let mut bytes = count.to_le_bytes().to_vec();
+            for index in 0..count {
+                let mut plain = [0; RECORD_SIZE];
+                let file = format!("Add{index}");
+                plain[FILE.start..FILE.start + file.len()].copy_from_slice(file.as_bytes());
+                plain[FLAGS] = SHOWN;
+                bytes.extend(plain.iter().map(|b| b ^ XOR));
+            }
+            bytes
+        };
+        let tracks = parse(&list(77)).unwrap();
+        assert_eq!(tracks.len(), 77);
+        assert_eq!(tracks[76].file, "ADD76");
+        assert!(tracks.iter().all(|track| track.shown));
+        assert_eq!(parse(&list(100)).unwrap().len(), MOST);
+    }
 }

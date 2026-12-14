@@ -109,6 +109,20 @@ mod tests {
         assert_eq!(to_bytes(&parse(&bytes).unwrap()), bytes);
     }
 
+    /// Add-on installs grow `VOITURE2.BIN` far past the shipped eight (the original's car screen
+    /// broke past 32 installed cars): every record is read and written back.
+    #[test]
+    fn reads_and_writes_a_long_add_on_list() {
+        let mut bytes = 51u32.to_le_bytes().to_vec();
+        for index in 0..51 {
+            bytes.extend(record(&format!("Add {index}"), &format!("add{index}")));
+        }
+        let list = parse(&bytes).unwrap();
+        assert_eq!(list.len(), 51);
+        assert_eq!(list[50].file, "ADD50");
+        assert_eq!(to_bytes(&list), bytes);
+    }
+
     #[test]
     fn a_short_file_is_an_error() {
         let mut bytes = 2u32.to_le_bytes().to_vec();
