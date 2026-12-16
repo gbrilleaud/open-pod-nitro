@@ -260,6 +260,30 @@ pub(crate) fn simulation_style(setup: &RaceSetup) -> Option<open_pod_menu::Style
     (setup.network.is_some() && setup.style != voodoo).then_some(voodoo)
 }
 
+/// The track `id` in `style`, raced in `direction`: mirrored only if it has a reverse block.
+pub(crate) fn load_course(
+    data: &GameData<DirSource>,
+    id: &str,
+    direction: TrackDirection,
+    style: open_pod_menu::Style,
+) -> Result<(open_pod_data::TrackEntry, TrackDirection, Track)> {
+    let track_entry = data
+        .tracks(look::variant(style))?
+        .into_iter()
+        .find(|t| t.id.eq_ignore_ascii_case(id))
+        .with_context(|| format!("track {id} not found"))?;
+    let mut track = look::load_track(data, style, &track_entry)?;
+    // A mirrored track races its reverse block; one without races as built.
+    let direction = match (direction, track.reverse.take()) {
+        (TrackDirection::Mirrored, Some(reverse)) => {
+            track.forward = reverse;
+            TrackDirection::Mirrored
+        }
+        _ => TrackDirection::Forward,
+    };
+    Ok((track_entry, direction, track))
+}
+
 /// What a race loads: the track, the humans' cars, the ghosts'.
 pub(crate) struct RaceAssets {
     pub(crate) track_entry: open_pod_data::TrackEntry,
@@ -282,20 +306,8 @@ impl RaceAssets {
         style: open_pod_menu::Style,
     ) -> Result<Self> {
         let variant = look::variant(style);
-        let track_entry = data
-            .tracks(variant)?
-            .into_iter()
-            .find(|t| t.id.eq_ignore_ascii_case(&setup.track))
-            .with_context(|| format!("track {} not found", setup.track))?;
-        let mut track = look::load_track(data, style, &track_entry)?;
-        // A mirrored track races its reverse block; one without races as built.
-        let direction = match (setup.direction, track.reverse.take()) {
-            (TrackDirection::Mirrored, Some(reverse)) => {
-                track.forward = reverse;
-                TrackDirection::Mirrored
-            }
-            _ => TrackDirection::Forward,
-        };
+        let (track_entry, direction, track) =
+            load_course(data, &setup.track, setup.direction, style)?;
         let cars = data.cars(variant)?;
         let load_car = |id: &str| {
             let entry = cars

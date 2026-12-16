@@ -12,6 +12,8 @@ mod correction;
 mod countdown;
 mod cross_fade;
 mod data_picker;
+mod demo;
+mod demo_director;
 mod display;
 #[cfg(test)]
 mod fixtures;
@@ -350,6 +352,17 @@ fn main() -> Result<()> {
     let mut display = display::Display::new(&cli, open_pod_menu::Resolution::new(WIDTH, HEIGHT));
     display.apply(&mut rl, &settings.graphics);
     speakers.output_settings().set(settings.sound);
+    if let Some(views) = cli.demo {
+        let race = RaceSetup::from_cli(&cli, &settings);
+        let screen = match views {
+            1 => open_pod_physics::Views::Single,
+            _ => open_pod_physics::Views::Split,
+        };
+        let setup = demo::DemoSetup::from_race(&race, screen);
+        let end = demo::run_demo(&mut rl, &thread, &data, &cli, &setup, &mut peripherals)?;
+        log::info!("demo: {end:?}");
+        return Ok(());
+    }
     if cli.race || cli.drive_ticks.is_some() {
         let setup = RaceSetup::from_cli(&cli, &settings);
         run_race(

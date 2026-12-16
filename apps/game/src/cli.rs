@@ -94,6 +94,10 @@ pub(crate) struct Cli {
     #[arg(long, value_enum, default_value_t = crate::frame_stats::Timing::Off)]
     pub(crate) frame_stats: crate::frame_stats::Timing,
 
+    /// Testing: the attract cycle's demo race on --track, with this many views; any key ends it.
+    #[arg(long, value_name = "VIEWS", value_parser = clap::value_parser!(u8).range(1..=2))]
+    pub(crate) demo: Option<u8>,
+
     /// Testing: a computer driver drives the player's car along the driving line.
     #[arg(long)]
     pub(crate) autopilot: bool,

@@ -325,7 +325,7 @@ fn track_map(track: &Track, difficulty: Difficulty) -> Option<TrackMap> {
 
 /// A frame's time in the game's 16.16 units, as its clock converts: 65 units a millisecond,
 /// `µs · 65 / 1000` (one second is 65000, a little under 1.0).
-fn frame_dt(micros: u64) -> Fixed {
+pub(crate) fn frame_dt(micros: u64) -> Fixed {
     const UNITS_PER_MS: u64 = 65;
     const MICROS_PER_MS: u64 = 1000;
     Fixed::from_raw(i32::try_from(micros * UNITS_PER_MS / MICROS_PER_MS).unwrap_or(i32::MAX))

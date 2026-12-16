@@ -184,7 +184,7 @@ pub(crate) fn numbered_shot(path: &Path, tick: u32) -> PathBuf {
 }
 
 /// The test drive (`--drive-ticks`) is over: logs its pace and saves the screenshot.
-fn test_drive_over(
+pub(crate) fn test_drive_over(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     cli: &Cli,

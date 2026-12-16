@@ -359,7 +359,6 @@ impl Session {
     }
 
     /// A view of nobody's watching `racer`: the demo's.
-    #[cfg(test)]
     pub(crate) fn watch(&mut self, racer: usize) {
         let viewer = Viewer::new(None, racer, &self.cars[racer], &self.world);
         self.viewers.push(viewer);
@@ -1336,12 +1335,20 @@ impl Session {
 
     /// A view watches the next racer, after the last the first.
     pub(crate) fn watch_next(&mut self, view: usize, switch: ViewSwitch) {
+        if let Some(viewer) = self.viewers.get(view) {
+            let racer = (viewer.watched + 1) % self.cars.len();
+            self.watch_racer(view, racer, switch);
+        }
+    }
+
+    /// A view watches `racer`.
+    pub(crate) fn watch_racer(&mut self, view: usize, racer: usize, switch: ViewSwitch) {
         self.ceilings.resize(self.cars.len(), None);
         let Some(viewer) = self.viewers.get_mut(view) else {
             return;
         };
         let from = viewer.watched;
-        viewer.watched = (from + 1) % self.cars.len();
+        viewer.watched = racer;
         viewer.put_backs_seen = self.cars[viewer.watched].put_backs();
         if switch == ViewSwitch::ByCar {
             viewer
@@ -1357,10 +1364,15 @@ impl Session {
 
     /// A view's next camera in the cycle of `views`.
     pub(crate) fn next_camera(&mut self, view: usize, views: Views) {
+        let next: CameraMode = self.viewers[view].camera.mode.next(views);
+        self.set_camera(view, next);
+    }
+
+    /// A view's camera in `mode`, under the watched car's ceiling.
+    pub(crate) fn set_camera(&mut self, view: usize, mode: CameraMode) {
         let viewer = &mut self.viewers[view];
         let ceiling = self.ceilings.get(viewer.watched).copied().flatten();
-        let next: CameraMode = viewer.camera.mode.next(views);
-        viewer.camera.set_mode(next, ceiling);
+        viewer.camera.set_mode(mode, ceiling);
     }
 
     /// A human's car back on the track. The display does not blend across the jump.
@@ -3252,6 +3264,19 @@ pub(crate) mod tests {
         };
         let refs: Vec<usize> = (0..4).map(|k| reference(k, field, &[0, 1, 2, 3])).collect();
         assert_eq!(refs, [2, 3, 2, 3]);
+    }
+
+    /// Another racer for a view leaves its camera where it was, as the game's `set_view_car`: the
+    /// chase swings round to the new car from there.
+    #[test]
+    fn a_new_racer_keeps_the_camera_where_it_was() {
+        let Some((mut s, _)) = two_humans() else {
+            return;
+        };
+        let before = s.camera(0).pose;
+        s.watch_racer(0, 1, ViewSwitch::ByCar);
+        assert_eq!(s.watched(0), 1);
+        assert_eq!(s.camera(0).pose, before);
     }
 
     /// The demo's race: computer drivers only, a view of nobody's watching one of them.
