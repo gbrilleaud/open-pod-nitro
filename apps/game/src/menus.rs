@@ -1045,7 +1045,7 @@ pub(crate) fn settings<S: AssetSource>(
         track: None,
         car: None,
         camera: open_pod_physics::CameraMode::ChaseFar,
-        split: open_pod_menu::Split::Horizontal,
+        split: open_pod_menu::Split::Vertical,
         split_cameras: [open_pod_physics::CameraMode::SplitNear; 2],
         graphics: open_pod_menu::GraphicsSettings::for_monitor(crate::display::monitor()),
         mirrors: open_pod_menu::MirrorUnlocks::NONE,
