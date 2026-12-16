@@ -1043,6 +1043,8 @@ impl Session {
         if self.started {
             return;
         }
+        self.clear_stuck_timers();
+
         let Some(beat) = self.countdown.tick() else {
             return;
         };
@@ -1061,13 +1063,19 @@ impl Session {
         for car in &mut self.cars {
             car.go();
         }
+        self.clear_stuck_timers();
+        self.go_shown = GO_TICKS;
+    }
+
+    /// The drivers' stuck timers, cleared on every countdown tick as the game does every
+    /// countdown frame: held on the grid, they would reverse after 2 s.
+    fn clear_stuck_timers(&mut self) {
         for rival in &mut self.rivals {
-            rival.driver.start();
+            rival.driver.clear_stuck();
         }
         for pilot in self.humans.iter_mut().filter_map(|h| h.pilot.as_mut()) {
-            pilot.start();
+            pilot.clear_stuck();
         }
-        self.go_shown = GO_TICKS;
     }
 
     /// The test drive's start: racing at once, without countdown and "GO!".
@@ -3280,6 +3288,46 @@ pub(crate) mod tests {
     }
 
     /// The demo's race: computer drivers only, a view of nobody's watching one of them.
+    #[test]
+    fn the_countdown_holds_the_drivers_out_of_reverse() {
+        const REVERSE: u8 = 8;
+        // The countdown's 5.5 s, less a little.
+        const HELD_TICKS: usize = 320;
+
+        let Some(data) = crate::fixtures::game_data() else {
+            return;
+        };
+        let track = crate::fixtures::track(&data, crate::fixtures::TEST_TRACK);
+        let (rivals, _) = crate::race_start::load_rivals(
+            &data,
+            open_pod_menu::Style::Voodoo,
+            &track,
+            Difficulty::Easy,
+            &[],
+            3,
+        )
+        .expect("rivals");
+        let mut s = crate::race_start::start_session(
+            &track,
+            &[],
+            &rivals,
+            Difficulty::Easy,
+            open_pod_physics::DamageMode::Local,
+            crate::race_start::Run::race(1),
+        )
+        .expect("session");
+        s.watch(0);
+
+        for tick in 0..HELD_TICKS {
+            s.step_tick(&[], &[], TickRun::First);
+            assert!(!s.started, "the countdown ended at tick {tick}");
+            assert!(
+                s.cars.iter().all(|car| car.gear != REVERSE),
+                "a held car reversed at tick {tick}"
+            );
+        }
+    }
+
     #[test]
     fn a_race_without_humans_runs_on_its_computer_drivers() {
         let Some(data) = crate::fixtures::game_data() else {

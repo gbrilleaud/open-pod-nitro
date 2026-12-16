@@ -249,8 +249,9 @@ impl AiDriver {
         self.on_crossings(me, car, &car.effects, race);
     }
 
-    /// "GO!": the stuck timer starts afresh, whatever the countdown's standstill made of it.
-    pub fn start(&mut self) {
+    /// The stuck timer starts afresh: every countdown frame and at "GO!", so the cars held on
+    /// the grid never reverse.
+    pub fn clear_stuck(&mut self) {
         self.stuck = Fixed::ZERO;
     }
 

@@ -157,7 +157,7 @@ fn a_driver_held_through_the_countdown_drives_off_forward() {
     for tick in 0..COUNTDOWN + 2 * 60 {
         if tick == COUNTDOWN {
             grid[0].release();
-            driver.start();
+            driver.clear_stuck();
         }
         let race = RaceView {
             world: &world,
