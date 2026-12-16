@@ -331,6 +331,10 @@ fn dynamic_look(sky: &open_pod_nitro::dynamic_sky::DynamicSky) -> open_pod_rende
         event_glow: rgb(sky.events.glow),
         storm_flashes: sky.events.kind == EventKind::Storm,
         animation_speed: sky.animation_speed,
+        creatures: sky.creatures.count,
+        creature_color: rgb(sky.creatures.color),
+        creature_size: sky.creatures.size.to_radians() / 2.0,
+        creature_speed: sky.creatures.speed,
     }
 }
 

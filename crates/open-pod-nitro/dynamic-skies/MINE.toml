@@ -47,3 +47,9 @@ color = "#6a1208"
 glow = "#ff6a1a"
 lightning = 10.0
 pulse = 4.0
+
+[creatures]
+count = 0
+color = "#101014"
+size = 0.6
+speed = 1.0

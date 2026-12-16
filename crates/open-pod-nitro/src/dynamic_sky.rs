@@ -43,6 +43,12 @@
 //! density = 0.0
 //! brightness = 1.0
 //!
+//! [creatures]                # far creatures over the horizon
+//! count = 3                  # 0 to 8
+//! color = "#101014"
+//! size = 0.6                 # wingspan, degrees
+//! speed = 1.0
+//!
 //! [events]                   # storms or emissions, now and then
 //! kind = "emission"          # "none", "storm" or "emission"
 //! every = 180.0              # seconds: one chance of an event in each such slot
@@ -164,6 +170,33 @@ pub struct DynamicSky {
     pub stars: Stars,
     /// Storms or emissions, now and then.
     pub events: Events,
+    /// Far creatures flying over the horizon.
+    pub creatures: Creatures,
+}
+
+/// `[creatures]`: far, fictional flying creatures, dark silhouettes over the horizon.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Creatures {
+    /// How many, 0 to 8.
+    pub count: u32,
+    /// Their colour.
+    pub color: Rgb,
+    /// Their wingspan, degrees.
+    pub size: f32,
+    /// Their pace: 1 glides slowly, beating their wings now and then.
+    pub speed: f32,
+}
+
+impl Default for Creatures {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            color: Rgb([0x10, 0x10, 0x14]),
+            size: 0.6,
+            speed: 1.0,
+        }
+    }
 }
 
 /// `[gradient]`: the sky's colour by elevation.
@@ -287,6 +320,7 @@ impl Default for DynamicSky {
             haze: Haze::default(),
             stars: Stars::default(),
             events: Events::default(),
+            creatures: Creatures::default(),
         }
     }
 }
@@ -547,12 +581,21 @@ impl DynamicSky {
             de.lightning,
         );
         range("events.pulse", &mut e.pulse, 0.2, 60.0, de.pulse);
+        let creatures = &mut self.creatures;
+        range("creatures.size", &mut creatures.size, 0.05, 10.0, 0.6);
+        range("creatures.speed", &mut creatures.speed, 0.0, 10.0, 1.0);
+        let e = &mut self.events;
         if e.duration > e.every {
             notes.push(format!(
                 "events.duration {} longer than events.every {}: {}",
                 e.duration, e.every, e.every
             ));
             e.duration = e.every;
+        }
+        let c = &mut self.creatures;
+        if c.count > 8 {
+            notes.push(format!("creatures.count {} > 8: 8", c.count));
+            c.count = 8;
         }
         if self.clouds.len() > MAX_CLOUD_LAYERS {
             notes.push(format!(
@@ -822,6 +865,9 @@ pub fn derive(view: &SkyView, light: Option<Vec3>) -> DynamicSky {
         sky.stars.density = 0.6;
         sky.sun.color = Rgb([0xdc, 0xe4, 0xf0]);
     }
+    // A few far creatures, dark against the horizon.
+    sky.creatures.count = 3;
+    sky.creatures.color = Rgb::from_unit(scale(horizon, 0.3));
     // Events that suit the colours.
     let average = mean([zenith, middle, horizon, light_part].into_iter());
     let [r, g, b] = average;

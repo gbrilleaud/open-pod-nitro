@@ -49,6 +49,14 @@ pub struct DynamicLook {
     pub storm_flashes: bool,
     /// The clouds' pace.
     pub animation_speed: f32,
+    /// How many far creatures fly (at most 8), their colour, wingspan (radians) and pace.
+    pub creatures: u32,
+    /// The creatures' colour.
+    pub creature_color: Vec3,
+    /// Half the creatures' wingspan, radians.
+    pub creature_size: f32,
+    /// The creatures' pace.
+    pub creature_speed: f32,
 }
 
 /// One cloud layer.
@@ -123,6 +131,10 @@ uniform float pulse;
 uniform float flash;
 uniform vec3 boltDir;
 uniform float boltShape;
+uniform int creatures;
+uniform vec3 creatureColor;
+uniform float creatureSize;
+uniform float creatureSpeed;
 out vec4 finalColor;
 const float PI = 3.14159265;
 const float TAU = 6.2831853;
@@ -251,6 +263,30 @@ void main() {
             sky += flashColor * core * flash * 1.6 * smoothstep(top, top - 0.04, el);
         }
     }
+    // Far creatures, gliding low over the horizon and beating their wings now and then: a
+    // V-shaped silhouette each, its path a function of time only.
+    for (int i = 0; i < 8; i++) {
+        if (i >= creatures || el < 0.0) {
+            break;
+        }
+        float fi = float(i);
+        vec4 h = vec4(hash12(vec2(fi, 1.3)), hash12(vec2(fi, 7.1)), hash12(vec2(fi, 3.7)), hash12(vec2(fi, 9.2)));
+        float t = seconds * creatureSpeed;
+        float az = h.x * TAU + t * 0.03 * (h.y - 0.5) + 0.25 * sin(t * 0.07 + h.z * TAU);
+        float e = 0.08 + 0.16 * h.w + 0.03 * sin(t * 0.13 + h.x * 9.0);
+        float x = (mod(atan(d.z, d.x) - az + PI, TAU) - PI) * cos(el) / creatureSize;
+        float y = (el - e) / creatureSize;
+        if (abs(x) < 1.2 && abs(y) < 1.0) {
+            // Bursts of beats between glides.
+            float beating = smoothstep(0.3, 0.6, sin(t * 0.4 + h.z * 20.0));
+            float flap = mix(0.25, sin(seconds * (7.0 + 4.0 * h.y) + h.x * 30.0), beating);
+            float ax = abs(x);
+            float wing = flap * 0.45 * ax - 0.1 * ax * ax;
+            float thick = 0.16 * (1.0 - ax) + 0.04;
+            float body = smoothstep(thick, thick * 0.4, abs(y - wing)) * step(ax, 1.0);
+            sky = mix(sky, creatureColor, body * smoothstep(0.0, 0.05, el));
+        }
+    }
     // Haze along the horizon, tinted by the events.
     vec3 haze = mix(hazeColor, eventColor * 1.2, gloom * 0.7) + eventGlow * emission * 0.25 * pulse;
     sky = mix(sky, haze, hazeAmount * (1.0 - smoothstep(0.0, 0.22, abs(el))));
@@ -310,6 +346,9 @@ impl DynamicPass {
             Vec3::ONE.lerp(look.event_glow, 0.4)
         };
         set3(&mut shader, "flashColor", flash);
+        set3(&mut shader, "creatureColor", look.creature_color);
+        let loc = shader.get_shader_location("creatures");
+        shader.set_shader_value(loc, look.creatures.min(8) as i32);
         let set1 = |shader: &mut Shader, name: &str, v: f32| {
             let loc = shader.get_shader_location(name);
             shader.set_shader_value(loc, v);
@@ -325,6 +364,8 @@ impl DynamicPass {
         set1(&mut shader, "hazeAmount", look.haze_amount);
         set1(&mut shader, "starDensity", look.stars);
         set1(&mut shader, "starBrightness", look.star_brightness);
+        set1(&mut shader, "creatureSize", look.creature_size);
+        set1(&mut shader, "creatureSpeed", look.creature_speed);
         let layers = look.clouds.len().min(2);
         let loc = shader.get_shader_location("layers");
         shader.set_shader_value(loc, layers as i32);
@@ -350,36 +391,7 @@ impl DynamicPass {
             bolt: shader.get_shader_location("boltDir"),
             bolt_shape: shader.get_shader_location("boltShape"),
         };
-        let b = BOX_HALF_SIZE;
-        let corner = |x: f32, y: f32, z: f32| Vec3::new(x * b, y * b, z * b);
-        let mut mesh = TriMesh::default();
-        // The six faces: the shader takes everything from the position (culling is off).
-        for face in [
-            [
-                (-1., -1., -1.),
-                (1., -1., -1.),
-                (1., 1., -1.),
-                (-1., 1., -1.),
-            ],
-            [(-1., -1., 1.), (1., -1., 1.), (1., 1., 1.), (-1., 1., 1.)],
-            [
-                (-1., -1., -1.),
-                (-1., -1., 1.),
-                (-1., 1., 1.),
-                (-1., 1., -1.),
-            ],
-            [(1., -1., -1.), (1., -1., 1.), (1., 1., 1.), (1., 1., -1.)],
-            [(-1., 1., -1.), (1., 1., -1.), (1., 1., 1.), (-1., 1., 1.)],
-            [
-                (-1., -1., -1.),
-                (1., -1., -1.),
-                (1., -1., 1.),
-                (-1., -1., 1.),
-            ],
-        ] {
-            let quad = face.map(|(x, y, z)| corner(x, y, z));
-            mesh.append(&flat_mesh(&quad), Mat4::IDENTITY);
-        }
+        let mesh = box_mesh();
         let mut model = GpuModel::upload(rl, thread, &mesh, Mat4::IDENTITY)?;
         model.set_shader(&shader);
         Ok(Self {
@@ -412,6 +424,41 @@ impl DynamicPass {
         self.model.set_transform(Mat4::from_translation(eye));
         self.model.draw(d, Fill::Solid);
     }
+}
+
+/// The box around the eye whose pixels carry the sky.
+fn box_mesh() -> TriMesh {
+    let b = BOX_HALF_SIZE;
+    let corner = |x: f32, y: f32, z: f32| Vec3::new(x * b, y * b, z * b);
+    let mut mesh = TriMesh::default();
+    // The six faces: the shader takes everything from the position (culling is off).
+    for face in [
+        [
+            (-1., -1., -1.),
+            (1., -1., -1.),
+            (1., 1., -1.),
+            (-1., 1., -1.),
+        ],
+        [(-1., -1., 1.), (1., -1., 1.), (1., 1., 1.), (-1., 1., 1.)],
+        [
+            (-1., -1., -1.),
+            (-1., -1., 1.),
+            (-1., 1., 1.),
+            (-1., 1., -1.),
+        ],
+        [(1., -1., -1.), (1., -1., 1.), (1., 1., 1.), (1., 1., -1.)],
+        [(-1., 1., -1.), (1., 1., -1.), (1., 1., 1.), (-1., 1., 1.)],
+        [
+            (-1., -1., -1.),
+            (1., -1., -1.),
+            (1., -1., 1.),
+            (-1., -1., 1.),
+        ],
+    ] {
+        let quad = face.map(|(x, y, z)| corner(x, y, z));
+        mesh.append(&flat_mesh(&quad), Mat4::IDENTITY);
+    }
+    mesh
 }
 
 impl GpuSky {
