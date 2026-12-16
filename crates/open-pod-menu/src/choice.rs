@@ -372,4 +372,15 @@ pub enum Outcome {
     /// The race given up from the pause: the front end is on the main menu
     /// (`BACK_TO_MAIN_MENU`).
     EndRace,
+    /// The attract cycle's demo race.
+    Demo(DemoChoice),
+}
+
+/// The attract cycle's demo race: computer drivers only, the menus' settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DemoChoice {
+    /// The track, by its place in the catalog.
+    pub track: usize,
+    /// One view, or split screen's two.
+    pub views: open_pod_physics::Views,
 }

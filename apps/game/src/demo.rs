@@ -15,6 +15,7 @@ use anyhow::{Result, ensure};
 use open_pod_data::{DirSource, GameData, Language, TrackDirection};
 use open_pod_hud::ModeWord;
 use open_pod_math::Rand;
+use open_pod_menu::DemoChoice;
 use open_pod_menu::Split;
 use open_pod_physics::{CameraMode, DamageMode, Difficulty, RunKind, Views};
 use raylib::prelude::*;
@@ -24,6 +25,7 @@ use crate::cli::Cli;
 use crate::demo_director::{Beat, Cut, Director, Shown};
 use crate::frame_stats::{FrameStats, Phase, Scene};
 use crate::hud::{GameHud, HudRace, frame_dt};
+use crate::menus::Menus;
 use crate::pads::Pads;
 use crate::race_loop::{Peripherals, numbered_shot, save_screenshot, series_tick, test_drive_over};
 use crate::race_render::{Cars, Graphics, Overlays};
@@ -74,6 +76,28 @@ pub(crate) enum DemoEnd {
     Interrupted,
     /// The window closed, or the test drive's ticks ran out.
     Closed,
+}
+
+/// The attract cycle's demo race, then back to the menus. A demo that cannot load is left out.
+pub(crate) fn from_menus(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    data: &GameData<DirSource>,
+    cli: &Cli,
+    menus: &mut Menus,
+    choice: DemoChoice,
+    peripherals: &mut Peripherals<'_>,
+) -> DemoEnd {
+    let setup = menus.demo_setup(choice);
+    let end = match run_demo(rl, thread, data, cli, &setup, peripherals) {
+        Ok(end) => end,
+        Err(error) => {
+            log::warn!("demo race on {}: {error:#}", setup.track);
+            DemoEnd::Over
+        }
+    };
+    menus.after_demo();
+    end
 }
 
 /// Runs the demo race until it ends.

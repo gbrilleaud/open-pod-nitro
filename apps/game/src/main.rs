@@ -383,18 +383,33 @@ fn main() -> Result<()> {
     let mut menus = Menus::load(&mut rl, &thread, &data, &cli, settings, &speakers)?
         .with_cinema(cinema)
         .with_display(display);
-    while let Some(Outcome::Race(choice)) = menus.run(&mut rl, &thread, &data, peripherals.pads)? {
+    play(&mut rl, &thread, &data, &cli, &mut menus, &mut peripherals)
+}
+
+/// The menus and what they start, until the game quits or the window closes.
+fn play(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    data: &GameData<DirSource>,
+    cli: &Cli,
+    menus: &mut Menus,
+    peripherals: &mut Peripherals<'_>,
+) -> Result<()> {
+    loop {
+        let choice = match menus.run(rl, thread, data, peripherals.pads)? {
+            Some(Outcome::Race(choice)) => choice,
+            Some(Outcome::Demo(choice)) => {
+                let shown = demo::from_menus(rl, thread, data, cli, menus, choice, peripherals);
+                if shown == demo::DemoEnd::Closed {
+                    break;
+                }
+                continue;
+            }
+            _ => break,
+        };
         let mut setup = menus.race_setup(&choice);
         menus.seat_network(&mut setup);
-        match run_race(
-            &mut rl,
-            &thread,
-            &data,
-            &cli,
-            &setup,
-            &mut peripherals,
-            Some(&mut menus),
-        )? {
+        match run_race(rl, thread, data, cli, &setup, peripherals, Some(menus))? {
             RaceEnd::Finished(mut results) => {
                 if setup.network.is_some() && setup.championship.is_some() {
                     menus.renumber(&mut results);

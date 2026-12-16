@@ -579,6 +579,27 @@ impl Menus {
         }
     }
 
+    /// The attract cycle's demo race: its track's laps, the menus' settings.
+    pub(crate) fn demo_setup(&self, choice: open_pod_menu::DemoChoice) -> crate::demo::DemoSetup {
+        let track = &self.front_end.catalog().tracks[choice.track];
+        let options = self.front_end.settings();
+        crate::demo::DemoSetup {
+            track: track.file.clone(),
+            screen: choice.views,
+            split: options.split,
+            difficulty: options.difficulty,
+            damage: options.damage,
+            laps: track.laps,
+            language: options.language,
+            style: options.graphics.style,
+        }
+    }
+
+    /// Back from the demo race.
+    pub(crate) fn after_demo(&mut self) {
+        self.front_end.after_demo();
+    }
+
     /// The pause menu over a race, until it resumes, is given up or the game quits.
     pub(crate) fn pause<S: AssetSource>(
         &mut self,

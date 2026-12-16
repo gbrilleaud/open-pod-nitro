@@ -242,6 +242,8 @@ pub struct FrontEnd {
     pub(crate) duel: crate::lobby::Duel,
     /// The typed codes and what they left.
     pub(crate) cheats: crate::menu_codes::MenuCheats,
+    /// Left alone, the game shows itself.
+    pub(crate) attract: crate::attract::Attract,
 }
 
 impl FrontEnd {
@@ -322,6 +324,7 @@ impl FrontEnd {
             duel: crate::lobby::Duel::Off,
             cheats: crate::menu_codes::MenuCheats::default(),
             split_setup: crate::handlers::SplitSetup::Closed,
+            attract: crate::attract::Attract::default(),
         };
         crate::controls::install(&mut front_end);
         crate::graphics::install(&mut front_end);
@@ -403,6 +406,14 @@ impl FrontEnd {
         }
     }
 
+    /// Back from the demo race: the main menu, its idle time anew.
+    pub fn after_demo(&mut self) {
+        self.input.press = None;
+        self.input.next_input = NextInput::Dropped;
+        self.enter(TOP_MENU);
+        self.attract.back();
+    }
+
     /// The results' texts.
     #[must_use]
     pub fn result_texts(&self) -> &ResultTexts {
@@ -458,6 +469,9 @@ impl FrontEnd {
         self.step_lobby(input.elapsed_ms);
         self.step_track_menu_preview(input.elapsed_ms);
         if let Some(outcome) = self.step_timer(input.elapsed_ms) {
+            return Some(outcome);
+        }
+        if let Some(outcome) = self.step_attract(input) {
             return Some(outcome);
         }
         if std::mem::replace(&mut self.input.next_input, NextInput::Taken) == NextInput::Dropped {
@@ -685,7 +699,7 @@ impl FrontEnd {
     }
 
     /// Runs the focused option: its function, then, for a menu button, its menu.
-    fn activate(&mut self) -> Option<Outcome> {
+    pub(crate) fn activate(&mut self) -> Option<Outcome> {
         let option = self.option(self.focus);
         if option.state <= 0 {
             return None;

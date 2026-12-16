@@ -160,7 +160,7 @@ fn pause(
     let outcome = menus.pause(rl, thread, data, peripherals.pads)?;
     speakers.set_race(RaceSound::Playing);
     Ok(match outcome {
-        Some(Outcome::Resume | Outcome::Race(_)) => None,
+        Some(Outcome::Resume | Outcome::Race(_) | Outcome::Demo(_)) => None,
         Some(Outcome::EndRace) => Some(RaceEnd::Left),
         Some(Outcome::Quit) => Some(RaceEnd::Quit),
         None => Some(RaceEnd::Closed),
