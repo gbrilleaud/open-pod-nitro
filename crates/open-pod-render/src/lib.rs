@@ -8,6 +8,7 @@
 //! own window loop; nothing here owns the window.
 
 mod audio;
+pub mod bvh;
 mod camera;
 pub mod convert;
 mod detail;
