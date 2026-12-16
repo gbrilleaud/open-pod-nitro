@@ -8,6 +8,7 @@
 //! own window loop; nothing here owns the window.
 
 mod audio;
+pub mod bvh;
 mod camera;
 pub mod convert;
 mod detail;
@@ -22,6 +23,7 @@ mod pack_sky;
 mod particles;
 mod placed;
 mod projection;
+mod rt;
 mod sky;
 mod sprite;
 mod track;
@@ -40,6 +42,7 @@ pub use menu::{GpuMenu, HdPictures, menu_viewport};
 pub use particles::{GpuParticles, ParticleSprite};
 pub use placed::{MAX_PLACED_LAMPS, PlacedLamp, nearest_placed_lamps};
 pub use projection::game_fov_degrees;
+pub use rt::shadows_supported;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
 pub use track::{GpuTrack, HdTextures, HdTrack, ReliefLook, TrackView};

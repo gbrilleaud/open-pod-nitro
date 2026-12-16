@@ -131,6 +131,8 @@ pub(crate) struct PlacedLights {
     pub(crate) lamps: Vec<open_pod_render::PlacedLamp>,
     /// Whether they light the cars too.
     pub(crate) cars: bool,
+    /// Whether the track casts their shadows (`[lighting] shadows`; OpenGL 4.3 builds only).
+    pub(crate) shadows: bool,
 }
 
 /// The placed lights of the track of file name `track` (`docs/nitro/raytracing-study.md`):
@@ -196,6 +198,7 @@ pub(crate) fn placed_lamps<S: AssetSource>(
     PlacedLights {
         lamps,
         cars: settings.cars,
+        shadows: settings.shadows,
     }
 }
 

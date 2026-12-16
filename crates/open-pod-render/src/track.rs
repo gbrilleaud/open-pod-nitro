@@ -8,6 +8,7 @@ use raylib::prelude::*;
 use crate::convert::vec3;
 use crate::gpu::Switch;
 use crate::placed::{PlacedLamp, PlacedLocations};
+use crate::rt::TrackRt;
 use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError};
 
 /// Headlights at once: every racer's.
@@ -42,11 +43,107 @@ float headlights(vec3 at) {
 }
 
 /// GLSL of Open-Pod Nitro's placed lights (`lights.toml`, ray-tracing study): what they add to
-/// the light `s` at a world point, per pixel, lit by the facing of its normal. No shadows: a
-/// light behind a wall lights it from inside as well, so they are placed by hand.
+/// the light `s` at a world point, per pixel, lit by the facing of its normal. Without shadows (an
+/// OpenGL 3.3 build, `[lighting] shadows` off) a light behind a wall lights it from inside as
+/// well; with `NITRO_RT` (`rt.rs`, OpenGL 4.3) each lamp that reaches the pixel casts one ray to
+/// it through the track's BVH (`bvh.rs`): hard shadows, no noise, so nothing to denoise.
 macro_rules! placed_lamps_glsl {
     () => {
         r"
+#ifdef NITRO_RT
+// The BVH (bvh.rs, Bvh::gpu_nodes and gpu_triangles): per node its low corner and first
+// triangle or left child (bits), its high corner and triangle count (bits; 0: inner node, its
+// children side by side); per triangle a corner and its two edges.
+layout(std430, binding = 0) readonly buffer BvhNodes { vec4 bvhNodes[]; };
+layout(std430, binding = 1) readonly buffer BvhTriangles { vec4 bvhTriangles[]; };
+uniform int placedShadows;
+const int BVH_STACK = 48;
+// Left out at the lamp's end of the ray: a lamp set into its ceiling must not hide behind it.
+const float LAMP_CLEARANCE = 0.3;
+// How far off its face a ray starts, in units: past the depth's rounding on a track some
+// thousands of units wide.
+const float SHADOW_BIAS = 0.04;
+// Where the ray from o (inverse direction inv) enters node k's box before tMax; 1e30: missed.
+float slabT(vec3 o, vec3 inv, int k, float tMax) {
+    vec3 t1 = (bvhNodes[2 * k].xyz - o) * inv;
+    vec3 t2 = (bvhNodes[2 * k + 1].xyz - o) * inv;
+    vec3 lo = min(t1, t2);
+    vec3 hi = max(t1, t2);
+    float near = max(max(max(lo.x, lo.y), lo.z), 0.0);
+    float far = min(min(min(hi.x, hi.y), hi.z), tMax);
+    return near <= far ? near : 1e30;
+}
+// Whether the ray meets triangle k between its start and tMax (Moller-Trumbore, both faces).
+bool hitTriangle(vec3 o, vec3 d, int k, float tMax) {
+    vec3 a = bvhTriangles[3 * k].xyz;
+    vec3 e1 = bvhTriangles[3 * k + 1].xyz;
+    vec3 e2 = bvhTriangles[3 * k + 2].xyz;
+    vec3 across = cross(d, e2);
+    float det = dot(e1, across);
+    if (abs(det) < 1e-9) {
+        return false;
+    }
+    float inv = 1.0 / det;
+    vec3 from = o - a;
+    float u = dot(from, across) * inv;
+    if (u < 0.0 || u > 1.0) {
+        return false;
+    }
+    vec3 up = cross(from, e1);
+    float v = dot(d, up) * inv;
+    if (v < 0.0 || u + v > 1.0) {
+        return false;
+    }
+    float t = dot(e2, up) * inv;
+    return t > 1e-4 && t < tMax;
+}
+// 1 if nothing lies between `from` and `to` (less LAMP_CLEARANCE), else 0: Bvh::occluded.
+float shadowRay(vec3 from, vec3 to) {
+    vec3 d = to - from;
+    float len = length(d);
+    float tMax = len - LAMP_CLEARANCE;
+    if (tMax <= 0.0) {
+        return 1.0;
+    }
+    d /= len;
+    // No zero component: 0 times the infinite inverse would be NaN in the slabs.
+    vec3 safe = vec3(abs(d.x) > 1e-8 ? d.x : 1e-8, abs(d.y) > 1e-8 ? d.y : 1e-8,
+        abs(d.z) > 1e-8 ? d.z : 1e-8);
+    vec3 inv = 1.0 / safe;
+    if (slabT(from, inv, 0, tMax) > 1e29) {
+        return 1.0;
+    }
+    int stack[BVH_STACK];
+    int top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+        int node = stack[--top];
+        vec4 low = bvhNodes[2 * node];
+        vec4 high = bvhNodes[2 * node + 1];
+        int first = floatBitsToInt(low.w);
+        int count = floatBitsToInt(high.w);
+        if (count > 0) {
+            for (int k = first; k < first + count; k++) {
+                if (hitTriangle(from, d, k, tMax)) {
+                    return 0.0;
+                }
+            }
+            continue;
+        }
+        float ta = slabT(from, inv, first, tMax);
+        float tb = slabT(from, inv, first + 1, tMax);
+        int near = ta <= tb ? first : first + 1;
+        int far = ta <= tb ? first + 1 : first;
+        if (max(ta, tb) < 1e29 && top < BVH_STACK) {
+            stack[top++] = far;
+        }
+        if (min(ta, tb) < 1e29 && top < BVH_STACK) {
+            stack[top++] = near;
+        }
+    }
+    return 1.0;
+}
+#endif
 const int MAX_PLACED = 16;
 uniform int placedCount;
 uniform vec3 placedPosition[MAX_PLACED];
@@ -56,9 +153,9 @@ uniform vec3 placedColor[MAX_PLACED];
 uniform vec4 placedAxis[MAX_PLACED];
 uniform float placedRadius[MAX_PLACED];
 uniform mat4 matView;
-// `n` the unit normal, `eye` the unit way to the eye; `gloss` (0 to 1) times `shine` the
-// highlight's strength.
-vec3 placedLamps(vec3 at, vec3 n, vec3 eye, float gloss, float shine) {
+// `n` the unit normal, `face` the face's own (the shadow rays start off it), `eye` the unit way to
+// the eye; `gloss` (0 to 1) times `shine` the highlight's strength.
+vec3 placedLamps(vec3 at, vec3 n, vec3 face, vec3 eye, float gloss, float shine) {
     vec3 sum = vec3(0.0);
     for (int i = 0; i < placedCount; i++) {
         vec3 d = placedPosition[i] - at;
@@ -76,7 +173,14 @@ vec3 placedLamps(vec3 at, vec3 n, vec3 eye, float gloss, float shine) {
         }
         vec3 h = normalize(l + eye);
         float spec = shine * gloss * pow(max(dot(n, h), 0.0), mix(12.0, 80.0, gloss));
-        sum += placedColor[i] * (q * q * cone) * (max(dot(n, l), 0.0) + spec);
+        float lit = (q * q * cone) * (max(dot(n, l), 0.0) + spec);
+#ifdef NITRO_RT
+        if (placedShadows != 0 && lit > 0.0) {
+            vec3 off = dot(face, l) < 0.0 ? -face : face;
+            lit *= shadowRay(at + off * SHADOW_BIAS, placedPosition[i]);
+        }
+#endif
+        sum += placedColor[i] * lit;
     }
     return sum;
 }
@@ -234,8 +338,8 @@ Relief reliefAt() {
     vec3 light = normalize(eye + vec3(0.0, 1.5, 0.0));
     float shade = clamp(1.0 + relief * (dot(bumped, light) - dot(n, light)), 0.3, 1.7);
     shade *= 1.0 - cavity * (1.0 - m.b);
-    vec3 half = normalize(light + eye);
-    float spec = shine * m.a * pow(max(dot(bumped, half), 0.0), mix(12.0, 80.0, m.a));
+    vec3 halfway = normalize(light + eye);
+    float spec = shine * m.a * pow(max(dot(bumped, halfway), 0.0), mix(12.0, 80.0, m.a));
     return Relief(uv, shade, spec, bumped, m.a);
 }
 // Open-Pod Nitro: the detail texture (detail.rs), a fine grain mapped by the place in the world
@@ -296,19 +400,20 @@ void main() {
     // face's (computed outside any branch: it needs the screen derivatives).
     mat3 toWorld = transpose(mat3(matView));
     vec3 eyeWay = normalize(-(toWorld * matView[3].xyz) - fragWorld);
+    vec3 faceNormal = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
+    faceNormal = dot(faceNormal, eyeWay) < 0.0 ? -faceNormal : faceNormal;
 #ifdef RELIEF
     vec3 placedNormal = normalize(toWorld * surface.normal);
     float placedGloss = surface.gloss;
     float placedShine = shine;
 #else
-    vec3 placedNormal = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
-    placedNormal = dot(placedNormal, eyeWay) < 0.0 ? -placedNormal : placedNormal;
+    vec3 placedNormal = faceNormal;
     float placedGloss = 0.0;
     float placedShine = 0.0;
 #endif
     vec3 extra = vec3(lamps);
     if (placedCount > 0 && !unlit) {
-        extra += placedLamps(fragWorld, placedNormal, eyeWay, placedGloss, placedShine);
+        extra += placedLamps(fragWorld, placedNormal, faceNormal, eyeWay, placedGloss, placedShine);
     }
     vec3 lit;
     if (glide != 0) {
@@ -519,6 +624,8 @@ pub struct GpuTrack {
     mirror_game_view: i32,
     lamps: LampLocations,
     mirror_lamps: LampLocations,
+    /// Open-Pod Nitro: the placed lights' ray-traced shadows (`rt.rs`).
+    rt: TrackRt,
 }
 
 /// A model's vertices as indices into the scene mesh it was split from.
@@ -600,6 +707,8 @@ impl GpuTrack {
     /// Open-Pod Nitro: uploads every layer of `scene`, with `hd`'s pictures in place of the
     /// atlases it gives (mipmapped against shimmering, unless the profile samples the nearest
     /// texel) and, for those with normal maps, the relief shader.
+    // Open-Pod Nitro: one line over the limit for the shadows' state (`rt.rs`).
+    #[allow(clippy::too_many_lines)]
     pub fn upload_hd(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
@@ -692,6 +801,7 @@ impl GpuTrack {
             objects.len()
         );
         Ok(Self {
+            rt: TrackRt::of(&shader, looks.relief.as_ref().map(|(relief, _, _)| relief)),
             face_variant: vec![0; faces.len()],
             layers,
             objects,
@@ -818,9 +928,24 @@ impl GpuTrack {
     /// lights): the prototype keeps `upload_hd` untouched.
     pub fn set_placed_lamps(&mut self, lamps: &[PlacedLamp]) {
         PlacedLocations::of(&self.shader).set(&mut self.shader, lamps);
+        self.rt.set(&mut self.shader);
         if let Some((shader, _, _)) = &mut self.relief {
             PlacedLocations::of(shader).set(shader, lamps);
+            self.rt.set(shader);
         }
+    }
+
+    /// Open-Pod Nitro: switches the placed lights' ray-traced shadows (`[lighting] shadows`);
+    /// the first time on, builds `scene`'s BVH (`bvh.rs`) and uploads it. Gives whether they are
+    /// on: never in an OpenGL 3.3 build ([`crate::shadows_supported`]), where the lamps light as
+    /// before.
+    pub fn set_placed_shadows(&mut self, scene: &TrackScene, on: bool) -> bool {
+        let on = self.rt.enable(scene, on);
+        self.rt.set(&mut self.shader);
+        if let Some((shader, _, _)) = &mut self.relief {
+            self.rt.set(shader);
+        }
+        on
     }
 
     /// Draws the layers of the kinds `shows` and the route sectors `sectors` accepts. Animated
@@ -995,11 +1120,12 @@ fn load_track_shader(
     profile: RenderProfile,
     relief: Option<ReliefLook>,
 ) -> (Shader, Locations) {
+    // Open-Pod Nitro: through `rt.rs`, as GLSL 4.30 with the shadow rays in an OpenGL 4.3 build.
     let mut shader = match relief {
-        None => rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS)),
+        None => crate::rt::load_track_program(rl, thread, TRACK_VS, TRACK_FS),
         Some(look) => {
             let (vs, fs) = track_relief_shaders();
-            let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
+            let mut shader = crate::rt::load_track_program(rl, thread, &vs, &fs);
             set_relief_look(&mut shader, look);
             shader
         }

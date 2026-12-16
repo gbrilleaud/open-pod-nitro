@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Open-Pod Nitro: raylib for OpenGL 4.3 instead of 3.3, for the placed lights' ray-traced shadows
+# (shader storage buffers; `src/rt.rs`, docs/nitro/raytracing-study.md §5.2). Not on macOS (4.1).
+nitro-gl43 = ["raylib/opengl_43"]
+
 [dependencies]
 glam.workspace = true
 log.workspace = true

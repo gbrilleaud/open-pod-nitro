@@ -350,8 +350,18 @@ impl<'a> Graphics<'a> {
     }
 
     /// Open-Pod Nitro: the track's placed lights; each view draws with the nearest of those its
-    /// sectors show, and the cars take them too if `[lighting]` wants.
+    /// sectors show, and the cars take them too if `[lighting]` wants; the track casts their
+    /// shadows if it wants and the build can (`nitro-gl43`).
     pub(crate) fn set_placed_lamps(&mut self, placed: crate::nitro::PlacedLights) {
+        let wanted = placed.shadows && !placed.lamps.is_empty();
+        let traced = self.track.set_placed_shadows(&self.scene, wanted);
+        if wanted && !traced {
+            log::info!(
+                "Nitro: placed light shadows need the OpenGL 4.3 build (feature nitro-gl43): none"
+            );
+        } else if traced {
+            log::info!("Nitro: placed light shadows on (ray-traced)");
+        }
         self.placed = placed;
     }
 

@@ -322,4 +322,18 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      dans `nitro.toml` (enabled, intensity, cars, file ; la variable du prototype est retirée),
      lampes par secteur visible, voitures éclairées par sommet ; essayée en course (3 runs).
      Guillaume a donné son accord (14/12/2026) pour la phase 7 (rayons en compute GL 4.3,
-     facultatif, repli GL 3.3) : pas encore commencée.
+     facultatif, repli GL 3.3).
+     Phase 7, ombres faites (16/12/2026, `feature/nitro-rt-gl43`, étude §5.2) : feature cargo
+     `nitro-gl43` (raylib en GL 4.3 ; build par défaut inchangé en GL 3.3 ; pas de macOS), BVH
+     CPU des triangles fixes (`open-pod-render/src/bvh.rs`, 5 tests dont parcours = force
+     brute), SSBO et repli (`rt.rs`, 2 tests), un rayon d'ombre dur par lampe et par pixel dans
+     le shader de piste (pas de bruit, pas de débruitage), `[lighting] shadows` (vrai ; sans
+     effet en GL 3.3). Testé : fmt, clippy `-D warnings` et tests de `open-pod-render`,
+     `open-pod-nitro` et `open-pod` dans les deux configurations ; essai réel sur Beltane
+     (BVH de 5 428 triangles, construit en 2 ms ; ombres visibles dans le tunnel, fuites de
+     lumière à travers les murs supprimées ; +0,06 ms par image dans la zone des lampes à
+     2560 × 1442). Constat : la commande de référence à 900 ticks n'atteint jamais les lampes
+     (voiture bloquée contre un mur vers x ≈ 1 008) ; utiliser `--autopilot --drive-ticks 5100`
+     (lampes aux ticks ≈ 4 260 à 5 040). Non fait : AO de contact, ombres des voitures,
+     pénombre, paquet « Nitro RT » ; non testé : rétroviseur, écran partagé, profil logiciel,
+     autres pistes, Linux, réseau entre builds.

@@ -9,6 +9,9 @@ publish.workspace = true
 
 [features]
 static-ffmpeg = ["open-pod-video/static-ffmpeg"]
+# Open-Pod Nitro: an OpenGL 4.3 build with the placed lights' ray-traced shadows
+# (`[lighting] shadows`); needs an OpenGL 4.3 driver, so not on macOS.
+nitro-gl43 = ["open-pod-render/nitro-gl43"]
 
 [dependencies]
 anyhow.workspace = true
