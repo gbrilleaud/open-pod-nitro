@@ -140,6 +140,22 @@ devient vite exagéré) :
 Fabriquer ou refaire un pack : outil nitro-pack (voir docs/nitro/
 hd-texture-packs.md dans le code source).
 
+Ciel d'une piste : un pack peut aussi remplacer le ciel d'une piste par une
+image panoramique (format des « HDRI », 2 fois plus large que haute, horizon
+au milieu, en PNG). Dans le pack.toml du pack :
+
+  [[sky]]
+  track = "BELTANE"
+  picture = "skies/beltane.png"
+  panorama = true      # garder devant l'image les montagnes et bâtiments du jeu
+
+Réglages facultatifs : yaw (degrés, tourne l'image), brightness (1 = tel
+quel). Les autres pistes gardent leur ciel. Le soleil et son reflet restent
+ceux du jeu. Avec une vraie photo de ciel, mettre panorama = false : sinon
+les montagnes du jeu semblent flotter au-dessus des nuages. Fabriquer le
+ciel d'origine en plus fin : nitro-pack sky (voir docs/nitro/skies.md dans
+le code source).
+
 
 --------------------------------------------------------------------------------
  4 bis. TEXTURES HD FABRIQUÉES PAR LE JEU
@@ -317,4 +333,6 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
     peinture sont lues comme des creux.
   - Textures fabriquées : la licence des poids du modèle realesrgan-x4plus
     reste à confirmer auprès de son auteur avant une diffusion publique.
+  - Ciel de pack : immobile (plus de nuages qui dérivent), seulement en
+    course (l'aperçu des menus garde le ciel d'origine).
   - Testé sous Windows seulement pour l'instant.

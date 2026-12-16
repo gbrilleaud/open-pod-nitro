@@ -125,6 +125,7 @@ fn an_interface_pack_matches_glyph_pages_by_hash() {
                 scale: None,
                 hash: Some(hash),
             }],
+            skies: Vec::new(),
         };
         TexturePack::new(&dir, manifest).unwrap()
     };

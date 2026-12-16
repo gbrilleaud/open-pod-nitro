@@ -166,6 +166,51 @@ impl HdPack {
     }
 }
 
+impl HdPack {
+    /// Open-Pod Nitro: the packs' sky for the track whose file name is `track_id`, in place of
+    /// the track's sky plane (`[[sky]]` of `pack.toml`, `docs/nitro/skies.md`); the game's sky
+    /// stays without one, or when it cannot be read (logged).
+    pub(crate) fn use_sky(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        track_id: &str,
+        sky: &mut open_pod_render::GpuSky,
+    ) {
+        let found = match open_pod_nitro::layered_sky(&self.packs, track_id) {
+            Ok(found) => found,
+            Err(error) => {
+                log::warn!("Nitro: sky for {track_id} unusable: {error}");
+                return;
+            }
+        };
+        let Some(pack_sky) = found else {
+            return;
+        };
+        let image = &pack_sky.image;
+        match sky.use_picture(
+            rl,
+            thread,
+            image,
+            pack_sky.yaw,
+            pack_sky.brightness,
+            pack_sky.panorama,
+        ) {
+            Ok(()) => log::info!(
+                "Nitro: sky for {track_id}: {} × {}{}",
+                image.width(),
+                image.height(),
+                if pack_sky.panorama {
+                    ", game's panorama in front"
+                } else {
+                    ""
+                }
+            ),
+            Err(error) => log::warn!("Nitro: sky for {track_id} unusable: {error}"),
+        }
+    }
+}
+
 /// How `nitro.toml` wants the relief maps shown.
 fn relief_look(settings: &open_pod_nitro::TextureSettings) -> ReliefLook {
     ReliefLook {

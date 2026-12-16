@@ -73,6 +73,10 @@ torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le do
 #  Les cinq réglages du relief vont de 0 (effet coupé) à 4 (quatre fois le réglage normal) ;
 #  1 est le réglage prévu. Au-delà de 2, l'effet devient vite exagéré (surtout parallax, qui
 #  donne l'impression que les reliefs flottent quand la vue bouge).
+#
+#  Le même pack peut remplacer le ciel de certaines pistes : entrées [[sky]] de son pack.toml
+#  (image panoramique PNG, largeur = 2 × hauteur ; docs/nitro/skies.md ; panorama = false
+#  pour une vraie photo de ciel). Rien à régler ici.
 
 [textures]
 # pack = "../NITRO/TEXTURES/pod-platinum-hd"

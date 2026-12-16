@@ -10,6 +10,7 @@
 //!   that is a texture pack.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
 //!   crashes' sparks and debris); visual only.
+//! - [`sky_pack`]: a texture pack's skies, panoramic pictures in place of a track's sky plane.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
 //! - [`ui_pack`]: the same packs' pictures for the interface: menus and the HUD's cockpit.
 //! - [`png_io`]: the packs' PNG pictures.
@@ -24,6 +25,7 @@ pub mod gauge;
 pub mod hd_generate;
 pub mod particles;
 pub mod png_io;
+pub mod sky_pack;
 pub mod texture_pack;
 pub mod ui_pack;
 
@@ -34,6 +36,7 @@ pub use config::{
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
+pub use sky_pack::{PackSky, SkyEntry, layered_sky};
 pub use texture_pack::{
     HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,
     layered_track_hd_atlases, page_hash, track_atlas_chapters, track_hd_atlases,

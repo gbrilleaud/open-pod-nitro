@@ -18,6 +18,10 @@
 //!   chosen tracks and cars or the whole game ahead of time: pages enlarged by
 //!   `realesrgan-ncnn-vulkan` into the same cache (`open_pod_nitro::hd_generate`).
 //!
+//! - `skies` / `sky`: every track's sky as the game draws it, and one track's sky pages with
+//!   the equirectangular picture of its sky for a pack's `[[sky]]`, from the game's pages or
+//!   from enlarged copies (`sky`).
+//!
 //! - `interface-export` / `interface-assemble`: the menus' pictures and the fonts' glyph pages
 //!   (the HUD's cockpit among them) for an interface pack, enlarged by another tool in between
 //!   (`interface`).
@@ -26,6 +30,7 @@
 //! release.
 
 mod interface;
+mod sky;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -50,7 +55,7 @@ const TUNNEL_EVENTS: [&str; 2] = ["Tunnel Entree", "Tunnel Sortie"];
 /// How far around a beacon's centre a sector's box still counts, in track units.
 const TUNNEL_MARGIN: f32 = 5.0;
 /// The note written beside every export.
-const NOTICE: &str = "Ces fichiers proviennent des donnees de votre copie de POD. Usage local \
+pub(crate) const NOTICE: &str = "Ces fichiers proviennent des donnees de votre copie de POD. Usage local \
 uniquement : ne pas les versionner, ne pas les publier, ne pas les redistribuer.\n";
 
 /// Open-Pod Nitro: texture pages for HD packs.
@@ -165,6 +170,14 @@ enum Command {
     /// the atlas number, the chapter, its pages, their size and their hashes; then the names
     /// that different pictures share.
     Catalog,
+    /// List every track's sky, tab-separated: its kind, plane height, zoom, wind, distance
+    /// shading, texture chapter and page size, its panorama's chapter and band (degrees above
+    /// the horizon), and where its sun stands in a pack sky picture (`u,v`).
+    Skies,
+    /// Write a track's sky pages (`sky.png`, `panorama.png`) and its sky as an
+    /// equirectangular picture (`equirect.png`) for a pack's `[[sky]]`, with the entry
+    /// (`sky.toml`).
+    Sky(sky::SkyArgs),
     /// Write every menu picture and every glyph page (menus' and HUD's fonts) as PNG files for
     /// an interface pack: `pictures/`, `glyphs/` (see-through texels bled), `glyph-alpha/`
     /// (their coverage), and `interface.toml`.
@@ -335,6 +348,8 @@ fn main() -> Result<()> {
             assemble(&name, &chapter, &from, relief, &out)?;
         }
         Command::Catalog => catalog(&data, variant)?,
+        Command::Skies => sky::list(&data, variant)?,
+        Command::Sky(args) => sky::export(&data, variant, &args)?,
         Command::Generate(args) => generate(&data, variant, &args)?,
         Command::InterfaceExport { out } => interface::export(&data, &root, &out)?,
         Command::InterfaceAssemble { .. } => {
@@ -456,7 +471,11 @@ fn atlases(track: &Track) -> Vec<(&str, &TextureChapter)> {
         .collect()
 }
 
-fn load_track(data: &GameData<DirSource>, variant: AssetVariant, id: &str) -> Result<Track> {
+pub(crate) fn load_track(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    id: &str,
+) -> Result<Track> {
     let tracks = data.tracks(variant).context("track list")?;
     let entry = (tracks.iter())
         .find(|t| t.id.eq_ignore_ascii_case(id))
@@ -731,6 +750,7 @@ fn reference(
         pages: Vec::new(),
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
     };
     for &page in pages {
         if page >= atlas.page_count() {
@@ -845,6 +865,7 @@ fn assemble(
         pages: Vec::new(),
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
     };
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)

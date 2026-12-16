@@ -314,6 +314,7 @@ fn write_manifest(
         pages: Vec::new(),
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
     };
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)

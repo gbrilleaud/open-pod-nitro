@@ -281,6 +281,21 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      sans données ; avec données 918 + les 18 échecs de la baseline. Non fait : tracé de la
      carte antialiasé, autres langues, Platinum, écran partagé ; validation en mouvement par
      Guillaume ;
+  11. ciels des pistes (14/12/2026, `feature/nitro-skyboxes` sur `feature/nitro-essai`) :
+     étude du ciel du jeu (plan « monde » ou « centré + soleil », panorama en bande, noir
+     ailleurs ; inventaire `nitro-pack skies` de 33 pistes Gold et 79 Platinum) ; entrée
+     `[[sky]]` de `pack.toml` : image équirectangulaire PNG à la place du plan du ciel, par
+     piste (`yaw`, `panorama`, `brightness`) ; `nitro-pack sky` calcule le ciel d'origine en
+     image équirectangulaire, depuis les pages du jeu ou leur agrandissement Real-ESRGAN (page
+     répétée 3 × 3 pour éviter la couture). Licences des sources vérifiées sur leurs pages
+     (Poly Haven et ambientCG CC0, Solar System Scope et ESO CC BY 4.0, NASA, ESA Gaia non
+     commercial ; Humus, OpenGameArt, sIBL, HDRMaps non vérifiés). Vraie HDRI essayée sur
+     BELTANE (Poly Haven CC0, hors dépôt, `after/hdri-compare3.png`) : propre avec
+     `panorama = false`, la bande du jeu flotte sinon. Doc
+     `docs/nitro/skies.md`. Captures hors dépôt `pod-fork/nitro-work/skyboxes/{cap,after}` et
+     `pod-fork/nitro-captures/ciel-*.png`. Workspace : fmt OK, clippy OK, avec données GOG 946
+     réussis + les 18 échecs de la baseline. Non fait : ciel de pack dans l'aperçu des menus,
+     écran partagé, dérive des nuages ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

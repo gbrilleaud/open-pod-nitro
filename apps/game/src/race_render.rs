@@ -263,16 +263,18 @@ impl<'a> Graphics<'a> {
         thread: &RaylibThread,
         track: &Track,
         cars: Cars<'_, 'a>,
-        split: Split,
-        style: open_pod_menu::Style,
+        setup: &crate::RaceSetup,
         hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
+        let (split, style) = (setup.split, setup.style);
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
         // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
         let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, &hd.track)?;
         gpu_track.set_view(open_pod_render::TrackView::Game);
-        let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        let mut sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        // Open-Pod Nitro: a pack's sky in place of the track's sky plane.
+        hd.use_sky(rl, thread, &setup.track, &mut sky);
         // The first car may be chromed: player 1's.
         let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()

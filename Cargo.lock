@@ -2685,6 +2685,7 @@ name = "open-pod-nitro"
 version = "1.2.6"
 dependencies = [
  "ab_glyph",
+ "glam",
  "log",
  "open-pod-data",
  "open-pod-formats",

@@ -18,6 +18,7 @@ mod fly_camera;
 mod gpu;
 mod hud;
 mod menu;
+mod pack_sky;
 mod particles;
 mod projection;
 mod sky;

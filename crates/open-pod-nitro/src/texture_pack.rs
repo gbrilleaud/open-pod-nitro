@@ -94,6 +94,21 @@ pub enum PackError {
         /// The size it needs.
         wanted: (usize, usize),
     },
+    /// A sky picture is not equirectangular, or too small or too large
+    /// ([`crate::sky_pack`]).
+    #[error(
+        "{path}: {width} × {height}, a sky needs width = 2 × height, from {} to {} wide",
+        crate::sky_pack::MIN_SKY_WIDTH,
+        crate::sky_pack::MAX_SKY_WIDTH
+    )]
+    SkySize {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+    },
     /// A chapter's pages do not agree on their scale.
     #[error("{0}: every page of a chapter must have the same scale")]
     MixedScales(String),
@@ -110,7 +125,7 @@ pub enum PackError {
 }
 
 /// `pack.toml`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     /// What the pack is, for the log.
@@ -127,6 +142,9 @@ pub struct Manifest {
     /// ([`crate::ui_pack`]).
     #[serde(default, rename = "glyph_page", skip_serializing_if = "Vec::is_empty")]
     pub glyph_pages: Vec<crate::ui_pack::GlyphPageEntry>,
+    /// Skies in place of the tracks' sky planes ([`crate::sky_pack`]).
+    #[serde(default, rename = "sky", skip_serializing_if = "Vec::is_empty")]
+    pub skies: Vec<crate::sky_pack::SkyEntry>,
 }
 
 /// One replaced page.
@@ -719,6 +737,7 @@ mod tests {
             pages,
             pictures: Vec::new(),
             glyph_pages: Vec::new(),
+            skies: Vec::new(),
         }
     }
 

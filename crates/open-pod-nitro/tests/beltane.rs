@@ -152,6 +152,7 @@ fn a_test_pack_replaces_a_route_page() {
         }],
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
     };
     let pack = TexturePack::new(&dir, manifest).unwrap();
     let hd = pack
