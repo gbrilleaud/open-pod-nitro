@@ -667,9 +667,9 @@ pub(crate) struct SoloNitro {
 }
 
 impl SoloNitro {
-    /// The nitro for a race, if the race is one: a single race (not a test drive, Time Attack,
-    /// championship, network or split screen race), with the nitro on in `nitro.toml`. `car` is
-    /// player 1's, set up and on the grid.
+    /// The nitro for a race, if the race is one: a single race or a championship race for one
+    /// player (not a test drive, Time Attack, network or split screen race), with the nitro on in
+    /// `nitro.toml`. `car` is player 1's, set up and on the grid.
     pub(crate) fn for_race(
         data: &GameData<DirSource>,
         setup: &RaceSetup,
@@ -678,7 +678,6 @@ impl SoloNitro {
     ) -> Option<Self> {
         let solo = setup.mode == RaceMode::Race
             && setup.kind == RunKind::Race
-            && setup.championship.is_none()
             && setup.network.is_none()
             && setup.second.is_none()
             && setup.players == Players::One

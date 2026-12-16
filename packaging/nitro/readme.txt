@@ -81,7 +81,7 @@ de caméra, Start met en pause.
  3. LE NITRO DE RATTRAPAGE
 --------------------------------------------------------------------------------
 
-Seulement en course simple à un joueur (pas en championnat, contre-la-montre,
+En course simple et en championnat, à un joueur (pas en contre-la-montre,
 écran partagé ni réseau).
 
   - La jauge est à droite de l'indicateur de dégâts (F6).
@@ -335,7 +335,7 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
  9. LIMITES CONNUES
 --------------------------------------------------------------------------------
 
-  - Nitro : course simple à un joueur seulement.
+  - Nitro : course simple et championnat à un joueur seulement.
   - Textures HD : certaines chaussées restent floues ou rayées, des taches de
     peinture sont lues comme des creux.
   - Textures fabriquées : la licence des poids du modèle realesrgan-x4plus

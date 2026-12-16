@@ -307,6 +307,10 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      baseline. Essai réel des exports et de l'aller-retour vers un pack ; **pas** d'essai Blender/IA :
      Blender, StableGen et un ControlNet de profondeur SDXL manquent (téléchargements à
      autoriser par Guillaume) ;
+  13. nitro en championnat (16/12/2026, demande de Guillaume après essai) : `SoloNitro::for_race`
+     ne refuse plus un championnat ; reste à un joueur, hors réseau, écran partagé, contre-la-montre
+     et essai. Records verrouillés comme en course simple. Readme, `catch-up-nitro.md` et exemple
+     mis à jour ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

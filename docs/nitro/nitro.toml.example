@@ -18,7 +18,7 @@
 
 
 # --------------------------------------------------------------------------------------------
-#  [boost] : le nitro de rattrapage (course simple, un seul joueur)
+#  [boost] : le nitro de rattrapage (course simple ou championnat, un seul joueur)
 # --------------------------------------------------------------------------------------------
 #
 #  Fonctionnement : la jauge (à droite de l'indicateur de dégâts, F6) se remplit une fois que

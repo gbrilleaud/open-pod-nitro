@@ -5,8 +5,9 @@ jouée** sur le poste de développement (blocage B1 de `NITRO-PROGRESS.md`).
 
 ## Comportement
 
-- Uniquement en **course simple solo** : un joueur, sans écran partagé, hors réseau, hors
-  championnat, hors contre-la-montre et hors essai de réglages. Partout ailleurs, la course est
+- Uniquement en **course simple ou championnat à un joueur** (championnat ajouté le
+  16/12/2026, à la demande de Guillaume) : sans écran partagé, hors réseau, hors
+  contre-la-montre et hors essai de réglages. Partout ailleurs, la course est
   celle d'open-pod.
 - La jauge part **vide**. Elle se remplit, au pas de la simulation, une fois que les dégâts de
   la voiture atteignent le seuil (10 % par défaut). Si les dégâts redescendent sous le seuil
@@ -160,7 +161,8 @@ captures contiennent des images du jeu : non versionnées.
 2. Heurter un mur jusqu'à dépasser 10 % : la jauge passe à l'ambre et se remplit ; Espace avant
    le plein ne fait rien ; au plein, cyan clignotant ; Espace : blanc, accélération nette 2 s.
 3. F6 masque la jauge avec l'indicateur ; Ctrl+E (regarder un autre pilote) la masque.
-4. Écran partagé, réseau, contre-la-montre, championnat : pas de jauge, comportement open-pod.
+4. Écran partagé, réseau, contre-la-montre : pas de jauge, comportement open-pod. Championnat à
+   un joueur : jauge et nitro comme en course simple.
 5. Les records du circuit ne changent pas après une course avec nitro.
 6. **Scénarios de réglage** (roadmap) : gain réel en sortie de virage (chronométrer le secteur
    avec et sans poussée), seuil (5, 10, 25 %), durée (1, 2, 3 s), et surtout **choc volontaire** :
