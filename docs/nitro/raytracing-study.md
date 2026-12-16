@@ -256,19 +256,13 @@ Les écarts avant/après de 36 à 49 dB aux ticks 540 à 840 ne prouvent donc ri
 est visuelle seulement ; une comparaison chiffrée demanderait des captures à pas fixe
 (interpolation figée), à ajouter au mode `--screenshot-every`.
 
-Constat visuel (captures du 14/12/2026, non versionnées car elles contiennent les images du jeu ;
-`pod-fork/nitro-captures/raytracing-lampes-*.png`) :
-
-- avec les valeurs du jeu, l'effet est **discret** : flaques de lumière chaude sur la route et le
-  bas des murs sous les plafonniers ; une portée de 11,4 unités depuis y ≈ 30 atteint à peine la
-  chaussée ;
-- version réglée : flaques plus nettes, le bas des murs se réchauffe, le relief du pack (bord
-  des panneaux lumineux, joints) prend un côté éclairé et un côté sombre orientés vers la lampe ;
-- pas d'artefact visible (pas de couture entre modèles, pas de scintillement sur les images
-  fixes) ; non vérifié en mouvement à l'écran ni en écran partagé ;
-- l'éclairage cuit du jeu est déjà fort dans cette zone (route proche de la saturation `s` ≈ 2) :
-  les lampes placées se verront davantage dans les parties sombres du tunnel et sur des
-  matériaux HD plus contrastés.
+Constat visuel : **non valable, retiré (16/12/2026)**. Ces courses n'approchaient d'aucune lampe :
+sans `--autopilot`, la voiture roule tout droit et bute contre un mur vers x ≈ 1 008, alors que
+les 18 lampes sont à x ≈ −1 740 à −2 010 (constat de la phase 7, §5.2). Aucune lampe n'était à
+moins de 150 unités de la caméra, donc aucune n'était envoyée au shader : les « flaques de
+lumière chaude » et le relief « éclairé vers la lampe » que j'avais cru voir n'étaient que les
+écarts d'interpolation entre deux courses. Le premier essai réel des lampes en course est celui
+de la phase 7 (`--autopilot --drive-ticks 5100`, lampes à portée aux ticks ≈ 4 260 à 5 040).
 
 Non mesuré : le coût en images par seconde (build de débogage, pas de mesure de temps GPU ;
 estimation < 0,3 ms pour 16 lampes). Non testé : profil logiciel (MMX), écran partagé,
