@@ -210,6 +210,8 @@ pub struct Car {
     pub steer_hold: Fixed,
     /// Respawn timer, packed as the game does.
     pub(crate) stuck_timer: i32,
+    /// Times put back on the track: a view watching the car cuts behind it at each.
+    pub(crate) put_backs: u32,
     /// Angular velocity.
     pub omega: FixedVec3,
     /// Box inertia.
@@ -320,6 +322,12 @@ impl Car {
         self.stuck_timer
     }
 
+    /// Times put back on the track so far.
+    #[must_use]
+    pub fn put_backs(&self) -> u32 {
+        self.put_backs
+    }
+
     /// Sets who changes gear *(inferred: the racer's byte becomes the car's `gearMode`)*.
     pub fn set_gearbox(&mut self, gearbox: Gearbox) {
         self.gearbox = gearbox;
@@ -405,6 +413,7 @@ impl Car {
             ext_torque: FixedVec3::ZERO,
             steer_hold: Fixed::ZERO,
             stuck_timer: 0,
+            put_backs: 0,
             omega: FixedVec3::ZERO,
             inertia,
             max_rpm: MAX_RPM,

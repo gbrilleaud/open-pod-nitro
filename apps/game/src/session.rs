@@ -645,9 +645,13 @@ impl Session {
             human.camera.nudge(self.nudge, self.ceilings[human.watched]);
         }
         for human in &mut self.humans {
-            human
-                .camera
-                .update(&self.cars[human.watched], &self.world, TICK_DT);
+            let car = &self.cars[human.watched];
+            // A put-back cuts the view behind the car (`camera.md` §4).
+            if car.put_backs() != human.put_backs_seen {
+                human.put_backs_seen = car.put_backs();
+                human.camera.put_behind(car);
+            }
+            human.camera.update(car, &self.world, TICK_DT);
         }
     }
 
@@ -1298,6 +1302,7 @@ impl Session {
         let human = &mut self.humans[human];
         let from = human.watched;
         human.watched = (from + 1) % self.cars.len();
+        human.put_backs_seen = self.cars[human.watched].put_backs();
         if switch == ViewSwitch::ByCar {
             human
                 .camera
@@ -2791,6 +2796,33 @@ pub(crate) mod tests {
         session.restore(&saved);
         assert_eq!(session.script_state.shortcut_reveals(), 0);
         assert_eq!(session.checksum(), before);
+    }
+
+    /// A car put back on the track takes its watchers' views behind it at once, as the game's
+    /// put-back resets player 1's and 2's view: no glide from where they were.
+    #[test]
+    fn a_put_back_cuts_the_view_behind_the_car() {
+        use open_pod_math::Fixed;
+        use open_pod_physics::Input;
+        let Some((mut session, _)) = two_humans() else {
+            eprintln!("no game data: skipped");
+            return;
+        };
+        let driving = [Driving::held(Input::ACCELERATE); 2];
+        for _ in 0..300 {
+            session.step_tick(&driving, &[], TickRun::First);
+        }
+        // A view left ahead of the car, as after a spin or a fall.
+        let car = &session.cars[PLAYER];
+        let ahead =
+            car.pos + car.rot[0].scale(Fixed::from_int(10)) + car.rot[2].scale(Fixed::from_int(3));
+        session.humans[PLAYER].camera.pose.pos = ahead;
+
+        session.respawn(PLAYER);
+        session.step_tick(&driving, &[], TickRun::First);
+        let car = &session.cars[PLAYER];
+        let gap = session.humans[PLAYER].camera.pose.pos - car.pos;
+        assert!(gap.dot(car.rot[0]) < Fixed::ZERO, "{gap:?}");
     }
 
     /// A rollback's ground: the state saved, ticks run on wrong controls, the state restored

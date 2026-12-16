@@ -177,16 +177,23 @@ impl Camera {
             saved: (Fixed::ZERO, Fixed::ZERO),
         };
         camera.set_mode(CameraMode::ChaseFar, None);
-        let [x, y, z] = car.rot;
-        camera.pose.pos = car.pos
-            + z.scale(camera.height + camera.height)
-            + x.scale(-(camera.distance + camera.distance));
-        camera.pose.right = y;
-        camera.pose.up = z;
-        camera.pose.forward = x;
-        // The game clears the previous mode, so the first update runs as a transition.
-        camera.previous = None;
+        camera.put_behind(car);
         camera
+    }
+
+    /// Cuts to behind and above the car, along its axes, the mode kept: the race start's pose,
+    /// and a put-back's for the views of the car.
+    pub fn put_behind(&mut self, car: &Car) {
+        let [x, y, z] = car.rot;
+        self.pose.pos = car.pos
+            + z.scale(self.height + self.height)
+            + x.scale(-(self.distance + self.distance));
+        self.pose.right = y;
+        self.pose.up = z;
+        self.pose.forward = x;
+        // The game clears the previous mode, so the next update runs as a transition.
+        self.previous = None;
+        self.blending = false;
     }
 
     /// Changes the mode: the camera then glides over. Its height is capped at the viewed car's

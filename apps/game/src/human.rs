@@ -47,6 +47,8 @@ pub(crate) struct Human {
     pub(crate) camera: Camera,
     /// The racer the view watches: their own, or another (Ctrl+E, Ctrl+R).
     pub(crate) watched: usize,
+    /// The watched car's put-backs the camera has cut to.
+    pub(crate) put_backs_seen: u32,
     pub(crate) latch: InputLatch,
     /// Rolling angles, which the physics does not keep.
     pub(crate) roll: [f32; WHEELS],
@@ -84,6 +86,7 @@ impl Human {
             race: None,
             camera,
             watched: racer,
+            put_backs_seen: car.put_backs(),
             latch: InputLatch::default(),
             roll,
             pose: (pose, pose),
