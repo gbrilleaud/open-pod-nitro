@@ -70,7 +70,7 @@ torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le do
 #
 #  Le même pack peut remplacer le ciel de certaines pistes : entrées [[sky]] de son pack.toml
 #  (image panoramique PNG, largeur = 2 × hauteur ; docs/nitro/skies.md ; panorama = false
-#  pour une vraie photo de ciel). Rien à régler ici.
+#  pour une vraie photo de ciel). Pour garder les ciels dans un pack à part : [skies] plus bas.
 
 [textures]
 # pack = "../NITRO/TEXTURES/pod-platinum-hd"
@@ -115,6 +115,20 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 [interface]
 # pack = "../NITRO/INTERFACE/x4plus"   # dossier du pack (avec pack.toml), absolu ou relatif
                                        #   au dossier de sauvegarde ; sans ligne : d'origine
+
+
+# --------------------------------------------------------------------------------------------
+#  [skies] : un pack de ciels à part
+# --------------------------------------------------------------------------------------------
+#
+#  Un pack qui ne contient que des ciels (entrées [[sky]] de son pack.toml, sans [[page]] ;
+#  docs/nitro/skies.md). Il marche avec n'importe quel pack de [textures] : pour une piste,
+#  son ciel passe avant celui du pack de textures ; une piste qu'il n'a pas prend le ciel du
+#  pack de textures, sinon celui du jeu. Relu à chaque course.
+
+[skies]
+# pack = "../NITRO/SKIES"              # dossier du pack (avec pack.toml), absolu ou relatif
+                                       #   au dossier de sauvegarde ; sans ligne : aucun
 
 
 # --------------------------------------------------------------------------------------------

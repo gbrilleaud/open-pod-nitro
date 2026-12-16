@@ -47,9 +47,10 @@ panorama = true               # garder la bande de décor du jeu devant l'image
 brightness = 1.0              # facteur sur les couleurs
 ```
 
-- Le pack déjà choisi dans `nitro.toml` (`[textures] pack`) porte les ciels : pas de nouvelle
-  section de configuration. Une piste sans `[[sky]]` garde son ciel d'origine ; sans pack, le
-  jeu est inchangé.
+- Le pack choisi dans `nitro.toml` (`[textures] pack`) porte les ciels. Pour les garder à part,
+  un pack de ciels seuls (`[[sky]]` sans `[[page]]`) se choisit dans `[skies] pack` : il marche
+  avec n'importe quel pack de textures, et pour une piste son ciel passe avant celui du pack de
+  textures. Une piste sans `[[sky]]` garde son ciel d'origine ; sans pack, le jeu est inchangé.
 - **Équirectangulaire plutôt que cubemap** : un seul fichier, le format de toutes les
   bibliothèques HDRI (Poly Haven, ambientCG) ; le shader échantillonne sans couture (niveau de
   mipmap calculé sur la longitude continue). Une cubemap se convertit en équirectangulaire

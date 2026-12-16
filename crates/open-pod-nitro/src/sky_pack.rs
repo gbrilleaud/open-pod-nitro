@@ -111,8 +111,11 @@ impl TexturePack {
     }
 }
 
-/// The first of `packs` with a sky for `track`, read.
-pub fn layered_sky(packs: &[TexturePack], track: &str) -> Result<Option<PackSky>, PackError> {
+/// The first of `packs` with a sky for `track`, read: `[skies]`'s pack, then the textures'.
+pub fn layered_sky<'a>(
+    packs: impl IntoIterator<Item = &'a TexturePack>,
+    track: &str,
+) -> Result<Option<PackSky>, PackError> {
     for pack in packs {
         if pack.sky_entry(track).is_some() {
             return pack.sky(track);
@@ -486,6 +489,27 @@ mod tests {
                 .unwrap()
                 .is_some_and(|s| !s.panorama)
         );
+    }
+
+    /// `[skies]`'s pack passes first; a track it lacks falls to the textures' pack.
+    #[test]
+    fn the_first_pack_with_the_track_gives_its_sky() {
+        let skies = sky_pack(
+            "first",
+            "[[sky]]\ntrack = \"BELTANE\"\npicture = \"skies/sky.png\"\nyaw = 90\n",
+            Some((512, 256)),
+        );
+        let textures = sky_pack(
+            "second",
+            "[[sky]]\ntrack = \"BELTANE\"\npicture = \"skies/sky.png\"\n[[sky]]\ntrack = \"ARCADE\"\npicture = \"skies/sky.png\"\n",
+            Some((512, 256)),
+        );
+        let packs = [skies, textures];
+        let beltane = layered_sky(&packs, "BELTANE").unwrap().unwrap();
+        assert!(beltane.yaw > 1.0, "the sky pack's own BELTANE");
+        let arcade = layered_sky(&packs, "ARCADE").unwrap().unwrap();
+        assert_eq!(arcade.yaw, 0.0);
+        assert!(layered_sky(&packs, "ALDERON").unwrap().is_none());
     }
 
     #[test]

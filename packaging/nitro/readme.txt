@@ -148,6 +148,16 @@ les montagnes du jeu semblent flotter au-dessus des nuages. Fabriquer le
 ciel d'origine en plus fin : nitro-pack sky (voir docs/nitro/skies.md dans
 le code source).
 
+Pack de ciels à part : un pack qui ne contient que des [[sky]] (avec name et
+scale = 1, sans [[page]]) se choisit dans nitro.toml, indépendamment du pack
+de textures :
+
+  [skies]
+  pack = "../NITRO/SKIES"
+
+Ses ciels passent avant ceux du pack de textures ; une piste qu'il n'a pas
+garde celui du pack de textures, sinon celui du jeu.
+
 
 --------------------------------------------------------------------------------
  4 bis. TEXTURES HD FABRIQUÉES PAR LE JEU
@@ -280,9 +290,10 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              detail
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
+  [skies]     ciels        : pack (chapitre 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
 
-[boost] et [textures] sont relus à chaque course (revenir au menu et
+[boost], [textures] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

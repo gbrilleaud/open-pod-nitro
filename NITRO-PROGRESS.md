@@ -280,7 +280,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `docs/nitro/skies.md`. Captures hors dépôt `pod-fork/nitro-work/skyboxes/{cap,after}` et
      `pod-fork/nitro-captures/ciel-*.png`. Workspace : fmt OK, clippy OK, avec données GOG 946
      réussis + les 18 échecs de la baseline. Non fait : ciel de pack dans l'aperçu des menus,
-     écran partagé, dérive des nuages ;
+     écran partagé, dérive des nuages. Le 16/12 : `[skies] pack` dans `nitro.toml`, un pack de
+     ciels seuls qui passe avant celui de `[textures]` (essayé en course sur ARCADE avec le
+     ciel de Guillaume, 1408 px agrandi ×4 avec raccord circulaire) ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
