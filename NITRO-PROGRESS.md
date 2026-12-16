@@ -303,7 +303,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      **Mémoire** : avec le ciel dynamique, +0 à +3 Mo de mémoire privée et +0 à +1 Mo de
      mémoire vidéo ; avec un ciel de pack 8192 × 4096, +268 Mo et +169 Mo (POMPEII).
      **Non testé** : écran partagé, style Software, Linux, macOS, petite carte graphique.
-     Workspace complet non relancé. **Limites** : VEITLAND perd une partie de l'orangé de son
+     Workspace avec données GOG : 961 réussis + les 18 échecs de la baseline. **Limites** : VEITLAND perd une partie de l'orangé de son
      couchant ; BELTANE est plus sombre et moins contrasté que l'original ; aperçu des menus
      inchangé ; éclairs sans effet sur la piste ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
