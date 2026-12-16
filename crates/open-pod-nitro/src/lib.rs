@@ -36,7 +36,7 @@ pub mod ui_pack;
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
 pub use config::{
     BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, LightingSettings, NitroConfig,
-    TextureSettings,
+    SkySettings, TextureSettings,
 };
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};

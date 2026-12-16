@@ -214,6 +214,8 @@ pub(crate) struct HdPack {
     pub(crate) track: HdTrack,
     /// The packs, first served first: `[textures]`'s pack, then the generated textures' cache.
     packs: Vec<TexturePack>,
+    /// `[skies]`'s pack, whose skies pass before the packs'.
+    skies: Option<TexturePack>,
 }
 
 impl HdPack {
@@ -260,7 +262,9 @@ impl HdPack {
         track_id: &str,
         sky: &mut open_pod_render::GpuSky,
     ) {
-        let found = match open_pod_nitro::layered_sky(&self.packs, track_id) {
+        // `[skies]`'s pack first, then the textures' packs.
+        let packs = self.skies.iter().chain(&self.packs);
+        let found = match open_pod_nitro::layered_sky(packs, track_id) {
             Ok(found) => found,
             Err(error) => {
                 log::warn!("Nitro: sky for {track_id} unusable: {error}");
@@ -323,10 +327,17 @@ pub(crate) fn hd_pack(
             relief: relief_look(&config.textures),
         },
         packs: Vec::new(),
+        skies: None,
     };
     let Some(dir) = dir else {
         return hd;
     };
+    if let Some(sky_dir) = config.skies.pack_dir(&dir) {
+        match TexturePack::load(&sky_dir) {
+            Ok(pack) => hd.skies = Some(pack),
+            Err(error) => log::warn!("Nitro: sky pack {} unusable: {error}", sky_dir.display()),
+        }
+    }
     if let Some(pack_dir) = config.textures.pack_dir(&dir) {
         match TexturePack::load(&pack_dir) {
             Ok(pack) => hd.packs.push(pack),

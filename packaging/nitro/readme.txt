@@ -156,6 +156,16 @@ les montagnes du jeu semblent flotter au-dessus des nuages. Fabriquer le
 ciel d'origine en plus fin : nitro-pack sky (voir docs/nitro/skies.md dans
 le code source).
 
+Pack de ciels à part : un pack qui ne contient que des [[sky]] (avec name et
+scale = 1, sans [[page]]) se choisit dans nitro.toml, indépendamment du pack
+de textures :
+
+  [skies]
+  pack = "../NITRO/SKIES"
+
+Ses ciels passent avant ceux du pack de textures ; une piste qu'il n'a pas
+garde celui du pack de textures, sinon celui du jeu.
+
 
 --------------------------------------------------------------------------------
  4 bis. TEXTURES HD FABRIQUÉES PAR LE JEU
@@ -322,15 +332,18 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              que dans un jeu compilé en OpenGL 4.3 (option
                              de compilation nitro-gl43, pas sur macOS) ; le
                              jeu ordinaire (OpenGL 3.3) l'ignore
+  [skies]     ciels        : pack (chapitre 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
 
-[boost], [textures], [lighting] et [impacts] sont relus à chaque course (revenir au menu et
+[boost], [textures], [lighting], [impacts] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal
-écrite ou inconnue rend tout le fichier illisible : le jeu prend alors toutes
-les valeurs par défaut. Si un réglage semble ignoré, vérifiez l'orthographe.
+écrite ou inconnue, ou une section qu'une version plus ancienne du jeu ne
+connaît pas, fait ignorer sa section seule (valeurs par défaut) ; les autres
+sections restent prises en compte. Si un réglage semble ignoré, vérifiez
+l'orthographe et le journal du jeu.
 
 Modèle complet commenté : docs/nitro/nitro.toml.example dans le code source.
 

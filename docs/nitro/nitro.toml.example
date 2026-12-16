@@ -7,8 +7,9 @@
 #
 #  Toutes les lignes sont facultatives : une ligne absente (ou commentée avec #) prend la
 #  valeur par défaut indiquée. Une valeur hors bornes est remplacée par sa valeur par défaut,
-#  avec un avertissement dans le journal du jeu. Une clé inconnue ou mal écrite rend le
-#  fichier illisible : le jeu prend alors toutes les valeurs par défaut (voir le journal).
+#  avec un avertissement dans le journal du jeu. Une clé inconnue ou mal écrite, ou une section
+#  que cette version du jeu ne connaît pas, fait ignorer sa section seule (valeurs par défaut,
+#  avertissement dans le journal) ; les autres sections restent prises en compte.
 #
 #  [boost], [textures] et [impacts] sont relus au début de chaque course : pas besoin de relancer le jeu,
 #  il suffit de revenir au menu et de repartir. Pour [fonts], relancer le jeu (les menus
@@ -76,7 +77,7 @@ torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le do
 #
 #  Le même pack peut remplacer le ciel de certaines pistes : entrées [[sky]] de son pack.toml
 #  (image panoramique PNG, largeur = 2 × hauteur ; docs/nitro/skies.md ; panorama = false
-#  pour une vraie photo de ciel). Rien à régler ici.
+#  pour une vraie photo de ciel). Pour garder les ciels dans un pack à part : [skies] plus bas.
 
 [textures]
 # pack = "../NITRO/TEXTURES/pod-platinum-hd"
@@ -142,6 +143,20 @@ shadows = true                # ombres des lampes par lancer de rayons (murs, pi
                               #   nitro-gl43, pas sur macOS) ; sans effet dans le jeu ordinaire
 # file = "mes-lampes.toml"    # un autre fichier, absolu ou relatif au dossier de sauvegarde ;
                               #   il dit lui-même pour quelle piste il est
+
+
+# --------------------------------------------------------------------------------------------
+#  [skies] : un pack de ciels à part
+# --------------------------------------------------------------------------------------------
+#
+#  Un pack qui ne contient que des ciels (entrées [[sky]] de son pack.toml, sans [[page]] ;
+#  docs/nitro/skies.md). Il marche avec n'importe quel pack de [textures] : pour une piste,
+#  son ciel passe avant celui du pack de textures ; une piste qu'il n'a pas prend le ciel du
+#  pack de textures, sinon celui du jeu. Relu à chaque course.
+
+[skies]
+# pack = "../NITRO/SKIES"              # dossier du pack (avec pack.toml), absolu ou relatif
+                                       #   au dossier de sauvegarde ; sans ligne : aucun
 
 
 # --------------------------------------------------------------------------------------------

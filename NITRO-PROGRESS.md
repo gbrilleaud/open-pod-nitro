@@ -295,7 +295,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `docs/nitro/skies.md`. Captures hors dépôt `pod-fork/nitro-work/skyboxes/{cap,after}` et
      `pod-fork/nitro-captures/ciel-*.png`. Workspace : fmt OK, clippy OK, avec données GOG 946
      réussis + les 18 échecs de la baseline. Non fait : ciel de pack dans l'aperçu des menus,
-     écran partagé, dérive des nuages ;
+     écran partagé, dérive des nuages. Le 16/12 : `[skies] pack` dans `nitro.toml`, un pack de
+     ciels seuls qui passe avant celui de `[textures]` (essayé en course sur ARCADE avec le
+     ciel de Guillaume, 1408 px agrandi ×4 avec raccord circulaire) ;
   12. retexturage 3D par projection (14/12/2026, `claude/nitro-ai-retexture-2ebf48` sur
      `feature/nitro-hd-generate`) : `nitro-pack export-mesh` (voiture ou tronçon de piste en
      OBJ + MTL, UV dans les pages en grille, image de bake, fil des UV, `mesh.toml` avec texels
@@ -356,3 +358,8 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `pod-fork/nitro-captures/chocs-*-reglage1.png`. Les réglages suivants (plus gros, plus long,
      débris clairs, puis C poussée) sont écrits sans relancer le jeu : **non revus en course**. Coût en temps
      d'image non mesuré (≤ 375 particules vues). Doc `docs/nitro/impacts.md`.
+  14. `nitro.toml` lu section par section (16/12/2026, sur `develop`, après essai de Guillaume) :
+     son fichier contenait `[skies]`, pas encore dans `develop` ; la clé inconnue faisait prendre
+     **toutes** les valeurs par défaut (ni pack HD, ni police vectorielle, ni interface HD).
+     `NitroConfig::from_toml_lenient` garde les sections lisibles et ignore les autres seules,
+     avec un avertissement. `feature/nitro-skyboxes` (`[skies]`) fusionnée dans `develop`.

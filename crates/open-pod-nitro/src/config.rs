@@ -38,6 +38,8 @@
 //! cars = true                  # they light the cars too
 //! shadows = true               # ray-traced shadows (`nitro-gl43` build only; else no effect)
 //! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
+//! [skies]
+//! pack = "packs/skies"         # a pack of skies only, ahead of [textures]'s pack for the skies
 //!
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
@@ -108,6 +110,8 @@ pub struct NitroConfig {
     pub lighting: LightingSettings,
     /// Sparks and debris of the hits and scrapes.
     pub impacts: ImpactSettings,
+    /// A pack of skies of its own, whatever the textures' pack.
+    pub skies: SkySettings,
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
@@ -163,6 +167,25 @@ impl LightingSettings {
             self.intensity = 1.0;
         }
         (self, notes)
+    }
+}
+
+/// `[skies]`: a pack whose `[[sky]]` entries (`docs/nitro/skies.md`) pass before those of
+/// `[textures]`'s pack, so that skies need not be copied into every texture pack.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SkySettings {
+    /// The pack's folder (with its `pack.toml`), absolute or relative to the save folder. None:
+    /// the skies of `[textures]`'s pack only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<PathBuf>,
+}
+
+impl SkySettings {
+    /// The pack's folder, a relative one taken from `save_dir`.
+    #[must_use]
+    pub fn pack_dir(&self, save_dir: &Path) -> Option<PathBuf> {
+        self.pack.as_ref().map(|pack| save_dir.join(pack))
     }
 }
 
@@ -452,10 +475,17 @@ impl NitroConfig {
     pub fn load(save_dir: &Path) -> Result<Self, ConfigError> {
         let path = Self::path(save_dir);
         match fs::read_to_string(&path) {
-            Ok(text) => Self::from_toml(&text).map_err(|source| ConfigError::Toml {
-                path,
-                source: Box::new(source),
-            }),
+            Ok(text) => {
+                let (config, notes) =
+                    Self::from_toml_lenient(&text).map_err(|source| ConfigError::Toml {
+                        path,
+                        source: Box::new(source),
+                    })?;
+                for note in notes {
+                    log::warn!("{FILE_NAME}: {note}");
+                }
+                Ok(config)
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(source) => Err(ConfigError::Io { path, source }),
         }
@@ -488,12 +518,39 @@ impl NitroConfig {
             interface: config.interface,
             lighting,
             impacts,
+            skies: config.skies,
         }
     }
 
     /// The settings from a file's text.
     pub fn from_toml(text: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(text)
+    }
+
+    /// The settings from a file's text, a section at a time: a section this build does not
+    /// know (one from a newer build, say) or cannot read takes its defaults alone, with a note,
+    /// and the others stand. Only text that is not TOML at all fails.
+    pub fn from_toml_lenient(text: &str) -> Result<(Self, Vec<String>), toml::de::Error> {
+        let table: toml::Table = toml::from_str(text)?;
+        if let Ok(config) = toml::Value::Table(table.clone()).try_into::<Self>() {
+            return Ok((config, Vec::new()));
+        }
+        let mut kept = toml::Table::new();
+        let mut notes = Vec::new();
+        for (key, value) in table {
+            let alone = toml::Table::from_iter([(key.clone(), value.clone())]);
+            match toml::Value::Table(alone).try_into::<Self>() {
+                Ok(_) => {
+                    kept.insert(key, value);
+                }
+                Err(error) => notes.push(format!(
+                    "[{key}] ignored, its defaults taken: {}",
+                    error.message()
+                )),
+            }
+        }
+        let config = toml::Value::Table(kept).try_into::<Self>()?;
+        Ok((config, notes))
     }
 
     /// The settings as a file's text.
@@ -693,6 +750,19 @@ mod tests {
         assert!(NitroConfig::from_toml("[interface]\nscale = 4\n").is_err());
     }
 
+    /// `[skies]`: no pack by default; a relative pack from the save folder, apart from the
+    /// textures' pack.
+    #[test]
+    fn a_sky_pack_is_apart_from_the_textures() {
+        let save = Path::new("save");
+        assert_eq!(NitroConfig::default().skies.pack_dir(save), None);
+        let config = NitroConfig::from_toml("[skies]\npack = \"packs/skies\"\n").unwrap();
+        assert_eq!(config.skies.pack_dir(save), Some(save.join("packs/skies")));
+        assert_eq!(config.textures.pack_dir(save), None);
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        assert!(NitroConfig::from_toml("[skies]\nyaw = 4\n").is_err());
+    }
+
     fn config_with_pack() -> NitroConfig {
         NitroConfig {
             textures: TextureSettings {
@@ -703,6 +773,26 @@ mod tests {
             },
             ..NitroConfig::default()
         }
+    }
+
+    /// A section this build does not know, or a bad key in one, costs only that section.
+    #[test]
+    fn an_unknown_section_leaves_the_others_standing() {
+        let text = "[fonts]\nstyle = \"vector\"\n\n[future]\npack = \"x\"\n\n\
+                    [boost]\nkick_kmh = 35.0\nnot_a_key = 1\n";
+        assert!(NitroConfig::from_toml(text).is_err());
+        let (config, notes) = NitroConfig::from_toml_lenient(text).unwrap();
+        assert_eq!(config.fonts.style, crate::FontStyle::Vector);
+        assert_eq!(config.boost, BoostTuning::default());
+        assert_eq!(notes.len(), 2);
+        assert!(notes.iter().any(|n| n.starts_with("[future]")));
+        assert!(notes.iter().any(|n| n.starts_with("[boost]")));
+        assert!(NitroConfig::from_toml_lenient("[fonts").is_err());
+        let good = NitroConfig::default().to_toml();
+        assert_eq!(
+            NitroConfig::from_toml_lenient(&good).unwrap(),
+            (NitroConfig::default(), Vec::new())
+        );
     }
 
     #[test]
