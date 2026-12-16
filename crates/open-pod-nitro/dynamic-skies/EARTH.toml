@@ -1,0 +1,58 @@
+# Open-Pod Nitro: EARTH's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/EARTH.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#020202"
+middle = "#010101"
+horizon = "#020202"
+ground = "#010101"
+
+[sun]
+visible = true
+azimuth = 140.8
+elevation = 25.6
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.427
+scale = 2.789
+speed = 0.002
+wind = 340.0
+color = "#4c4f4f"
+shade = "#1b1c1c"
+
+[[clouds]]
+coverage = 0.15
+density = 0.95
+scale = 6.199
+speed = 0.004
+wind = 315.0
+color = "#4c4f4f"
+shade = "#1b1c1c"
+
+[haze]
+color = "#130804"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "storm"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#070707"
+glow = "#dce0ff"
+lightning = 8.0
+pulse = 4.0

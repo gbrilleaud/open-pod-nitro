@@ -1,0 +1,58 @@
+# Open-Pod Nitro: CITY's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/CITY.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#b47711"
+middle = "#b4814d"
+horizon = "#b4b1af"
+ground = "#3f3e3d"
+
+[sun]
+visible = false
+azimuth = 90.0
+elevation = 73.3
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.322
+density = 0.427
+scale = 0.516
+speed = 0.06
+wind = 340.0
+color = "#ffd42d"
+shade = "#fe7c10"
+
+[[clouds]]
+coverage = 0.536
+density = 0.95
+scale = 1.147
+speed = 0.1
+wind = 315.0
+color = "#ffd42d"
+shade = "#fe7c10"
+
+[haze]
+color = "#b9b2a9"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0

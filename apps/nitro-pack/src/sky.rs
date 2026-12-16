@@ -12,6 +12,7 @@ use open_pod_formats::AssetVariant;
 use open_pod_math::Fixed;
 use open_pod_mesh::RgbaImage;
 use open_pod_mesh::sky::SkyView;
+use open_pod_nitro::dynamic_sky;
 use open_pod_nitro::png_io::{read_png, write_png};
 use open_pod_nitro::sky_pack::{MAX_SKY_WIDTH, MIN_SKY_WIDTH, bake_original, sun_uv};
 
@@ -152,6 +153,45 @@ pub(crate) fn export(
             ""
         }
     );
+    Ok(())
+}
+
+/// `dynamic-skies`: every track's dynamic sky parameters into `out`, derived from its sky
+/// (`open_pod_nitro::dynamic_sky::derive`); files already there kept unless `replace`. One line
+/// per track: written or kept, with the event kind.
+pub(crate) fn dynamic_skies(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    out: &Path,
+    origin: &str,
+    replace: bool,
+) -> Result<()> {
+    fs::create_dir_all(out).with_context(|| out.display().to_string())?;
+    for entry in data.tracks(variant).context("track list")? {
+        let track = (data.load_track(&entry)).with_context(|| format!("loading {}", entry.id))?;
+        let id = entry.id.to_ascii_uppercase();
+        let path = out.join(format!("{id}.toml"));
+        if path.exists() && !replace {
+            println!("{id}\tkept");
+            continue;
+        }
+        let view = SkyView::from_track(&track);
+        let light = (track.lighting.as_ref())
+            .map(|l| -open_pod_mesh::coords::to_render(l.direction).normalize_or_zero())
+            .filter(|d| d.length_squared() > 0.0);
+        let sky = dynamic_sky::derive(&view, light);
+        fs::write(&path, dynamic_sky::file_text(&id, origin, &sky))
+            .with_context(|| path.display().to_string())?;
+        println!(
+            "{id}\twritten\t{:?}\tzenith {}\thorizon {}\tclouds {}",
+            sky.events.kind,
+            sky.gradient.zenith,
+            sky.gradient.horizon,
+            sky.clouds
+                .last()
+                .map_or(String::new(), |c| c.color.to_string()),
+        );
+    }
     Ok(())
 }
 

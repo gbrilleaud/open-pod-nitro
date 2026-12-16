@@ -132,6 +132,10 @@ pub(crate) struct HdPack {
     packs: Vec<TexturePack>,
     /// `[skies]`'s pack, whose skies pass before the packs'.
     skies: Option<TexturePack>,
+    /// `[skies]`: which sky each track takes.
+    sky_settings: open_pod_nitro::SkySettings,
+    /// The save folder, for the player's dynamic sky files.
+    save_dir: Option<PathBuf>,
 }
 
 impl HdPack {
@@ -168,10 +172,84 @@ impl HdPack {
 }
 
 impl HdPack {
-    /// Open-Pod Nitro: the packs' sky for the track whose file name is `track_id`, in place of
-    /// the track's sky plane (`[[sky]]` of `pack.toml`, `docs/nitro/skies.md`); the game's sky
-    /// stays without one, or when it cannot be read (logged).
+    /// Open-Pod Nitro: the sky `[skies]` gives the track whose file name is `track_id`, in place
+    /// of the track's sky plane: the packs' picture (`[[sky]]` of `pack.toml`,
+    /// `docs/nitro/skies.md`) or the dynamic sky (`docs/nitro/dynamic-sky.md`), never both. The
+    /// game's sky stays for `"original"`, without a picture, or when the sky cannot be made
+    /// (logged).
     pub(crate) fn use_sky(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        track_id: &str,
+        sky: &mut open_pod_render::GpuSky,
+    ) {
+        match self.sky_settings.mode_for(track_id) {
+            open_pod_nitro::SkyMode::Original => {}
+            open_pod_nitro::SkyMode::Pack => self.use_pack_sky(rl, thread, track_id, sky),
+            open_pod_nitro::SkyMode::Dynamic => self.use_dynamic_sky(rl, thread, track_id, sky),
+        }
+    }
+
+    /// The dynamic sky of `track_id`: its built-in parameters with the player's file over them.
+    fn use_dynamic_sky(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        track_id: &str,
+        sky: &mut open_pod_render::GpuSky,
+    ) {
+        use open_pod_nitro::dynamic_sky;
+        let dir = (self.save_dir.as_deref()).map(|d| self.sky_settings.dynamic_dir(d));
+        let (params, notes) = match dynamic_sky::for_track(track_id, dir.as_deref()) {
+            Ok(found) => found,
+            Err(error) => {
+                log::warn!("Nitro: dynamic sky for {track_id}: {error}; built-in one used");
+                match dynamic_sky::for_track(track_id, None) {
+                    Ok(found) => found,
+                    Err(error) => {
+                        log::warn!("Nitro: dynamic sky for {track_id} unusable: {error}");
+                        return;
+                    }
+                }
+            }
+        };
+        for note in notes {
+            log::warn!("Nitro: dynamic sky for {track_id}: {note}");
+        }
+        let look = dynamic_look(&params);
+        let events = params.events;
+        // Rendering only: the events follow the race's render clock and the track's seed (the
+        // hook for a session's shared seed and clock, later).
+        let seed = dynamic_sky::track_seed(track_id);
+        let moment_at = Box::new(move |seconds: f32| {
+            let m = dynamic_sky::moment(&events, seed, f64::from(seconds));
+            open_pod_render::SkyMoment {
+                storm: m.storm,
+                emission: m.emission,
+                pulse: m.pulse,
+                flash: m.flash,
+                bolt: dynamic_sky::direction(m.bolt_azimuth, 0.0),
+                bolt_shape: m.bolt_shape,
+            }
+        });
+        match sky.use_dynamic(rl, thread, &look, moment_at, params.panorama) {
+            Ok(()) => log::info!(
+                "Nitro: dynamic sky for {track_id}: {} cloud layer(s), events {:?}{}",
+                params.clouds.len(),
+                params.events.kind,
+                if params.panorama {
+                    ", game's panorama in front"
+                } else {
+                    ""
+                }
+            ),
+            Err(error) => log::warn!("Nitro: dynamic sky for {track_id} unusable: {error}"),
+        }
+    }
+
+    /// The packs' picture for `track_id`, if one has it.
+    fn use_pack_sky(
         &self,
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
@@ -214,6 +292,48 @@ impl HdPack {
     }
 }
 
+/// The dynamic sky's parameters as the renderer takes them.
+fn dynamic_look(sky: &open_pod_nitro::dynamic_sky::DynamicSky) -> open_pod_render::DynamicLook {
+    use open_pod_nitro::dynamic_sky::{EventKind, Rgb, direction};
+    let rgb = |c: Rgb| glam::Vec3::from_array(c.unit());
+    let clouds = (sky.clouds.iter())
+        .map(|layer| {
+            let wind = direction(layer.wind, 0.0);
+            open_pod_render::CloudLook {
+                coverage: layer.coverage,
+                density: layer.density,
+                scale: layer.scale,
+                velocity: glam::Vec2::new(wind.x, wind.z) * layer.speed,
+                color: rgb(layer.color),
+                shade: rgb(layer.shade),
+            }
+        })
+        .collect();
+    open_pod_render::DynamicLook {
+        zenith: rgb(sky.gradient.zenith),
+        middle: rgb(sky.gradient.middle),
+        horizon: rgb(sky.gradient.horizon),
+        ground: rgb(sky.gradient.ground),
+        sun: sky.sun_direction(),
+        sun_color: rgb(sky.sun.color),
+        sun_radius: if sky.sun.visible {
+            sky.sun.size.to_radians()
+        } else {
+            0.0
+        },
+        sun_glow: sky.sun.glow,
+        clouds,
+        haze: rgb(sky.haze.color),
+        haze_amount: sky.haze.amount,
+        stars: sky.stars.density,
+        star_brightness: sky.stars.brightness,
+        event_color: rgb(sky.events.color),
+        event_glow: rgb(sky.events.glow),
+        storm_flashes: sky.events.kind == EventKind::Storm,
+        animation_speed: sky.animation_speed,
+    }
+}
+
 /// How `nitro.toml` wants the relief maps shown.
 fn relief_look(settings: &open_pod_nitro::TextureSettings) -> ReliefLook {
     ReliefLook {
@@ -244,6 +364,8 @@ pub(crate) fn hd_pack(
         },
         packs: Vec::new(),
         skies: None,
+        sky_settings: config.skies.clone(),
+        save_dir: dir.clone(),
     };
     let Some(dir) = dir else {
         return hd;

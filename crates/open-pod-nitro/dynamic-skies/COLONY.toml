@@ -1,0 +1,58 @@
+# Open-Pod Nitro: COLONY's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/COLONY.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#3d3535"
+middle = "#1c1b21"
+horizon = "#040506"
+ground = "#020202"
+
+[sun]
+visible = true
+azimuth = 338.6
+elevation = 19.3
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.427
+scale = 0.912
+speed = 0.035
+wind = 340.0
+color = "#b5acba"
+shade = "#3f3c41"
+
+[[clouds]]
+coverage = 0.15
+density = 0.95
+scale = 2.027
+speed = 0.058
+wind = 315.0
+color = "#b5acba"
+shade = "#3f3c41"
+
+[haze]
+color = "#1e1d1b"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "storm"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#181618"
+glow = "#dce0ff"
+lightning = 8.0
+pulse = 4.0

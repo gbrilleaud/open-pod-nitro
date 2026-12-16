@@ -1,0 +1,58 @@
+# Open-Pod Nitro: ZION's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/ZION.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#020202"
+middle = "#0b0c02"
+horizon = "#1f2002"
+ground = "#0b0b01"
+
+[sun]
+visible = true
+azimuth = 134.1
+elevation = 27.6
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.19
+density = 0.427
+scale = 0.577
+speed = 0.055
+wind = 340.0
+color = "#efd704"
+shade = "#544d01"
+
+[[clouds]]
+coverage = 0.317
+density = 0.95
+scale = 1.281
+speed = 0.091
+wind = 315.0
+color = "#efd704"
+shade = "#544d01"
+
+[haze]
+color = "#161602"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0

@@ -12,6 +12,7 @@ mod camera;
 pub mod convert;
 mod detail;
 pub mod draw;
+mod dynamic_sky;
 mod error;
 mod flare;
 mod fly_camera;
@@ -28,6 +29,7 @@ mod viewport;
 
 pub use audio::AudioOutput;
 pub use camera::OrbitCamera;
+pub use dynamic_sky::{CloudLook, DynamicLook, MomentAt, SkyMoment};
 pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};
 pub use fly_camera::FlyCamera;

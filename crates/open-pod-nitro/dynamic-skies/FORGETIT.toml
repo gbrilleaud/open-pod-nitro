@@ -1,0 +1,58 @@
+# Open-Pod Nitro: FORGETIT's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/FORGETIT.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#070301"
+middle = "#0a0502"
+horizon = "#010100"
+ground = "#000000"
+
+[sun]
+visible = false
+azimuth = 140.8
+elevation = 25.6
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.25
+density = 0.427
+scale = 0.2
+speed = 0.06
+wind = 340.0
+color = "#fecb72"
+shade = "#6b4e2b"
+
+[[clouds]]
+coverage = 0.416
+density = 0.95
+scale = 0.3
+speed = 0.1
+wind = 315.0
+color = "#fecb72"
+shade = "#6b4e2b"
+
+[haze]
+color = "#1e170e"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0

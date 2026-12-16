@@ -1,0 +1,58 @@
+# Open-Pod Nitro: SPECIAL's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/SPECIAL.toml.
+
+panorama = false
+animation_speed = 1.0
+
+[gradient]
+zenith = "#000100"
+middle = "#000000"
+horizon = "#000000"
+ground = "#000000"
+
+[sun]
+visible = false
+azimuth = 300.9
+elevation = 47.8
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.214
+scale = 0.671
+speed = 0.047
+wind = 340.0
+color = "#10110c"
+shade = "#060604"
+
+[[clouds]]
+coverage = 0.15
+density = 0.476
+scale = 1.49
+speed = 0.078
+wind = 315.0
+color = "#10110c"
+shade = "#060604"
+
+[haze]
+color = "#000000"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0

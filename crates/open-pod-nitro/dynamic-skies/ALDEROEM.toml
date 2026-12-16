@@ -1,0 +1,58 @@
+# Open-Pod Nitro: ALDEROEM's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/ALDEROEM.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#2b0908"
+middle = "#280907"
+horizon = "#140404"
+ground = "#070202"
+
+[sun]
+visible = true
+azimuth = 300.9
+elevation = 24.8
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.427
+scale = 0.536
+speed = 0.059
+wind = 340.0
+color = "#c9412b"
+shade = "#4c1710"
+
+[[clouds]]
+coverage = 0.153
+density = 0.95
+scale = 1.192
+speed = 0.098
+wind = 315.0
+color = "#c9412b"
+shade = "#4c1710"
+
+[haze]
+color = "#261a1b"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "emission"
+every = 180.0
+chance = 0.7
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0

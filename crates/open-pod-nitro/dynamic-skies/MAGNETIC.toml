@@ -1,0 +1,58 @@
+# Open-Pod Nitro: MAGNETIC's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/MAGNETIC.toml.
+
+panorama = false
+animation_speed = 1.0
+
+[gradient]
+zenith = "#cb4900"
+middle = "#c44700"
+horizon = "#060200"
+ground = "#020100"
+
+[sun]
+visible = false
+azimuth = 158.6
+elevation = 55.5
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.245
+density = 0.218
+scale = 0.49
+speed = 0.06
+wind = 340.0
+color = "#f76206"
+shade = "#e95802"
+
+[[clouds]]
+coverage = 0.409
+density = 0.485
+scale = 1.088
+speed = 0.1
+wind = 315.0
+color = "#f76206"
+shade = "#e95802"
+
+[haze]
+color = "#060200"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "emission"
+every = 180.0
+chance = 0.7
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
