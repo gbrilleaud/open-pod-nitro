@@ -483,7 +483,10 @@ impl<'a> Graphics<'a> {
             self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {
-            d.draw_rectangle(frame.x, frame.y, frame.width, frame.height, Color::BLACK);
+            // The box: black, and its depth cleared, so the views' depth does not hide the
+            // mirror's picture (a scissored clear).
+            d.begin_scissor_mode(frame.x, frame.y, frame.width, frame.height)
+                .clear_background(Color::BLACK);
             self.draw_view(&mut d, session, 0, shot, screen, seconds);
         }
         hud.draw(&mut d, &viewports, session, &names);
