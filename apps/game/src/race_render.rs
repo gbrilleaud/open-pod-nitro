@@ -301,20 +301,20 @@ impl<'a> Graphics<'a> {
         })
     }
 
-    /// Lights the cars for the newest tick, seen by `human`: the game does it per vertex as they
+    /// Lights the cars for the newest tick, seen by `view`: the game does it per vertex as they
     /// move, for each view. The light of a tick is drawn until the next, which is too small a
     /// step to blend.
-    fn light_cars(&mut self, session: &Session, human: usize) {
-        if self.lit_for == Some((session.ticks, human)) {
+    fn light_cars(&mut self, session: &Session, view: usize) {
+        if self.lit_for == Some((session.ticks, view)) {
             return;
         }
-        self.lit_for = Some((session.ticks, human));
+        self.lit_for = Some((session.ticks, view));
         let headlights = self.headlights.burning(session.latest_poses());
         let light = SceneLight {
             headlights: &headlights,
             lighting: &self.lighting,
             profile: self.profile,
-            view: from_pod_f32(session.latest_view_forward(human)),
+            view: from_pod_f32(session.latest_view_forward(view)),
         };
         for (human, graphics) in self.humans.iter_mut().enumerate() {
             graphics.light(
@@ -370,8 +370,8 @@ impl<'a> Graphics<'a> {
     /// Moves the scene to `seconds`; the time since the last frame. Only the viewed sectors and
     /// those they see are drawn, and only their animations run.
     fn animate(&mut self, session: &Session, seconds: f32) -> f32 {
-        for (viewed, &human) in self.viewed.iter_mut().zip(&session.views) {
-            *viewed = session.viewed_sector(human).or(*viewed);
+        for (view, viewed) in self.viewed.iter_mut().enumerate() {
+            *viewed = session.viewed_sector(view).or(*viewed);
         }
         let (scene, viewed) = (&self.scene, &self.viewed);
         let seen_by = |v: Option<usize>, s| v.is_none_or(|v| scene.draws(v, s));
@@ -400,7 +400,7 @@ impl<'a> Graphics<'a> {
         let Overlays { hud, labels } = overlays;
         stats.mark(Scene::Race, Phase::Update);
         let screen = (rl.get_screen_width(), rl.get_screen_height());
-        let layout = ScreenLayout::of(session.views.len(), self.split);
+        let layout = ScreenLayout::of(session.viewers.len(), self.split);
         let viewports = open_pod_render::views(layout, screen);
 
         let dt = self.animate(session, seconds);
@@ -410,7 +410,7 @@ impl<'a> Graphics<'a> {
 
         let fov = open_pod_render::game_fov_degrees(self.profile);
         // The sign stands for a view of the screen's height or half of it.
-        let place = match (session.views.len(), self.split) {
+        let place = match (session.viewers.len(), self.split) {
             (1, _) | (_, Split::Vertical) => SignPlace::Alone,
             (_, Split::Horizontal) => SignPlace::Split,
         };
@@ -418,15 +418,14 @@ impl<'a> Graphics<'a> {
         let signs = &mut self.signs;
         let shots: Vec<Shot> = viewports
             .iter()
-            .zip(&session.views)
             .enumerate()
-            .map(|(k, (&viewport, &human))| {
-                let view = session.view(human);
+            .map(|(k, &viewport)| {
+                let view = session.view(k);
                 let eye = from_pod_f32(view.pos.to_array());
                 let forward = from_pod_f32(view.forward.to_array());
                 let axes = [view.right, view.up, view.forward].map(|v| from_pod_f32(v.to_array()));
                 let sign = timing
-                    .and_then(|t| signs[k].frame(t, session.heading(human), dt))
+                    .and_then(|t| signs[k].frame(t, session.heading(k), dt))
                     .map(|frame| (place, (sign_frame(eye, axes, place), frame)));
                 let camera = Camera3D::perspective(
                     open_pod_render::convert::vec3(eye),
@@ -446,7 +445,7 @@ impl<'a> Graphics<'a> {
                     self.profile,
                     Occluders::Track,
                 );
-                let own_car = if session.shows_car(human) {
+                let own_car = if session.shows_car(k) {
                     OwnCar::Shown
                 } else {
                     OwnCar::Hidden
@@ -472,33 +471,16 @@ impl<'a> Graphics<'a> {
         let clear = open_pod_render::convert::color(self.scene.sky.clear);
         let mut d = rl.begin_drawing(thread);
         d.clear_background(clear);
-        for (k, (shot, &human)) in shots.iter().zip(&session.views).enumerate() {
+        for (k, shot) in shots.iter().enumerate() {
             // Cars and objects in this view's light (their highlight follows its camera).
-            self.light_cars(session, human);
-            let forward = from_pod_f32(session.latest_view_forward(human));
+            self.light_cars(session, k);
+            let forward = from_pod_f32(session.latest_view_forward(k));
             self.track.relight(&self.scene, forward);
-            self.draw_view(
-                &mut d,
-                session,
-                Viewer { human, view: k },
-                shot,
-                screen,
-                seconds,
-            );
+            self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {
             d.draw_rectangle(frame.x, frame.y, frame.width, frame.height, Color::BLACK);
-            self.draw_view(
-                &mut d,
-                session,
-                Viewer {
-                    human: session.views[0],
-                    view: 0,
-                },
-                shot,
-                screen,
-                seconds,
-            );
+            self.draw_view(&mut d, session, 0, shot, screen, seconds);
         }
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
@@ -512,10 +494,10 @@ impl<'a> Graphics<'a> {
         screen: (i32, i32),
         fov: f32,
     ) -> Option<(Viewport, Shot)> {
-        let mirror = (session.views.len() == 1)
+        let mirror = (session.viewers.len() == 1)
             .then(|| self.rear.mirror(screen))
             .flatten()?;
-        let view = session.rear_view(session.views[0]);
+        let view = session.rear_view(0);
         let eye = from_pod_f32(view.pos.to_array());
         let forward = from_pod_f32(view.forward.to_array());
         let camera = Camera3D::perspective(
@@ -537,17 +519,16 @@ impl<'a> Graphics<'a> {
         Some((mirror.frame, shot))
     }
 
-    /// One human's view, the `view`th: the world, then the flare over it.
+    /// The `view`th view: the world, then the flare over it.
     fn draw_view(
         &mut self,
         d: &mut RaylibDrawHandle<'_>,
         session: &Session,
-        follow: Viewer,
+        view: usize,
         shot: &Shot,
         screen: (i32, i32),
         seconds: f32,
     ) {
-        let Viewer { human, view } = follow;
         let (scene, viewed) = (&self.scene, self.viewed[view]);
         let drawn = |s| viewed.is_none_or(|v| scene.draws(v, s));
         let camera = shot.camera;
@@ -576,7 +557,7 @@ impl<'a> Graphics<'a> {
                 skid_marks.draw(&mut d3);
             }
             // A bonnet camera hides the car it watches.
-            let hidden = (shot.own_car == OwnCar::Hidden).then(|| session.watched(human));
+            let hidden = (shot.own_car == OwnCar::Hidden).then(|| session.watched(view));
             for (car, graphics) in self.humans.iter_mut().enumerate() {
                 if Some(car) != hidden {
                     graphics.draw(
@@ -625,14 +606,6 @@ pub(crate) struct Overlays<'h> {
     pub(crate) labels: Labels,
 }
 
-/// A view and the human it follows.
-#[derive(Clone, Copy)]
-struct Viewer {
-    human: usize,
-    /// Its place among the views.
-    view: usize,
-}
-
 /// How a view's picture fills it.
 #[derive(Clone, Copy, PartialEq)]
 enum Frustum {
@@ -657,11 +630,10 @@ const LABEL_NEAREST: f32 = 1.0;
 
 /// `LABEL`'s names: every other racer in front of the camera, at its chassis' place on the screen.
 fn label_points<'s>(rl: &RaylibHandle, session: &'s Session, shot: &Shot) -> Vec<Label<'s>> {
-    let viewer = session.views[0];
-    let view = session.view(viewer);
+    let view = session.view(0);
     let (width, height) = shot.viewport.size();
     session
-        .others(viewer)
+        .others(session.watched(0))
         .into_iter()
         .filter_map(|(name, place)| {
             let depth = (place - view.pos).dot(view.forward);

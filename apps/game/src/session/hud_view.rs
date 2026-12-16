@@ -98,9 +98,9 @@ impl Session {
             .collect()
     }
 
-    /// What a human's view's HUD shows now: the racer it watches.
-    pub(crate) fn view_hud_state(&self, human: usize) -> open_pod_hud::HudState {
-        self.hud_state(self.watched(human))
+    /// What a view's HUD shows now: the racer it watches.
+    pub(crate) fn view_hud_state(&self, view: usize) -> open_pod_hud::HudState {
+        self.hud_state(self.watched(view))
     }
 
     /// What the HUD shows of a racer now.

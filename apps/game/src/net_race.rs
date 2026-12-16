@@ -452,8 +452,8 @@ mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        a.views = vec![0];
-        b.views = vec![1];
+        a.show(&[0]);
+        b.show(&[1]);
         let (mut host_link, mut client_link) = (
             Link::bind(LOOPBACK).expect("bind"),
             Link::bind(LOOPBACK).expect("bind"),
@@ -523,8 +523,8 @@ mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        a.views = vec![0];
-        b.views = vec![1];
+        a.show(&[0]);
+        b.show(&[1]);
         let (mut host_link, mut client_link) = (
             Link::bind(LOOPBACK).expect("bind"),
             Link::bind(LOOPBACK).expect("bind"),
@@ -617,7 +617,7 @@ mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        a.views = vec![0];
+        a.show(&[0]);
         let link = Link::bind(LOOPBACK).expect("bind");
         let away = SocketAddr::from(([127, 0, 0, 1], 9));
         let mut host = NetRace::new(
@@ -652,7 +652,7 @@ mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        a.views = vec![0];
+        a.show(&[0]);
         let link = Link::bind(LOOPBACK).expect("bind");
         let away = SocketAddr::from(([127, 0, 0, 1], 9));
         let mut host = NetRace::new(

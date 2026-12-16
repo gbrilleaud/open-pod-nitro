@@ -220,8 +220,10 @@ impl GameHud {
         let notices: Vec<String> = (session.take_notices().iter())
             .flat_map(|notice| self.notices.lines(notice))
             .collect();
-        let humans = session.views.clone();
-        for (view, human) in self.views.iter_mut().zip(humans) {
+        // The messages are the owner's: a demo's views have none.
+        let owners: Vec<Option<usize>> = session.viewers.iter().map(|v| v.owner).collect();
+        for (view, human) in self.views.iter_mut().zip(owners) {
+            let Some(human) = human else { continue };
             let now = session.humans[human]
                 .race
                 .as_ref()
@@ -276,9 +278,8 @@ impl GameHud {
                 }
             }
         }
-        for ((view, &viewport), &human) in self.views.iter_mut().zip(viewports).zip(&session.views)
-        {
-            let state: HudState = session.view_hud_state(human);
+        for (k, (view, &viewport)) in self.views.iter_mut().zip(viewports).enumerate() {
+            let state: HudState = session.view_hud_state(k);
             let frame = view.hud.frame(&state, self.dt);
             let seat = view.hud.seat();
             self.gpu.draw(d, viewport, seat, view.hud.fonts(), &frame);

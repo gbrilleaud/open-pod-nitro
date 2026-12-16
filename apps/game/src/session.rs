@@ -21,6 +21,7 @@ use crate::countdown::{Beat, Countdown};
 use crate::ghosts::{GhostCar, Ghosts};
 use crate::human::{Driving, Human};
 use crate::rivals::{AiState, Rival};
+use crate::viewer::Viewer;
 use open_pod_formats::records::Records;
 use open_pod_menu::{BestLap, Finish, RaceResults, ResultRow, SecondResult};
 
@@ -83,6 +84,7 @@ struct GraphSeen {
 pub(crate) struct Snapshot {
     cars: Vec<Car>,
     humans: Vec<Human>,
+    viewers: Vec<Viewer>,
     retired: Vec<usize>,
     ending: Ending,
     rivals: Vec<Rival>,
@@ -167,6 +169,11 @@ enum Timed {
     Total(Fixed, Vec<Fixed>, Vec<Vec<Fixed>>),
 }
 
+/// Whether one of `viewers` is `racer`'s own.
+fn owns_view(viewers: &[Viewer], racer: usize) -> bool {
+    viewers.iter().any(|v| v.owner == Some(racer))
+}
+
 /// Where a camera is, as floats in POD axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct View {
@@ -200,8 +207,8 @@ pub(crate) struct Session {
     pub(crate) cars: Vec<Car>,
     /// The human players, by car from the first.
     pub(crate) humans: Vec<Human>,
-    /// The humans this machine shows, by view: every one, but in a network race its own.
-    pub(crate) views: Vec<usize>,
+    /// What this machine shows, by view: every human's, but in a network race its own.
+    pub(crate) viewers: Vec<Viewer>,
     /// The humans the computer drivers pace on, the first: in a network race the host's;
     /// else every one.
     pacers: Option<usize>,
@@ -294,7 +301,7 @@ impl Session {
         let mut session = Self {
             cars: Vec::new(),
             humans: Vec::new(),
-            views: Vec::new(),
+            viewers: Vec::new(),
             pacers: None,
             retired: Vec::new(),
             notices: Vec::new(),
@@ -338,9 +345,9 @@ impl Session {
         if !self.started {
             car.hold_for_countdown();
         }
-        self.views.push(self.humans.len());
-        self.humans
-            .push(Human::new(self.humans.len(), &car, &self.world));
+        let human = self.humans.len();
+        (self.viewers).push(Viewer::new(Some(human), human, &car, &self.world));
+        self.humans.push(Human::new(&car, &self.world));
         self.cars.push(car);
     }
 
@@ -393,9 +400,19 @@ impl Session {
         self.humans.len()
     }
 
+    /// The humans this machine drives, by view.
+    pub(crate) fn locals(&self) -> Vec<usize> {
+        self.viewers.iter().filter_map(|v| v.owner).collect()
+    }
+
+    /// Whether this machine drives `racer`.
+    fn is_local(&self, racer: usize) -> bool {
+        owns_view(&self.viewers, racer)
+    }
+
     /// Takes this frame's controls, by view, and duration, and runs the ticks that are due.
     pub(crate) fn frame(&mut self, driving: &[Driving], frame_micros: u64) {
-        for (&human, &driving) in self.views.iter().zip(driving) {
+        for (human, &driving) in self.locals().into_iter().zip(driving) {
             self.humans[human].drive(driving);
         }
         for _ in 0..self.clock.advance(frame_micros) {
@@ -427,6 +444,7 @@ impl Session {
         Snapshot {
             cars: self.cars.clone(),
             humans: self.humans.clone(),
+            viewers: self.viewers.clone(),
             retired: self.retired.clone(),
             ending: self.ending,
             rivals: self.rivals.clone(),
@@ -453,6 +471,7 @@ impl Session {
         let snapshot = snapshot.clone();
         self.cars = snapshot.cars;
         self.humans = snapshot.humans;
+        self.viewers = snapshot.viewers;
         self.retired = snapshot.retired;
         self.ending = snapshot.ending;
         self.rivals = snapshot.rivals;
@@ -631,8 +650,8 @@ impl Session {
                     CameraEvent::Ceiling(ceiling) => Some(ceiling),
                     CameraEvent::Free => None,
                 };
-                for human in self.humans.iter_mut().filter(|h| h.watched == racer) {
-                    human.camera.apply(event);
+                for viewer in self.viewers.iter_mut().filter(|v| v.watched == racer) {
+                    viewer.camera.apply(event);
                 }
             }
         }
@@ -640,18 +659,19 @@ impl Session {
 
     /// The cameras follow their cars; the camera keys move a lone view's.
     fn update_cameras(&mut self) {
-        if let [human] = self.views[..] {
-            let human = &mut self.humans[human];
-            human.camera.nudge(self.nudge, self.ceilings[human.watched]);
+        if let [viewer] = &mut self.viewers[..] {
+            viewer
+                .camera
+                .nudge(self.nudge, self.ceilings[viewer.watched]);
         }
-        for human in &mut self.humans {
-            let car = &self.cars[human.watched];
-            // A put-back cuts the view behind the car (`camera.md` §4).
-            if car.put_backs() != human.put_backs_seen {
-                human.put_backs_seen = car.put_backs();
-                human.camera.put_behind(car);
+        for viewer in &mut self.viewers {
+            let car = &self.cars[viewer.watched];
+            // A put-back cuts the view behind the car.
+            if car.put_backs() != viewer.put_backs_seen {
+                viewer.put_backs_seen = car.put_backs();
+                viewer.camera.put_behind(car);
             }
-            human.camera.update(car, &self.world, TICK_DT);
+            viewer.camera.update(car, &self.world, TICK_DT);
         }
     }
 
@@ -659,11 +679,8 @@ impl Session {
     fn update_audio(&mut self) {
         if let Some(audio) = self.audio.as_mut() {
             let (humans, rivals) = self.cars.split_at(self.humans.len());
-            let listeners: Vec<(&Car, &Camera)> = (self.views.iter())
-                .map(|&human| {
-                    let human = &self.humans[human];
-                    (&self.cars[human.watched], &human.camera)
-                })
+            let listeners: Vec<(&Car, &Camera)> = (self.viewers.iter())
+                .map(|viewer| (&self.cars[viewer.watched], &viewer.camera))
                 .collect();
             audio.update(humans, &listeners, rivals);
         }
@@ -673,12 +690,12 @@ impl Session {
     fn advance_poses(&mut self, run: TickRun) {
         for (human, car) in self.humans.iter_mut().zip(&self.cars) {
             advance_pose(car, &self.world, &mut human.roll, &mut human.pose);
-            human.view = (human.view.1, camera_view(&human.camera));
         }
-        for human in &mut self.humans {
-            let watched = &self.cars[human.watched];
-            human.rear = (
-                human.rear.1,
+        for viewer in &mut self.viewers {
+            viewer.view = (viewer.view.1, camera_view(&viewer.camera));
+            let watched = &self.cars[viewer.watched];
+            viewer.rear = (
+                viewer.rear.1,
                 pose_view(&open_pod_physics::rear_pose(watched)),
             );
         }
@@ -1079,7 +1096,7 @@ impl Session {
                 times.push((racer, Timed::SessionBest));
             }
             if let Some(total) = p.finish_time.filter(|_| !finished_before) {
-                if racer < humans && !self.views.contains(&racer) {
+                if racer < humans && !owns_view(&self.viewers, racer) {
                     arrived.push(racer);
                 }
                 times.push((
@@ -1272,55 +1289,54 @@ impl Session {
 
     /// The cameras the race starts with, by view, settled behind their cars as the first.
     pub(crate) fn start_cameras(&mut self, modes: &[CameraMode]) {
-        for (&racer, &mode) in self.views.iter().zip(modes) {
-            let (human, car) = (&mut self.humans[racer], &self.cars[racer]);
-            if mode == human.camera.mode {
+        for (viewer, &mode) in self.viewers.iter_mut().zip(modes) {
+            let car = &self.cars[viewer.watched];
+            if mode == viewer.camera.mode {
                 continue;
             }
-            let ceiling = self.ceilings.get(human.watched).copied().flatten();
-            human.camera.set_mode(mode, ceiling);
-            human.camera.whole_units();
+            let ceiling = self.ceilings.get(viewer.watched).copied().flatten();
+            viewer.camera.set_mode(mode, ceiling);
+            viewer.camera.whole_units();
             for _ in 0..SETTLE_STEPS {
-                human.camera.update(car, &self.world, SETTLE_DT);
+                viewer.camera.update(car, &self.world, SETTLE_DT);
             }
-            let view = camera_view(&human.camera);
-            human.view = (view, view);
+            let view = camera_view(&viewer.camera);
+            viewer.view = (view, view);
         }
     }
 
-    /// The racer a human's view watches: their own, or another the view keys chose.
-    pub(crate) fn watched(&self, human: usize) -> usize {
-        self.humans[human].watched
+    /// The racer a view watches: its owner's, or another the view keys chose.
+    pub(crate) fn watched(&self, view: usize) -> usize {
+        self.viewers[view].watched
     }
 
     /// A view watches the next racer, after the last the first.
     pub(crate) fn watch_next(&mut self, view: usize, switch: ViewSwitch) {
-        let Some(&human) = self.views.get(view) else {
+        self.ceilings.resize(self.cars.len(), None);
+        let Some(viewer) = self.viewers.get_mut(view) else {
             return;
         };
-        self.ceilings.resize(self.cars.len(), None);
-        let human = &mut self.humans[human];
-        let from = human.watched;
-        human.watched = (from + 1) % self.cars.len();
-        human.put_backs_seen = self.cars[human.watched].put_backs();
+        let from = viewer.watched;
+        viewer.watched = (from + 1) % self.cars.len();
+        viewer.put_backs_seen = self.cars[viewer.watched].put_backs();
         if switch == ViewSwitch::ByCar {
-            human
+            viewer
                 .camera
-                .follow(self.ceilings[from], self.ceilings[human.watched]);
+                .follow(self.ceilings[from], self.ceilings[viewer.watched]);
         }
     }
 
-    /// A human's camera.
-    pub(crate) fn camera(&self, human: usize) -> &Camera {
-        &self.humans[human].camera
+    /// A view's camera.
+    pub(crate) fn camera(&self, view: usize) -> &Camera {
+        &self.viewers[view].camera
     }
 
-    /// A human's next camera in the cycle of `views`.
-    pub(crate) fn next_camera(&mut self, human: usize, views: Views) {
-        let player = &mut self.humans[human];
-        let ceiling = self.ceilings.get(player.watched).copied().flatten();
-        let next: CameraMode = player.camera.mode.next(views);
-        player.camera.set_mode(next, ceiling);
+    /// A view's next camera in the cycle of `views`.
+    pub(crate) fn next_camera(&mut self, view: usize, views: Views) {
+        let viewer = &mut self.viewers[view];
+        let ceiling = self.ceilings.get(viewer.watched).copied().flatten();
+        let next: CameraMode = viewer.camera.mode.next(views);
+        viewer.camera.set_mode(next, ceiling);
     }
 
     /// A human's car back on the track. The display does not blend across the jump.
@@ -1341,9 +1357,9 @@ impl Session {
         &self.humans[human].shown_smoke
     }
 
-    /// Whether a human's car shows from their camera.
-    pub(crate) fn shows_car(&self, human: usize) -> bool {
-        !self.humans[human].camera.hides_car()
+    /// Whether the watched car shows from a view's camera.
+    pub(crate) fn shows_car(&self, view: usize) -> bool {
+        !self.viewers[view].camera.hides_car()
     }
 
     /// A human's car to draw now, between the last two ticks.
@@ -1378,7 +1394,7 @@ impl Session {
             .collect();
         self.corrections = (fresh.iter().zip(shown).enumerate())
             .map(|(racer, (fresh, shown))| {
-                if self.views.contains(&racer) {
+                if self.is_local(racer) {
                     None
                 } else {
                     Correction::between(shown, fresh)
@@ -1418,26 +1434,26 @@ impl Session {
         humans.chain(self.latest_rival_poses().map(|(pose, _)| pose))
     }
 
-    /// A human's camera's view direction as of the newest tick, in POD axes.
-    pub(crate) fn latest_view_forward(&self, human: usize) -> [f32; 3] {
-        self.humans[human].view.1.forward.to_array()
+    /// A view's camera direction as of the newest tick, in POD axes.
+    pub(crate) fn latest_view_forward(&self, view: usize) -> [f32; 3] {
+        self.viewers[view].view.1.forward.to_array()
     }
 
-    /// The sector a human's view's draw loop starts from (`car+0x438`): the car's stored one, the
+    /// The sector a view's draw loop starts from (`car+0x438`): the watched car's stored one, the
     /// rear right wheel's.
-    pub(crate) fn viewed_sector(&self, human: usize) -> Option<usize> {
-        self.cars[self.watched(human)].parts[1].sector
+    pub(crate) fn viewed_sector(&self, view: usize) -> Option<usize> {
+        self.cars[self.watched(view)].parts[1].sector
     }
 
-    /// A human's camera to draw from now.
-    pub(crate) fn view(&self, human: usize) -> View {
-        let view = &self.humans[human].view;
+    /// A view's camera to draw from now.
+    pub(crate) fn view(&self, view: usize) -> View {
+        let view = &self.viewers[view].view;
         view.0.lerp(&view.1, self.clock.blend())
     }
 
-    /// The human's car's heading for the wrong-way sign.
-    pub(crate) fn heading(&self, human: usize) -> open_pod_mesh::Heading {
-        if self.cars[self.watched(human)].wrong_way >= WRONG_WAY_SHOWN {
+    /// The watched car's heading for a view's wrong-way sign.
+    pub(crate) fn heading(&self, view: usize) -> open_pod_mesh::Heading {
+        if self.cars[self.watched(view)].wrong_way >= WRONG_WAY_SHOWN {
             open_pod_mesh::Heading::Wrong
         } else {
             open_pod_mesh::Heading::Right
@@ -1450,14 +1466,14 @@ impl Session {
         body_damage(&self.cars[racer])
     }
 
-    /// The racers `LABEL` names in `human`'s view: every other one, with the place of its chassis
-    /// now.
-    pub(crate) fn others(&self, human: usize) -> Vec<(&str, Vec3)> {
+    /// The racers `LABEL` names in a view watching `watched`: every other one, with the place of
+    /// its chassis now.
+    pub(crate) fn others(&self, watched: usize) -> Vec<(&str, Vec3)> {
         let humans = (0..self.humans.len()).map(|h| self.car_pose(h));
         let poses = humans.chain(self.rival_poses().map(|(pose, _)| pose));
         poses
             .enumerate()
-            .filter(|&(racer, _)| racer != human)
+            .filter(|&(racer, _)| racer != watched)
             .map(|(racer, pose)| (self.name_of(racer), Vec3::from(pose.chassis)))
             .collect()
     }
@@ -1526,9 +1542,20 @@ impl Session {
     /// A network race: the racers this machine drives, by view, the host's `pacers` humans
     /// first; it ends as the network says.
     pub(crate) fn join_network(&mut self, mine: &[usize], pacers: usize) {
-        self.views = mine.to_vec();
+        self.show(mine);
         self.pacers = Some(pacers);
         self.ending = Ending::Network(None);
+    }
+
+    /// Only `mine`'s views, in that order: the humans this machine drives.
+    pub(crate) fn show(&mut self, mine: &[usize]) {
+        let owned = |human| {
+            self.viewers
+                .iter()
+                .find(|v| v.owner == Some(human))
+                .cloned()
+        };
+        self.viewers = mine.iter().filter_map(|&human| owned(human)).collect();
     }
 
     /// The lone camera's move per tick this frame: distance and height.
@@ -1547,7 +1574,7 @@ impl Session {
             .map(|&racer| ResultRow {
                 racer,
                 name: self.name_of(racer).to_owned(),
-                player: self.views.contains(&racer),
+                player: self.is_local(racer),
                 finish: self
                     .race_of(racer)
                     .and_then(|race| race.progress.finish_time)
@@ -1683,9 +1710,9 @@ impl Session {
         self.cars.iter_mut().for_each(Car::mend);
     }
 
-    /// `RETRO`'s mirror of a human, between the last two ticks.
-    pub(crate) fn rear_view(&self, human: usize) -> View {
-        let rear = &self.humans[human].rear;
+    /// `RETRO`'s mirror of a view, between the last two ticks.
+    pub(crate) fn rear_view(&self, view: usize) -> View {
+        let rear = &self.viewers[view].rear;
         rear.0.lerp(&rear.1, self.clock.blend())
     }
 
@@ -1880,7 +1907,7 @@ pub(crate) mod tests {
             FixedVec3::new(Fixed::ONE, Fixed::ZERO, Fixed::ZERO),
             StartMode::Countdown,
         );
-        s.humans[PLAYER].view = (
+        s.viewers[PLAYER].view = (
             View {
                 pos: Vec3::ZERO,
                 right: Vec3::Y,
@@ -2718,7 +2745,7 @@ pub(crate) mod tests {
         // Half a tick pending: halfway from the older to the newer view.
         let mut clock = FrameClock::default();
         assert_eq!(clock.advance(0), 0);
-        let view = &s.humans[PLAYER].view;
+        let view = &s.viewers[PLAYER].view;
         assert_eq!(view.0.lerp(&view.1, 0.5).pos, Vec3::new(0.5, 0.0, 0.0));
     }
 
@@ -2816,12 +2843,12 @@ pub(crate) mod tests {
         let car = &session.cars[PLAYER];
         let ahead =
             car.pos + car.rot[0].scale(Fixed::from_int(10)) + car.rot[2].scale(Fixed::from_int(3));
-        session.humans[PLAYER].camera.pose.pos = ahead;
+        session.viewers[PLAYER].camera.pose.pos = ahead;
 
         session.respawn(PLAYER);
         session.step_tick(&driving, &[], TickRun::First);
         let car = &session.cars[PLAYER];
-        let gap = session.humans[PLAYER].camera.pose.pos - car.pos;
+        let gap = session.viewers[PLAYER].camera.pose.pos - car.pos;
         assert!(gap.dot(car.rot[0]) < Fixed::ZERO, "{gap:?}");
     }
 
@@ -2949,7 +2976,7 @@ pub(crate) mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        s.views = vec![1];
+        s.show(&[1]);
         let tinted: Vec<usize> = (s.results().rows.iter())
             .filter(|row| row.player)
             .map(|row| row.racer)
@@ -3043,7 +3070,7 @@ pub(crate) mod tests {
         s.step_tick(&neutral, &[], TickRun::First);
         assert_eq!(s.camera(0).distance(), before, "two views");
 
-        s.views = vec![0];
+        s.show(&[0]);
         for _ in 0..TICKS {
             s.step_tick(&neutral, &[], TickRun::First);
         }

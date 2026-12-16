@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A human player's part of a race (racers `0..humans` are the humans): its camera, controls, race
-//! and what the display and the HUD show of it. Its car is the session's car of the same index.
+//! A human player's part of a race (racers `0..humans` are the humans): its controls, race and
+//! what the display and the HUD show of it. Its car is the session's car of the same index; its
+//! camera is a [`crate::viewer::Viewer`]'s.
 
 use open_pod_hud::GapRequests;
 use open_pod_math::FixedVec3;
 use open_pod_mesh::CarPose;
 use open_pod_physics::{
-    AiDriver, AnalogControls, Camera, Car, CollisionWorld, InputLatch, Race, RaceMessage,
-    SkidMarks, TyreSmoke, WHEELS,
+    AiDriver, AnalogControls, Car, CollisionWorld, InputLatch, Race, RaceMessage, SkidMarks,
+    TyreSmoke, WHEELS,
 };
 
-use crate::session::{SETTLE_DT, SETTLE_STEPS, View, camera_view, car_pose, pose_view};
+use crate::session::car_pose;
 
 /// The name of a human until the race is given one.
 const HUMAN_NAME: &str = "Player";
@@ -44,19 +45,11 @@ pub(crate) struct Human {
     pub(crate) name: String,
     /// Laps and times, if the track has beacons.
     pub(crate) race: Option<Race>,
-    pub(crate) camera: Camera,
-    /// The racer the view watches: their own, or another (Ctrl+E, Ctrl+R).
-    pub(crate) watched: usize,
-    /// The watched car's put-backs the camera has cut to.
-    pub(crate) put_backs_seen: u32,
     pub(crate) latch: InputLatch,
     /// Rolling angles, which the physics does not keep.
     pub(crate) roll: [f32; WHEELS],
     /// The last two ticks, what the display blends between.
     pub(crate) pose: (CarPose, CarPose),
-    pub(crate) view: (View, View),
-    /// `RETRO`'s mirror over the same ticks.
-    pub(crate) rear: (View, View),
     /// The marks as of the older of those ticks: the newest would show ahead of the wheels.
     pub(crate) shown_marks: Vec<[[f32; 3]; 4]>,
     /// The smoke as of that tick, corners with their alpha.
@@ -70,28 +63,16 @@ pub(crate) struct Human {
 }
 
 impl Human {
-    /// At the wheel of `car`, the camera settled behind it as the race start does.
-    pub(crate) fn new(racer: usize, car: &Car, world: &CollisionWorld) -> Self {
-        let mut camera = Camera::behind(car);
-        camera.whole_units();
-        for _ in 0..SETTLE_STEPS {
-            camera.update(car, world, SETTLE_DT);
-        }
+    /// At the wheel of `car`.
+    pub(crate) fn new(car: &Car, world: &CollisionWorld) -> Self {
         let roll = [0.0; WHEELS];
         let pose = car_pose(car, world, &roll);
-        let view = camera_view(&camera);
-        let rear = pose_view(&open_pod_physics::rear_pose(car));
         Self {
             name: HUMAN_NAME.to_owned(),
             race: None,
-            camera,
-            watched: racer,
-            put_backs_seen: car.put_backs(),
             latch: InputLatch::default(),
             roll,
             pose: (pose, pose),
-            view: (view, view),
-            rear: (rear, rear),
             shown_marks: Vec::new(),
             shown_smoke: Vec::new(),
             announcements: Vec::new(),

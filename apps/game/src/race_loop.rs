@@ -94,7 +94,7 @@ fn cheat(
         return;
     }
     let racers = session.cars.len();
-    let alone = session.views.len() == 1;
+    let alone = session.viewers.len() == 1;
     for code in codes {
         match code {
             Code::Race(racer) if racer < racers => session.win_race(racer),
@@ -530,12 +530,12 @@ impl RaceLoop {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
         let pads = &mut *host.peripherals.pads;
         pads.poll();
-        let controls = input::poll(rl, pads, &self.bindings, session.views.len());
-        let viewed = session.views.clone();
+        let locals = session.locals();
+        let controls = input::poll(rl, pads, &self.bindings, locals.len());
         let alone = self.net_race.is_none();
-        for (controls, human) in controls.iter().zip(viewed) {
+        for (view, (controls, human)) in controls.iter().zip(locals).enumerate() {
             if controls.next_camera {
-                session.next_camera(human, self.camera_views);
+                session.next_camera(view, self.camera_views);
             }
             // A session's race respawns through the lockstep, below.
             if controls.respawn && alone {
@@ -772,8 +772,8 @@ fn end_race(
     speakers.new_race();
     log::info!("audio: {} blocks late", speakers.late_blocks());
     if let Some(menus) = menus.as_deref_mut() {
-        let cameras: Vec<_> = (session.views.iter())
-            .map(|&human| session.camera(human).mode)
+        let cameras: Vec<_> = (0..session.viewers.len())
+            .map(|view| session.camera(view).mode)
             .collect();
         menus.keep_cameras(data, &cameras);
     }
