@@ -50,7 +50,7 @@ pub(crate) struct Graphics<'a> {
     profile: RenderProfile,
     /// The tick and the human whose view the cars were last lit for.
     lit_for: Option<(u32, usize)>,
-    /// By human, the sector their view was last drawn from; kept while the car is in none.
+    /// By view, the sector it was last drawn from; kept while the car is in none.
     viewed: Vec<Option<usize>>,
     /// How two humans' views share the screen.
     split: Split,
@@ -58,7 +58,7 @@ pub(crate) struct Graphics<'a> {
     animations: AnimationPlayer,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
-    /// By human, their view's wrong-way sign.
+    /// By view, its wrong-way sign.
     signs: Vec<SignPlayer>,
     /// `RETRO`'s mirror, for one view.
     pub(crate) rear: RearView,
@@ -280,8 +280,8 @@ impl<'a> Graphics<'a> {
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            viewed: vec![None; humans.len()],
-            signs: vec![SignPlayer::default(); humans.len()],
+            viewed: Vec::new(),
+            signs: Vec::new(),
             rear: RearView::default(),
             headlights: Headlights::new(cars.humans.iter().chain(cars.rivals).copied()),
             humans,
@@ -370,6 +370,10 @@ impl<'a> Graphics<'a> {
     /// Moves the scene to `seconds`; the time since the last frame. Only the viewed sectors and
     /// those they see are drawn, and only their animations run.
     fn animate(&mut self, session: &Session, seconds: f32) -> f32 {
+        // One of each per view: the demo's views watch no human's car.
+        let views = session.viewers.len();
+        self.viewed.resize(views, None);
+        self.signs.resize(views, SignPlayer::default());
         for (view, viewed) in self.viewed.iter_mut().enumerate() {
             *viewed = session.viewed_sector(view).or(*viewed);
         }

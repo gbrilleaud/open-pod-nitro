@@ -24,24 +24,20 @@ pub(crate) struct RaceAudio {
 const REPAIR_SOUND: u16 = 25;
 
 impl RaceAudio {
-    /// Reads the fixed bank, which holds all sounds of all cars, and the track's; `sounds` are
-    /// player 1's car's.
+    /// Reads the fixed bank, which holds all sounds of all cars, and the track's.
     pub(crate) fn new(
         fixed: &SoundBank,
         track_bank: Option<&SoundBank>,
-        sounds: CarSounds,
         track: TrackSounds,
     ) -> Self {
-        let mut audio = Self {
+        Self {
             director: Director::new(fixed, track_bank),
             humans: Vec::new(),
             rivals: Vec::new(),
             track,
             beacon: [0.0; 3],
             started: false,
-        };
-        audio.add_human(sounds);
-        audio
+        }
     }
 
     /// The next human's car.
@@ -70,7 +66,10 @@ impl RaceAudio {
         let listeners = &listeners[..];
         let humans = &humans[..humans.len().min(self.humans.len())];
         let rivals = &rivals[..rivals.len().min(self.rivals.len())];
-        let Some(first) = humans.first() else { return };
+        // The screen's sounds play from player 1's car, the demo's from the first driver's.
+        let Some(first) = humans.first().or(rivals.first()) else {
+            return;
+        };
 
         if !self.started {
             self.started = true;
@@ -360,7 +359,8 @@ mod tests {
         let fixed = data.load_sound_bank(open_pod_data::FIXED_SOUNDS).ok()?;
         let track_bank = data.load_sound_bank("BELTANE").ok()?;
         let places = TrackSounds::new(&track, session.start_sounds());
-        let mut audio = RaceAudio::new(&fixed, Some(&track_bank), sounds, places);
+        let mut audio = RaceAudio::new(&fixed, Some(&track_bank), places);
+        audio.add_human(sounds);
         for (human, slot) in humans.zip(&track.forward.grid[1..]) {
             let (car, sounds) = human?;
             session.add_human(car, slot.position, slot.forward);
@@ -368,6 +368,44 @@ mod tests {
         }
         session.audio = Some(audio);
         Some(session)
+    }
+
+    /// The demo's race, no human: the computer drivers' engines still start, heard from a view
+    /// watching one of them.
+    #[test]
+    fn a_race_without_humans_starts_the_drivers_engines() {
+        let Some(root) = locate_data_dir(None) else {
+            return;
+        };
+        let data = GameData::new(DirSource::new(root));
+        let cars = data.cars(AssetVariant::Voodoo).expect("cars");
+        let car_data =
+            (data.load_car(cars.iter().find(|c| c.id == "AV1").expect("AV1"))).expect("car");
+        let tracks = data.tracks(AssetVariant::Voodoo).expect("tracks");
+        let beltane = tracks.iter().find(|t| t.id == "BELTANE").expect("BELTANE");
+        let track = data.load_track(beltane).expect("track");
+        let world = CollisionWorld::from_track(&track, Difficulty::Normal);
+        let grid = &track.forward.grid[0];
+        let mut car = Car::new(
+            &car_data.params,
+            &car_data.motor_curve,
+            box_extents(&car_data.models),
+        );
+        car.place(grid.position, grid.forward, &world);
+        let camera = Camera::behind(&car);
+        let fixed = data
+            .load_sound_bank(open_pod_data::FIXED_SOUNDS)
+            .expect("bank");
+        let places = TrackSounds::new(&track, &[]);
+        let mut audio = RaceAudio::new(&fixed, None, places);
+        audio.add_rival(car_data.sounds);
+
+        audio.update(&[], &[(&car, &camera)], std::slice::from_ref(&car));
+
+        let starts = (audio.drain())
+            .filter(|c| matches!(c, Command::Start { .. }))
+            .count();
+        assert!(starts > 0, "no engine started");
     }
 
     /// The sounds the first tick starts.

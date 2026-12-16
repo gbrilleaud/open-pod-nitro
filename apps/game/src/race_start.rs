@@ -242,9 +242,8 @@ pub(crate) fn load_audio(
         }
     };
     let track_bank: Option<SoundBank> = data.load_sound_bank(track_id).ok();
-    let (&first, others) = sounds.split_first()?;
-    let mut audio = RaceAudio::new(&fixed, track_bank.as_ref(), first, places);
-    for &sounds in others {
+    let mut audio = RaceAudio::new(&fixed, track_bank.as_ref(), places);
+    for &sounds in sounds {
         audio.add_human(sounds);
     }
     for (_, car) in rivals {
