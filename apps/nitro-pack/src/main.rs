@@ -326,17 +326,7 @@ fn main() -> Result<()> {
     let variant = cli.variant.into();
     match cli.command {
         Command::Chapters { track } => list_chapters(&load_track(&data, variant, &track)?),
-        Command::Tunnel { track } => {
-            let track = load_track(&data, variant, &track)?;
-            let sectors = tunnel_sectors(&track);
-            if sectors.is_empty() {
-                println!("no tunnel beacons");
-            }
-            for (sector, pages) in &sectors {
-                println!("sector {sector}: pages {pages:?}");
-            }
-            println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
-        }
+        Command::Tunnel { track } => print_tunnel(&load_track(&data, variant, &track)?),
         Command::Export {
             car,
             atlas,
@@ -417,6 +407,18 @@ fn main() -> Result<()> {
         Command::SplitAtlas(args) => split_atlas(&args)?,
     }
     Ok(())
+}
+
+/// Prints the tunnel sectors of a track and the route pages they use.
+fn print_tunnel(track: &Track) {
+    let sectors = tunnel_sectors(track);
+    if sectors.is_empty() {
+        println!("no tunnel beacons");
+    }
+    for (sector, pages) in &sectors {
+        println!("sector {sector}: pages {pages:?}");
+    }
+    println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
 }
 
 /// The commands made from files alone, which need no game data; none for the others.
