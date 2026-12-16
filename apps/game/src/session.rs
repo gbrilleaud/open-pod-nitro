@@ -291,6 +291,7 @@ pub(crate) enum StartMode {
 
 impl Session {
     /// Player 1's car on its grid place: the session's first.
+    #[cfg(test)]
     pub(crate) fn new(
         car: Car,
         world: CollisionWorld,
@@ -298,7 +299,15 @@ impl Session {
         forward: FixedVec3,
         start: StartMode,
     ) -> Self {
-        let mut session = Self {
+        let mut session = Self::without_humans(world, start);
+        session.add_human(car, grid, forward);
+        session
+    }
+
+    /// No car yet: the humans' and the computer drivers' come next. The demo's race has none of
+    /// the humans'.
+    pub(crate) fn without_humans(world: CollisionWorld, start: StartMode) -> Self {
+        Self {
             cars: Vec::new(),
             humans: Vec::new(),
             viewers: Vec::new(),
@@ -333,9 +342,7 @@ impl Session {
             ceilings: Vec::new(),
             nudge: (Fixed::ZERO, Fixed::ZERO),
             corrections: Vec::new(),
-        };
-        session.add_human(car, grid, forward);
-        session
+        }
     }
 
     /// Another human's car on its grid place, before the computer drivers are added.
@@ -349,6 +356,13 @@ impl Session {
         (self.viewers).push(Viewer::new(Some(human), human, &car, &self.world));
         self.humans.push(Human::new(&car, &self.world));
         self.cars.push(car);
+    }
+
+    /// A view of nobody's watching `racer`: the demo's.
+    #[cfg(test)]
+    pub(crate) fn watch(&mut self, racer: usize) {
+        let viewer = Viewer::new(None, racer, &self.cars[racer], &self.world);
+        self.viewers.push(viewer);
     }
 
     /// Humans leave a network race together, a machine's: `-------` in the ranking, their race
@@ -699,9 +713,10 @@ impl Session {
                 pose_view(&open_pod_physics::rear_pose(watched)),
             );
         }
-        let player = &self.humans[PLAYER];
-        let lap = player.race.as_ref().map_or(0, |race| race.progress.lap);
-        if run == TickRun::First {
+        if let Some(player) = self.humans.get(PLAYER)
+            && run == TickRun::First
+        {
+            let lap = player.race.as_ref().map_or(0, |race| race.progress.lap);
             self.ghosts
                 .tick(&self.cars[PLAYER], player.roll[0], lap, TICK_DT);
         }
@@ -760,13 +775,14 @@ impl Session {
         &self.object_sectors
     }
 
-    /// The computer drivers and their cars, each on its grid slot.
+    /// The computer drivers and their cars, each on its grid slot and with its `race`.
     pub(crate) fn add_rivals<'g>(
         &mut self,
         track: AiTrack,
         difficulty: Difficulty,
         entries: Vec<(Car, &Competitor)>,
         grid: impl IntoIterator<Item = &'g GridSlot>,
+        race: Option<&Race>,
     ) {
         for ((mut car, competitor), slot) in entries.into_iter().zip(grid) {
             car.place(slot.position, slot.forward, &self.world);
@@ -778,7 +794,7 @@ impl Session {
             self.rivals.push(Rival {
                 name: competitor.name.clone(),
                 driver,
-                race: self.humans[PLAYER].race.clone(),
+                race: race.cloned(),
                 roll: [0.0; WHEELS],
                 pose: (pose, pose),
                 answered: 0,
@@ -844,6 +860,9 @@ impl Session {
     /// Puts a computer driver at player 1's wheel: the level's first competitor, along the
     /// track's driving line. `false` when the track has none.
     pub(crate) fn engage_autopilot(&mut self, track: &Track, difficulty: Difficulty) -> bool {
+        if self.humans.is_empty() {
+            return false;
+        }
         let level = difficulty.track_level();
         let lines = track
             .forward
@@ -931,9 +950,9 @@ impl Session {
         }
     }
 
-    /// Player 1's race: the run's kind, laps and records.
+    /// The first racer's race, player 1's: the run's kind, laps and records.
     pub(crate) fn race(&self) -> Option<&Race> {
-        self.humans[PLAYER].race.as_ref()
+        self.race_of(PLAYER)
     }
 
     fn laps(&self) -> u8 {
@@ -1007,6 +1026,11 @@ impl Session {
             humans,
             rivals: self.rivals.len(),
             pacers: self.pacers.unwrap_or(humans),
+            watched: match &self.viewers[..] {
+                [] => [PLAYER; 2],
+                [one] => [one.watched; 2],
+                [first, second, ..] => [first.watched, second.watched],
+            },
         }
     }
 
@@ -1718,10 +1742,10 @@ impl Session {
 
     /// The race is over: 3 s of race time after the last human finished. Each human's race counts
     /// its own 3 s from its finish: the last one's end last.
+    /// Without humans, never: the demo ends it.
     pub(crate) fn race_over(&self) -> bool {
-        self.humans
-            .iter()
-            .all(|human| human.race.as_ref().is_some_and(|race| race.over))
+        !self.humans.is_empty()
+            && (self.humans.iter()).all(|human| human.race.as_ref().is_some_and(|race| race.over))
     }
 
     pub(crate) fn speed_kmh(&self) -> f32 {
@@ -1779,6 +1803,8 @@ struct Field {
     /// The humans on the computer drivers' machine, the first: every one, but in a network
     /// race the host's.
     pacers: usize,
+    /// The racers the first two views watch, the lone view's twice: the reference without humans.
+    watched: [usize; 2],
 }
 
 impl Field {
@@ -1788,6 +1814,7 @@ impl Field {
             humans,
             rivals,
             pacers: humans,
+            watched: [PLAYER; 2],
         }
     }
 }
@@ -1795,13 +1822,19 @@ impl Field {
 /// The human computer driver `k` measures its rubber band against: the first human on its machine
 /// (racer +0xD8); of two, the one of its racer number `& 1`. Alone, player 1; in split screen,
 /// `k & 1`. With more humans than drivers, the human at place `humans + k − racers / 2` among the
-/// humans in `order`, the race order: e.g. two humans and one driver, the human behind.
+/// humans in `order`, the race order: e.g. two humans and one driver, the human behind. Without
+/// humans, the racer view `k & 1` watches.
 fn reference(k: usize, field: Field, order: &[usize]) -> usize {
     let Field {
         humans,
         rivals,
         pacers,
+        watched,
     } = field;
+    // The demo: the view table's cars, the game's player slots.
+    if humans == 0 {
+        return watched[k & 1];
+    }
     if humans <= rivals {
         return match pacers {
             2 => (humans + k) & 1,
@@ -3199,11 +3232,73 @@ pub(crate) mod tests {
                 humans: 3,
                 rivals: 4,
                 pacers,
+                watched: [PLAYER; 2],
             };
             (0..4).map(|k| reference(k, field, &order)).collect()
         };
         assert_eq!(refs(2), [1, 0, 1, 0]);
         assert_eq!(refs(1), [0; 4]);
+    }
+
+    /// The demo race, no human: the drivers pace on the cars the views watch, as the game's on its
+    /// view table's: of two views, the one of the driver's racer number `& 1`.
+    #[test]
+    fn without_humans_the_drivers_pace_on_the_watched_cars() {
+        let field = Field {
+            humans: 0,
+            rivals: 4,
+            pacers: 0,
+            watched: [2, 3],
+        };
+        let refs: Vec<usize> = (0..4).map(|k| reference(k, field, &[0, 1, 2, 3])).collect();
+        assert_eq!(refs, [2, 3, 2, 3]);
+    }
+
+    /// The demo's race: computer drivers only, a view of nobody's watching one of them.
+    #[test]
+    fn a_race_without_humans_runs_on_its_computer_drivers() {
+        let Some(data) = crate::fixtures::game_data() else {
+            return;
+        };
+        let track = crate::fixtures::track(&data, crate::fixtures::TEST_TRACK);
+        let (rivals, _) = crate::race_start::load_rivals(
+            &data,
+            open_pod_menu::Style::Voodoo,
+            &track,
+            Difficulty::Easy,
+            &[],
+            3,
+        )
+        .expect("rivals");
+        let mut s = crate::race_start::start_session(
+            &track,
+            &[],
+            &rivals,
+            Difficulty::Easy,
+            open_pod_physics::DamageMode::Local,
+            crate::race_start::Run::race(1),
+        )
+        .expect("session");
+        s.watch(1);
+        let start: Vec<FixedVec3> = s.cars.iter().map(|car| car.pos).collect();
+
+        s.go();
+        for _ in 0..300 {
+            s.step_tick(&[], &[], TickRun::First);
+        }
+
+        assert_eq!(s.locals(), Vec::<usize>::new());
+        assert_eq!(s.cars.len(), 3);
+        for (car, start) in s.cars.iter().zip(start) {
+            assert!(
+                (car.pos - start).length() > Fixed::from_int(10),
+                "a car stood"
+            );
+        }
+        assert_eq!(s.watched(0), 1);
+        let gap = (s.camera(0).pose.pos - s.cars[1].pos).length();
+        assert!(gap < Fixed::from_int(30), "camera {gap:?} from the car");
+        assert!(!s.race_over());
     }
 
     #[test]

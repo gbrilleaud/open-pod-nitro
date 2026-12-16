@@ -155,7 +155,7 @@ pub(crate) struct Field<'f> {
     pub(crate) places: &'f [usize],
 }
 
-/// The race with each racer on its grid slot. `humans` is not empty.
+/// The race with each racer on its grid slot; without humans, the demo's.
 pub(crate) fn start_session_on(
     track: &Track,
     field: Field<'_>,
@@ -169,7 +169,8 @@ pub(crate) fn start_session_on(
         places,
     } = field;
     let top_speed = difficulty.top_speed_for(run.kind);
-    let mut session: Option<Session> = None;
+    let world = CollisionWorld::from_track(track, difficulty);
+    let mut session = Session::without_humans(world, StartMode::Countdown);
     for (i, &player) in humans.iter().enumerate() {
         let car = player_car(player, top_speed, damage);
         let grid = track
@@ -177,22 +178,11 @@ pub(crate) fn start_session_on(
             .grid
             .get(places[i])
             .context("track has no grid slot for a player")?;
-        match &mut session {
-            None => {
-                session = Some(Session::new(
-                    car,
-                    CollisionWorld::from_track(track, difficulty),
-                    grid.position,
-                    grid.forward,
-                    StartMode::Countdown,
-                ));
-            }
-            Some(session) => session.add_human(car, grid.position, grid.forward),
-        }
+        session.add_human(car, grid.position, grid.forward);
     }
-    let mut session = session.context("no player")?;
+    let race = Race::new(track, run.laps, run.kind);
     for human in &mut session.humans {
-        human.race = Race::new(track, run.laps, run.kind);
+        human.race.clone_from(&race);
     }
     // Time Attack has no countdown.
     if run.kind != RunKind::Race {
@@ -225,6 +215,7 @@ pub(crate) fn start_session_on(
             difficulty,
             entries,
             slots,
+            race.as_ref(),
         );
     }
     // The start ranks are the slots; Time Attack's one racer has rank 1.
