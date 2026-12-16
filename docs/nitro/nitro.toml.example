@@ -126,9 +126,23 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 #  son ciel passe avant celui du pack de textures ; une piste qu'il n'a pas prend le ciel du
 #  pack de textures, sinon celui du jeu. Relu à chaque course.
 
+#
+#  Ciel de chaque piste (docs/nitro/dynamic-sky.md) : "original" (celui du jeu), "pack" (l'image
+#  d'un pack s'il y en a une, sinon celui du jeu : le comportement d'avant) ou "dynamic" (ciel
+#  calculé et animé, sans image : nuages qui dérivent, orages, émissions). Un seul par piste.
+#  Les réglages du ciel dynamique de chaque piste sont dans le jeu ; pour en changer, un fichier
+#  <PISTE>.toml dans le dossier `dynamic` avec les seules clés à changer.
+
 [skies]
 # pack = "../NITRO/SKIES"              # dossier du pack (avec pack.toml), absolu ou relatif
                                        #   au dossier de sauvegarde ; sans ligne : aucun
+mode = "pack"                          # toutes les pistes : "original", "pack" ou "dynamic"
+# dynamic = "dynamic-skies"            # dossier des réglages du joueur, relatif au dossier de
+                                       #   sauvegarde [défaut : dynamic-skies]
+
+# [skies.tracks]                       # piste par piste (nom de fichier), avant `mode`
+# BELTANE = "dynamic"
+# ARCADE = "pack"
 
 
 # --------------------------------------------------------------------------------------------
