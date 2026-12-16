@@ -104,7 +104,7 @@ impl FixedVec3 {
         }
     }
 
-    /// The vector made unit, pre-scaled so its square fits.
+    /// The vector made unit, pre-scaled so its square fits. A zero vector stays zero.
     pub fn normalize(&mut self) {
         /// Components up to this size are scaled up first.
         const SMALL: i32 = 0x2000;
@@ -112,6 +112,14 @@ impl FixedVec3 {
         const LARGE: i32 = 0x40_0000;
         /// The scaling step.
         const STEP: u32 = 8;
+
+        // Port robustness (Open-Pod Nitro): scaling a zero vector up never leaves the small
+        // range, so the loop below would never end. No shipped track reaches it; a fan-made one
+        // does (a quad with two equal corners, whose generated normal takes a zero edge). Every
+        // other vector is scaled exactly as before.
+        if self.is_zero() {
+            return;
+        }
 
         let within = |v: &Self, limit: i32| {
             v.x.raw().wrapping_abs() <= limit
@@ -228,4 +236,27 @@ pub(crate) fn table_root(argument: i32, kind: Root) -> i32 {
         };
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Fixed, FixedVec3};
+
+    /// A zero vector (a degenerate face's edge) stays zero rather than scaling up for ever.
+    #[test]
+    fn a_zero_vector_normalizes_to_zero() {
+        let mut zero = FixedVec3::ZERO;
+        zero.normalize();
+        assert_eq!(zero, FixedVec3::ZERO);
+    }
+
+    #[test]
+    fn small_and_large_vectors_become_unit() {
+        for raw in [1, 0x2000, 0x7FFF_0000] {
+            let mut v = FixedVec3::new(Fixed::from_raw(raw), Fixed::ZERO, Fixed::ZERO);
+            v.normalize();
+            assert!((v.x.to_f32() - 1.0).abs() < 1e-3, "{raw:#x}: {v:?}");
+            assert_eq!((v.y, v.z), (Fixed::ZERO, Fixed::ZERO));
+        }
+    }
 }

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Open-Pod Nitro's own features, kept apart from the upstream open-pod crates so that merges
+//! from upstream touch as little as possible (`CLAUDE.md` §5).
+//!
+//! - [`boost`]: the catch-up nitro of solo races, stepped with the physics.
+//! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
+//! - [`fonts`]: smoother looks for the game's bitmap fonts, menus and HUD.
+//! - [`gauge`]: the nitro gauge's place and colours on the HUD.
+//! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
+//!   that is a texture pack.
+//! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
+//!   crashes' sparks and debris); visual only.
+//! - [`sky_pack`]: a texture pack's skies, panoramic pictures in place of a track's sky plane.
+//! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
+//! - [`ui_pack`]: the same packs' pictures for the interface: menus and the HUD's cockpit.
+//! - [`png_io`]: the packs' PNG pictures.
+//!
+//! The upstream crates carry only narrow hooks: `Car::drive_boost` and `Car::geared_top_speed`
+//! in `open-pod-physics`.
+
+pub mod boost;
+pub mod config;
+pub mod fonts;
+pub mod gauge;
+pub mod hd_generate;
+pub mod particles;
+pub mod png_io;
+pub mod sky_pack;
+pub mod texture_pack;
+pub mod ui_pack;
+
+pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
+pub use config::{
+    BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, NitroConfig, TextureSettings,
+};
+pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
+pub use gauge::{GaugeDraw, Rect, gauge_draw};
+pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
+pub use sky_pack::{PackSky, SkyEntry, layered_sky};
+pub use texture_pack::{
+    HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,
+    layered_track_hd_atlases, page_hash, track_atlas_chapters, track_hd_atlases,
+};

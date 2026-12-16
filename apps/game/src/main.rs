@@ -34,6 +34,8 @@ mod net_meet;
 mod net_race;
 mod net_start;
 mod net_watch;
+mod nitro;
+mod nitro_background;
 mod pads;
 mod race_loop;
 mod race_render;
@@ -369,6 +371,8 @@ fn main() -> Result<()> {
     let mut menus = Menus::load(&mut rl, &thread, &data, &cli, settings, &speakers)?
         .with_cinema(cinema)
         .with_display(display);
+    // Open-Pod Nitro: the HD textures the menus make meanwhile.
+    nitro_background::set_data(&data);
     while let Some(Outcome::Race(choice)) = menus.run(&mut rl, &thread, &data, peripherals.pads)? {
         let mut setup = menus.race_setup(&choice);
         menus.seat_network(&mut setup);
@@ -397,6 +401,8 @@ fn main() -> Result<()> {
             RaceEnd::Quit | RaceEnd::Closed => break,
         }
     }
+    // Open-Pod Nitro: the upscaler does not outlive the game (what it made stays).
+    nitro_background::stop();
     Ok(())
 }
 

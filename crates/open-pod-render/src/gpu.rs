@@ -4,7 +4,10 @@ use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene};
 use raylib::prelude::*;
 
-use crate::track::{TRACK_FS, TRACK_VS, filtering};
+use crate::track::{
+    HdTextures, ReliefLook, TRACK_FS, TRACK_VS, filtering, hd_filtering, set_relief_look,
+    track_relief_shaders,
+};
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
@@ -33,6 +36,9 @@ pub enum Filtering {
     Bilinear,
     /// Trilinear with generated mipmaps, for a sky plane seen down to the horizon.
     Trilinear,
+    /// Open-Pod Nitro: trilinear and anisotropic (×8), for HD track textures, whose road is
+    /// seen at a grazing angle: sharper there than trilinear alone.
+    Anisotropic,
 }
 
 /// Texture in GPU memory, freed on drop.
@@ -53,12 +59,16 @@ impl GpuTexture {
         let filter = match filtering {
             Filtering::Nearest => TextureFilter::TEXTURE_FILTER_POINT,
             Filtering::Bilinear => TextureFilter::TEXTURE_FILTER_BILINEAR,
-            Filtering::Trilinear => {
+            Filtering::Trilinear | Filtering::Anisotropic => {
                 texture.gen_texture_mipmaps();
                 TextureFilter::TEXTURE_FILTER_TRILINEAR
             }
         };
         texture.set_texture_filter(thread, filter);
+        if filtering == Filtering::Anisotropic {
+            // raylib only sets the anisotropy here, keeping the trilinear minification.
+            texture.set_texture_filter(thread, TextureFilter::TEXTURE_FILTER_ANISOTROPIC_8X);
+        }
         Ok(Self(texture))
     }
 
@@ -176,6 +186,22 @@ impl GpuModel {
         if let Some(material) = self.0.materials_mut().first_mut() {
             material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_ALBEDO, texture.raw());
             material.set_shader(shader);
+        }
+    }
+
+    /// Open-Pod Nitro: binds a relief model's normal map and the detail texture, for the
+    /// track's relief shader (`texture2`, `texture1`, which raylib binds from the metalness map).
+    pub fn set_relief_maps(&mut self, normal: &GpuTexture, detail: &GpuTexture) {
+        self.set_normal_map(normal);
+        if let Some(material) = self.0.materials_mut().first_mut() {
+            material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_METALNESS, detail.raw());
+        }
+    }
+
+    /// Open-Pod Nitro: binds a normal map, for a shader that reads one (`texture2`).
+    pub fn set_normal_map(&mut self, normal: &GpuTexture) {
+        if let Some(material) = self.0.materials_mut().first_mut() {
+            material.set_material_texture(MaterialMapIndex::MATERIAL_MAP_NORMAL, normal.raw());
         }
     }
 
@@ -382,6 +408,8 @@ pub struct GpuScene {
     // raylib does not free material textures or shaders together with a model, so these
     // only have to outlive the draw calls; declaring them last drops them last anyway.
     atlas: GpuTexture,
+    /// Open-Pod Nitro: an HD pack's normal map, which the faces' shader then reads.
+    _normal: Option<GpuTexture>,
     /// The faces' and the shadows'; the faces' takes the glow.
     shaders: [Shader; 2],
 }
@@ -395,14 +423,65 @@ impl GpuScene {
         profile: RenderProfile,
         look: CarLook,
     ) -> Result<Self, RenderError> {
-        let atlas = GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?;
+        Self::upload_hd(
+            rl,
+            thread,
+            scene,
+            profile,
+            look,
+            None,
+            ReliefLook::default(),
+        )
+    }
+
+    /// As [`Self::upload`], Open-Pod Nitro: with `hd`, an HD pack's pictures for the scene's
+    /// atlas, in place of the game's (same layout, so every UV holds); with its normal map the
+    /// faces shade by it as `relief` says, unless they are a ghost's.
+    pub fn upload_hd(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        scene: &VehicleScene,
+        profile: RenderProfile,
+        look: CarLook,
+        hd: Option<&HdTextures>,
+        relief: ReliefLook,
+    ) -> Result<Self, RenderError> {
+        let atlas = match hd {
+            Some(hd) => GpuTexture::upload(rl, thread, &hd.color, hd_filtering(profile))?,
+            None => GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?,
+        };
+        let normal = match (hd.and_then(|hd| hd.relief.as_ref()), look) {
+            (Some(normal), CarLook::Solid) => Some(GpuTexture::upload(
+                rl,
+                thread,
+                normal,
+                hd_filtering(profile),
+            )?),
+            _ => None,
+        };
         let glide = i32::from(profile == RenderProfile::Glide);
 
-        let faces_fs = match look {
-            CarLook::Solid => TRACK_FS,
-            CarLook::Ghost => GHOST_FS,
+        let mut faces = match (look, &normal) {
+            (CarLook::Solid, Some(_)) => {
+                let (vs, fs) = track_relief_shaders();
+                let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
+                // The detail grain is the track's: a car's paint has none.
+                set_relief_look(
+                    &mut shader,
+                    ReliefLook {
+                        detail: 0.0,
+                        ..relief
+                    },
+                );
+                shader
+            }
+            (CarLook::Solid, None) => {
+                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS))
+            }
+            (CarLook::Ghost, _) => {
+                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(GHOST_FS))
+            }
         };
-        let mut faces = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(faces_fs));
         let loc = faces.get_shader_location("glide");
         faces.set_shader_value(loc, glide);
         let loc = faces.get_shader_location("gameView");
@@ -420,12 +499,16 @@ impl GpuScene {
                 _ => &faces,
             };
             model.set_material(&atlas, shader);
+            if let (Some(normal), false) = (&normal, matches!(part.kind, PartKind::Shadow { .. })) {
+                model.set_normal_map(normal);
+            }
             parts.push((part.kind, model));
         }
         log::debug!("uploaded {} parts", parts.len());
         Ok(Self {
             parts,
             atlas,
+            _normal: normal,
             shaders: [faces, shadows],
         })
     }

@@ -10,6 +10,7 @@
 mod audio;
 mod camera;
 pub mod convert;
+mod detail;
 pub mod draw;
 mod error;
 mod flare;
@@ -17,6 +18,8 @@ mod fly_camera;
 mod gpu;
 mod hud;
 mod menu;
+mod pack_sky;
+mod particles;
 mod projection;
 mod sky;
 mod sprite;
@@ -31,12 +34,13 @@ pub use fly_camera::FlyCamera;
 pub use gpu::{
     CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
 };
-pub use hud::{GpuHud, layout_scale};
-pub use menu::{GpuMenu, menu_viewport};
+pub use hud::{GlyphPages, GpuHud, layout_placement, layout_scale};
+pub use menu::{GpuMenu, HdPictures, menu_viewport};
+pub use particles::{GpuParticles, ParticleSprite};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
-pub use track::{GpuTrack, TrackView};
+pub use track::{GpuTrack, HdTextures, HdTrack, ReliefLook, TrackView};
 pub use viewport::{Viewport, views};
 
 #[cfg(test)]

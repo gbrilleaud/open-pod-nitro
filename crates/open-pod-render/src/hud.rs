@@ -25,8 +25,19 @@ use crate::{Filtering, GpuTexture, RenderError, SpriteShader, Viewport};
 /// Palette index 0 is see-through.
 const TRANSPARENT: u8 = 0;
 
-/// Glyph pages by chapter name and page index.
-type Pages = HashMap<(String, usize), GpuTexture>;
+/// Glyph pages by chapter name and page index, with how many texels a glyph's texel spans on
+/// them: 1 for the game's, more for Open-Pod Nitro's larger pages ([`GlyphPages`]).
+type Pages = HashMap<(String, usize), (GpuTexture, f32)>;
+
+/// Open-Pod Nitro: glyph pages to draw instead of the game's, by chapter name (as the font file
+/// names it) and page index. Each is a whole number of times as large as the game's 256-texel
+/// page, its glyphs at the same places scaled, and is drawn smooth (trilinear). A page left out
+/// keeps the game's picture, drawn crisp.
+#[derive(Clone, Debug, Default)]
+pub struct GlyphPages {
+    /// The pictures, RGBA, see-through where nothing is drawn.
+    pub pages: HashMap<(String, usize), RgbaImage>,
+}
 
 /// The HUD's glyph pages in GPU memory.
 pub struct GpuHud {
@@ -41,6 +52,16 @@ impl GpuHud {
         thread: &RaylibThread,
         file: &FontFile,
     ) -> Result<Self, RenderError> {
+        Self::upload_with(rl, thread, file, &GlyphPages::default())
+    }
+
+    /// Open-Pod Nitro: as [`Self::upload`], `replaced`'s pages instead of the game's.
+    pub fn upload_with(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        file: &FontFile,
+        replaced: &GlyphPages,
+    ) -> Result<Self, RenderError> {
         let mut pages = HashMap::new();
         for chapter in &file.chapters {
             let ColorFormat::Indexed8 { palette } = &chapter.chapter.format else {
@@ -48,6 +69,12 @@ impl GpuHud {
             };
             let size = chapter.chapter.page_size;
             for (index, page) in chapter.chapter.pages.iter().enumerate() {
+                let key = (chapter.name.clone(), index);
+                if let Some(image) = replaced.pages.get(&key) {
+                    let texture = GpuTexture::upload(rl, thread, image, Filtering::Trilinear)?;
+                    pages.insert(key, (texture, image.width() as f32 / size as f32));
+                    continue;
+                }
                 let mut image = RgbaImage::filled(size, size, [0; 4]);
                 for (y, row) in page.chunks_exact(size).enumerate() {
                     for (pixel, &texel) in image.row_mut(y).iter_mut().zip(row) {
@@ -57,7 +84,7 @@ impl GpuHud {
                     }
                 }
                 let texture = GpuTexture::upload(rl, thread, &image, Filtering::Nearest)?;
-                pages.insert((chapter.name.clone(), index), texture);
+                pages.insert(key, (texture, 1.0));
             }
         }
         Ok(Self {
@@ -150,15 +177,15 @@ fn draw_glyphs(
     {
         let chapter = &fonts.get(font).chapter;
         for placed in fonts.place(font, x, y, text, size) {
-            let Some(page) = pages.get(&(chapter.clone(), placed.glyph.page)) else {
+            let Some((page, texels)) = pages.get(&(chapter.clone(), placed.glyph.page)) else {
                 continue;
             };
             let glyph = placed.glyph;
             let source = Rectangle::new(
-                glyph.left as f32,
-                glyph.top as f32,
-                glyph.width() as f32,
-                glyph.height() as f32,
+                glyph.left as f32 * texels,
+                glyph.top as f32 * texels,
+                glyph.width() as f32 * texels,
+                glyph.height() as f32 * texels,
             );
             let target = Rectangle::new(
                 left + placed.x as f32 * scale,
@@ -175,6 +202,14 @@ fn draw_glyphs(
 #[must_use]
 pub fn layout_scale(view: Viewport, seat: Seat) -> f32 {
     scale(view, seat)
+}
+
+/// Open-Pod Nitro: where layout drawings kept to `anchor`'s side and `edge`'s half land in a
+/// view, as the HUD's texts do: `screen = offset + layout · scale`, as `(offset x, offset y,
+/// scale)`.
+#[must_use]
+pub fn layout_placement(view: Viewport, seat: Seat, anchor: Anchor, edge: Edge) -> (f32, f32, f32) {
+    placement(view, seat, (anchor, edge))
 }
 
 /// The layout's scale in a view: by the view's height, as far as the layout squeezed to its

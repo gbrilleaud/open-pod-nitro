@@ -1,0 +1,338 @@
+================================================================================
+ OPEN-POD NITRO : MODE D'EMPLOI
+================================================================================
+
+Open-Pod Nitro est une variante communautaire d'Open-Pod, la réimplémentation
+libre de POD (Planet of Death, Ubisoft, 1997). Elle ajoute des textures HD avec
+relief, un nitro de rattrapage, une police nette et la prise en charge des
+voitures et pistes ajoutées par les fans (POD Platinum). Sans ces options,
+c'est le jeu d'Open-Pod, au plus près de l'original.
+
+Ce n'est pas un produit Ubisoft. Les données du jeu (pistes, voitures, sons,
+textures) viennent de VOTRE copie de POD : elles ne sont jamais fournies avec
+Nitro. Les textures HD sont fabriquées à partir d'elles, sur votre machine.
+
+Code source : https://github.com/gbrilleaud/open-pod-nitro (licence GPL-3.0).
+
+
+--------------------------------------------------------------------------------
+ 1. LANCER LE JEU
+--------------------------------------------------------------------------------
+
+Double-cliquez sur « Lancer POD-Nitro.cmd ».
+
+Il lance open-pod.exe avec :
+  --data     DATA     les données du jeu (une copie, jamais l'installation GOG)
+  --save-dir SAVES    les réglages, records, fantômes et le nitro.toml de Nitro
+
+Le dossier SAVES est propre à Nitro : il ne touche pas aux réglages ni aux
+records d'une autre installation d'Open-Pod (%APPDATA%\open-pod).
+
+Contenu du dossier :
+  open-pod.exe, *.dll     le jeu et la bibliothèque vidéo FFmpeg
+  DATA\                   copie des données de POD (+ ajouts Platinum)
+  SAVES\                  réglages, records, nitro.toml
+  NITRO\TEXTURES\         packs de textures HD faits à la main
+  NITRO\INTERFACE\        packs d'interface HD (menus et tableau de bord)
+  realesrgan\             l'agrandisseur IA Real-ESRGAN (textures HD faites par
+                          le jeu) et ses licences
+  Lancer POD-Nitro.cmd    le lanceur
+  readme.txt              ce fichier
+
+Options utiles du programme (dans un terminal, depuis ce dossier) :
+  .\open-pod.exe --help                    toutes les options
+  .\open-pod.exe --race --track BELTANE --car AV1
+                                           course directe, sans les menus
+
+
+--------------------------------------------------------------------------------
+ 2. COMMANDES
+--------------------------------------------------------------------------------
+
+                         Joueur 1        Joueur 2
+  Accélérer, freiner     Haut, Bas       I, K
+  Tourner                Gauche, Droite  J, L
+  Rapport +, -           A, Z            U, O
+  Caméra suivante        F2              Inser
+  NITRO                  Espace          (pas de nitro en écran partagé)
+  NITRO à la manette     B               (toute manette branchée)
+
+  Échap / Start manette  pause
+  Retour arrière         remettre la voiture sur la piste
+  F3 à F9                éléments du tableau de bord (compte-tours, cadran,
+                         radar, dégâts + jauge nitro, classement, temps, carte)
+  Ctrl+Y                 recommencer la course
+  Ctrl+E, Ctrl+R         regarder un autre pilote
+  F1 (menus)             aide des touches
+
+Les touches se changent dans Options > Commandes ; celle du nitro dans
+SAVES\nitro.toml (section [boost], ligne key), et son bouton de manette
+ligne pad_button (par exemple pad_button = "Y" ; "none" pour aucun).
+
+Manette Xbox 360 : aucune commande de conduite n'est liée à la manette par
+défaut ; liez-les dans Options > Commandes (par exemple gâchettes RT / LT
+pour accélérer / freiner, stick gauche pour tourner, LB / RB pour les
+rapports). B est réservé au nitro : si vous le liez à une commande de
+conduite, il reste à la conduite et ne déclenche plus le nitro. Back change
+de caméra, Start met en pause.
+
+
+--------------------------------------------------------------------------------
+ 3. LE NITRO DE RATTRAPAGE
+--------------------------------------------------------------------------------
+
+Seulement en course simple à un joueur (pas en championnat, contre-la-montre,
+écran partagé ni réseau).
+
+  - La jauge est à droite de l'indicateur de dégâts (F6).
+  - Elle se remplit une fois que la voiture a au moins 10 % de dégâts
+    (dans une course sans dégâts : dès le départ).
+  - Couleurs : grise = verrouillée, ambre = se remplit, cyan qui clignote =
+    prête, blanche = nitro en cours.
+  - Jauge pleine : Espace, ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
+    coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
+    couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
+    sortent de l'échappement.
+  - Une course faite avec le nitro n'entre pas dans les records.
+
+Tout se règle dans SAVES\nitro.toml, section [boost] : voir le chapitre 6.
+Pour un nitro très marqué, essayez par exemple :
+  kick_kmh = 40.0
+  thrust_kmh_per_s = 60.0
+  boost_seconds = 3.0
+Pour l'essayer sans abîmer la voiture : charge_seconds = 0.5.
+
+
+--------------------------------------------------------------------------------
+ 4. TEXTURES HD ET RELIEF
+--------------------------------------------------------------------------------
+
+Les textures de POD (256 x 256) sont agrandies 4 fois (pistes) ou 8 fois
+(voitures) par une IA (Real-ESRGAN), et reçoivent un relief : creux et bosses
+éclairés, profondeur qui bouge avec la vue (parallaxe), fonds de creux
+assombris, reflets sur les surfaces brillantes.
+
+Un « pack » de textures HD est un dossier avec un fichier pack.toml et des
+images. Il se choisit dans SAVES\nitro.toml :
+
+  [textures]
+  pack = "../NITRO/TEXTURES/pod-platinum-hd"
+
+Le chemin est absolu, ou relatif au dossier SAVES (« ../ » remonte d'un
+dossier). Packs installés dans NITRO\TEXTURES :
+  pod-hd              tout POD Gold (55 jeux de textures)
+  platinum-hd         les ajouts de POD Platinum seuls
+  pod-platinum-hd     les deux réunis (utilise les deux dossiers ci-dessus :
+                      les garder ensemble)
+
+Une piste ou une voiture absente du pack garde ses textures d'origine.
+Sans ligne « pack », c'est le jeu d'origine.
+
+Force des effets (de 0 = coupé à 4 ; 1 = réglage prévu, au-delà de 2 l'effet
+devient vite exagéré) :
+  relief    creux et bosses éclairés
+  parallax  profondeur des creux quand la vue bouge
+  cavity    assombrissement des creux
+  shine     reflets
+  detail    grain fin (bitume, béton) sur la piste vue de près ; ne touche
+            que les pistes d'un pack HD, pas les voitures
+
+Fabriquer ou refaire un pack : outil nitro-pack (voir docs/nitro/
+hd-texture-packs.md dans le code source).
+
+Ciel d'une piste : un pack peut aussi remplacer le ciel d'une piste par une
+image panoramique (format des « HDRI », 2 fois plus large que haute, horizon
+au milieu, en PNG). Dans le pack.toml du pack :
+
+  [[sky]]
+  track = "BELTANE"
+  picture = "skies/beltane.png"
+  panorama = true      # garder devant l'image les montagnes et bâtiments du jeu
+
+Réglages facultatifs : yaw (degrés, tourne l'image), brightness (1 = tel
+quel). Les autres pistes gardent leur ciel. Le soleil et son reflet restent
+ceux du jeu. Avec une vraie photo de ciel, mettre panorama = false : sinon
+les montagnes du jeu semblent flotter au-dessus des nuages. Fabriquer le
+ciel d'origine en plus fin : nitro-pack sky (voir docs/nitro/skies.md dans
+le code source).
+
+
+--------------------------------------------------------------------------------
+ 4 bis. TEXTURES HD FABRIQUÉES PAR LE JEU
+--------------------------------------------------------------------------------
+
+Le jeu peut fabriquer lui-même ses textures HD à partir de votre copie de POD,
+avec l'agrandisseur Real-ESRGAN livré dans le dossier realesrgan\ (il faut
+une carte graphique compatible Vulkan).
+
+Pour l'activer, au choix :
+  - Options > Graphismes : bouton « GENERER LES TEXTURES HD » (à gauche de
+    RETOUR). Il écrit lui-même la ligne ci-dessous dans nitro.toml ;
+  - ou dans SAVES\nitro.toml :
+      [textures.generate]
+      enabled = true
+
+Ensuite :
+  - Dans les menus, tout le jeu est agrandi en tâche de fond (environ 260
+    images, une dizaine de minutes, plus la première fois sur une nouvelle
+    machine). Les menus restent utilisables. Le bouton affiche l'avancement
+    (« TEXTURES HD 40 % (ARRETER) ») ; un appui arrête ou reprend.
+  - Au chargement d'une course, ce qui manque à cette course est fait tout de
+    suite (« Textures HD x / y » à l'écran, une vingtaine de secondes).
+    Échap reporte à plus tard : la course part avec les textures d'origine.
+  - Lancer une course arrête la tâche de fond ; elle reprend au retour dans
+    les menus. Rien n'est jamais refait : tout va dans un cache
+    (SAVES\hd-cache\), qui reprend où il en était même après un arrêt brutal.
+  - Les pistes et voitures ajoutées (Platinum...) sont prises automatiquement.
+
+Pack fait main ET textures fabriquées : le pack de [textures] pack = ... passe
+toujours en premier, page par page ; le jeu ne fabrique que ce que le pack ne
+couvre pas. On peut donc garder un pack retouché à la main pour quelques
+pistes et laisser le jeu faire le reste.
+
+Réglages de la section [textures.generate] (tous facultatifs) :
+  enabled = false               true : génération active
+  tool = "..."                  chemin de realesrgan-ncnn-vulkan.exe (ou de son
+                                dossier) s'il n'est pas dans realesrgan\
+  model = "realesrgan-x4plus"   modèle d'IA (fichiers models\<nom>.param/.bin
+                                à côté du programme)
+  cache = "hd-cache"            dossier du cache, relatif à SAVES
+  gpu = 0                       numéro de la carte graphique (sinon : auto)
+
+Sans l'outil ou sans Vulkan : un message dans le journal, et le jeu garde ses
+textures d'origine (le bouton affiche « TEXTURES HD, OUTIL ABSENT »).
+
+Préparer tout d'avance en ligne de commande (code source) :
+  nitro-pack generate --all
+
+
+--------------------------------------------------------------------------------
+ 4 ter. INTERFACE HD : MENUS ET TABLEAU DE BORD
+--------------------------------------------------------------------------------
+
+Les images des menus (fonds, boutons, libellés comme « UN JOUEUR » ou
+« OPTIONS », aperçus des pistes et des voitures, écran de chargement) et le
+tableau de bord en course (panneaux, cadrans, vitesse, rapport, silhouette de
+la voiture et marques de dégâts) peuvent être remplacés par des versions
+4 fois plus fines, agrandies par Real-ESRGAN à partir de VOTRE copie du jeu.
+Seule la netteté change : tout reste à la même place et à la même taille.
+
+Désactivé par défaut. Pour l'activer, dans SAVES\nitro.toml :
+
+  [interface]
+  pack = "../NITRO/INTERFACE/x4plus"
+
+  pack   dossier du pack d'interface (celui qui contient pack.toml), chemin
+         absolu ou relatif au dossier SAVES. Sans cette ligne : images
+         d'origine. Indépendant de [textures] pack (pistes et voitures).
+
+Deux variantes existent (fabriquées sur le poste de développement, dans
+nitro-work\packs\ui-hd) :
+  x4plus   modèle realesrgan-x4plus : plus de grain, un peu de bruit
+           (celle installée ici)
+  anime    modèle realesrgan-x4plus-anime : contours et textes très propres,
+           rouille et textures lissées (aspect peint)
+
+Le réglage prend effet au prochain lancement du jeu (menus) ou à la prochaine
+course (tableau de bord). Avec [fonts] style = "vector", la police nette se
+dessine par-dessus les panneaux du pack.
+
+Fabriquer un pack d'interface (code source, docs/nitro/interface-hd.md) :
+nitro-pack interface-export, Real-ESRGAN lot par lot, puis
+nitro-pack interface-assemble. Le jeu ne le fabrique pas encore tout seul.
+
+Limites :
+  - les images sont devinées par une IA : textes nets mais parfois arrondis ;
+  - quelques très petites icônes (boutons ronds de 9 x 9 pixels) gardent
+    leur image d'origine ;
+  - le tracé de la carte en course reste celui d'origine ;
+  - environ 220 à 260 Mo sur le disque par variante ;
+  - vu uniquement sur POD Gold en français, en solo ; écran partagé, autres
+    langues et pistes Platinum non vérifiés.
+
+
+--------------------------------------------------------------------------------
+ 5. VOITURES ET PISTES DE POD PLATINUM
+--------------------------------------------------------------------------------
+
+POD Platinum (communauté Discord de POD) ajoute 45 pistes et 43 voitures,
+aux formats d'origine. Nitro les charge si on les copie dans DATA :
+  - pistes   : DATA\BINARY\CIRCUITS\*.bl4
+  - voitures : DATA\BINARY\VOITURES\*.bv4
+  - leurs aperçus DATA\BINARY\MIMG\*.img et sons DATA\BINARY\RESSON\*.meg
+  - DATA\BINARY\SCRIPTS\circuits.bin et voiture2.bin de Platinum
+    (ils déclarent les pistes et voitures ajoutées)
+
+Les pistes ajoutées apparaissent dans le choix des pistes. Les voitures
+ajoutées s'obtiennent comme les voitures bonus : écran d'échange (Remplacer).
+Pour leurs textures HD : pack pod-platinum-hd.
+
+Ne copiez jamais dans l'installation GOG : seulement dans ce DATA, qui est
+une copie. Les fonctions propres à l'exécutable modifié de Platinum (PodKit)
+ne sont pas reprises.
+
+
+--------------------------------------------------------------------------------
+ 6. LE FICHIER SAVES\nitro.toml
+--------------------------------------------------------------------------------
+
+Tous les réglages de Nitro, commentés ligne par ligne dans le fichier
+lui-même. Toutes les lignes sont facultatives (une ligne absente = valeur par
+défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
+
+  [boost]     le nitro     : enabled, key, pad_button, damage_threshold,
+                             charge_without_damage, charge_seconds,
+                             reference_kmh, boost_seconds, kick_kmh,
+                             thrust_kmh_per_s, torque_gain
+  [textures]  textures HD  : pack, relief, parallax, cavity, shine,
+                             detail
+  [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
+  [interface] interface HD : pack (chapitre 4 ter)
+  [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
+
+[boost] et [textures] sont relus à chaque course (revenir au menu et
+repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
+
+Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal
+écrite ou inconnue rend tout le fichier illisible : le jeu prend alors toutes
+les valeurs par défaut. Si un réglage semble ignoré, vérifiez l'orthographe.
+
+Modèle complet commenté : docs/nitro/nitro.toml.example dans le code source.
+
+
+--------------------------------------------------------------------------------
+ 7. POLICE NETTE
+--------------------------------------------------------------------------------
+
+  [fonts]
+  style = "vector"
+
+redessine les textes des menus et du tableau de bord avec une police
+vectorielle (Saira, licence libre OFL), aux mêmes places et couleurs.
+Les libellés peints dans les images des menus (« UN JOUEUR »...) ne changent
+pas : ce sont des images.
+
+
+--------------------------------------------------------------------------------
+ 8. METTRE À JOUR CETTE INSTALLATION
+--------------------------------------------------------------------------------
+
+Le script nitro-work\installer-pod-nitro.ps1 (poste de développement)
+recompile le jeu et recopie le programme, Real-ESRGAN et ce fichier. Il
+garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
+
+  powershell -ExecutionPolicy Bypass -File installer-pod-nitro.ps1
+
+
+--------------------------------------------------------------------------------
+ 9. LIMITES CONNUES
+--------------------------------------------------------------------------------
+
+  - Nitro : course simple à un joueur seulement.
+  - Textures HD : certaines chaussées restent floues ou rayées, des taches de
+    peinture sont lues comme des creux.
+  - Textures fabriquées : la licence des poids du modèle realesrgan-x4plus
+    reste à confirmer auprès de son auteur avant une diffusion publique.
+  - Ciel de pack : immobile (plus de nuages qui dérivent), seulement en
+    course (l'aperçu des menus garde le ciel d'origine).
+  - Testé sous Windows seulement pour l'instant.

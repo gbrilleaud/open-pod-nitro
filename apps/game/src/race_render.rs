@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare, Occluders,
-    Viewport,
+    CarLook, FlareView, GpuParticles, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack,
+    LensFlare, Occluders, Viewport,
 };
 use raylib::prelude::*;
 
@@ -46,6 +46,8 @@ pub(crate) struct Graphics<'a> {
     trails: Vec<(GpuSkidMarks, GpuSmoke)>,
     /// The tick the skid marks and smoke were last moved for.
     trails_tick: Option<u32>,
+    /// Open-Pod Nitro: the sprite of the nitro's flame and smoke.
+    particles: GpuParticles,
     lighting: CarLighting,
     profile: RenderProfile,
     /// The tick and the human whose view the cars were last lit for.
@@ -102,14 +104,26 @@ impl<'a> CarGraphics<'a> {
         profile: RenderProfile,
         look: CarLook,
         chrome: Option<&TextureChapter>,
+        hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
         let vehicle = match chrome {
             Some(page) => VehicleScene::from_car_chromed(car, profile, page),
             None => VehicleScene::from_car(car, profile),
         };
         let chrome = ChromeMap::of(&vehicle);
+        // Open-Pod Nitro: the pack's pictures of this car, if any (`nitro.toml`).
+        let pictures = hd.car(&car.models.texture_name, &vehicle.atlas);
+        let relief = hd.track.relief;
         Ok(Self {
-            scene: GpuScene::upload(rl, thread, &vehicle, profile, look)?,
+            scene: GpuScene::upload_hd(
+                rl,
+                thread,
+                &vehicle,
+                profile,
+                look,
+                pictures.as_ref(),
+                relief,
+            )?,
             rig: CarRig::new(car),
             meshes: CarRig::close_meshes(car),
             atlas: vehicle.atlas,
@@ -249,21 +263,25 @@ impl<'a> Graphics<'a> {
         thread: &RaylibThread,
         track: &Track,
         cars: Cars<'_, 'a>,
-        split: Split,
-        style: open_pod_menu::Style,
+        setup: &crate::RaceSetup,
+        hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
+        let (split, style) = (setup.split, setup.style);
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
-        let mut gpu_track = GpuTrack::upload(rl, thread, &scene, profile)?;
+        // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
+        let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, &hd.track)?;
         gpu_track.set_view(open_pod_render::TrackView::Game);
-        let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        let mut sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        // Open-Pod Nitro: a pack's sky in place of the track's sky plane.
+        hd.use_sky(rl, thread, &setup.track, &mut sky);
         // The first car may be chromed: player 1's.
         let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()
                 .enumerate()
                 .map(|(k, car)| {
                     let chrome = first.filter(|_| k == PLAYER);
-                    CarGraphics::upload(rl, thread, car, profile, look, chrome)
+                    CarGraphics::upload(rl, thread, car, profile, look, chrome, hd)
                 })
                 .collect::<Result<Vec<_>>>()
         };
@@ -292,6 +310,7 @@ impl<'a> Graphics<'a> {
             sky,
             trails,
             trails_tick: None,
+            particles: GpuParticles::upload(rl, thread)?,
             lighting: CarLighting::new(track),
             profile,
             lit_for: None,
@@ -604,6 +623,11 @@ impl<'a> Graphics<'a> {
             }
             for (_, smoke) in &mut self.trails {
                 smoke.draw(&mut d3);
+            }
+            // Open-Pod Nitro: the nitro's flame and smoke.
+            if let Some(nitro) = &session.nitro {
+                self.particles
+                    .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
             }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);

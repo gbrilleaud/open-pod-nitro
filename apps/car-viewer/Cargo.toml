@@ -16,6 +16,7 @@ log.workspace = true
 open-pod-data.workspace = true
 open-pod-formats.workspace = true
 open-pod-mesh.workspace = true
+open-pod-nitro.workspace = true
 open-pod-render.workspace = true
 raylib.workspace = true
 

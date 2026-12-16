@@ -28,8 +28,12 @@ open-pod-frame = { path = "crates/open-pod-frame" }
 open-pod-video = { path = "crates/open-pod-video" }
 open-pod-net = { path = "crates/open-pod-net" }
 open-pod-iroh = { path = "crates/open-pod-iroh" }
+# Open-Pod Nitro
+open-pod-nitro = { path = "crates/open-pod-nitro" }
 
 # External crates
+# Open-Pod Nitro: the vector font's glyphs.
+ab_glyph = "0.2"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 dirs = "7"
@@ -40,6 +44,8 @@ glam = "0.34"
 iroh = "1"
 iroh-tickets = "1"
 log = "0.4"
+# Open-Pod Nitro: texture packs' PNG files.
+png = "0.18"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 raylib = "6"
 # The portal backend only: the dialog has no parent window, so no Wayland libraries.

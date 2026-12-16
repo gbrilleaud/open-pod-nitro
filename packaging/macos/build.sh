@@ -8,6 +8,8 @@
 #    Frameworks/libav*.dylib    named @rpath/…, replaceable (LGPL)
 #    Resources/open-pod.icns
 #    Resources/licenses/ffmpeg/
+#    MacOS/realesrgan/          Open-Pod Nitro: the HD textures' upscaler, with NITRO_REALESRGAN_DIR
+#    Resources/licenses/realesrgan/
 #
 # Needs: Xcode's command line tools, cargo, make, curl. Downloads FFmpeg's source once.
 # OPEN_POD_PACKAGE_OUT replaces target/macos.
@@ -27,6 +29,8 @@ VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$WO
 
 # shellcheck source=../ffmpeg.sh
 . "$HERE/../ffmpeg.sh"
+# shellcheck source=../realesrgan/ship.sh
+. "$HERE/../realesrgan/ship.sh"
 
 # 1. FFmpeg, built once, its libraries named @rpath/… so the bundle's are found.
 build_ffmpeg "$OUT" --install-name-dir=@rpath
@@ -70,6 +74,11 @@ EOF
 iconutil -c icns "$ICONSET" -o "$CONTENTS/Resources/open-pod.icns"
 
 ffmpeg_license "$OUT" "$CONTENTS/Resources/licenses/ffmpeg"
+# Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
+mkdir -p "$CONTENTS/Resources/licenses/saira"
+cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$CONTENTS/Resources/licenses/saira/"
+# Open-Pod Nitro: the upscaler the game finds in realesrgan/ beside it.
+ship_realesrgan realesrgan-ncnn-vulkan "$CONTENTS/MacOS/realesrgan" "$CONTENTS/Resources/licenses/realesrgan"
 
 # Every library loaded must be the system's or shipped: a Homebrew one would be missing on the
 # player's Mac.
@@ -85,6 +94,9 @@ done
 
 # Ad hoc: arm64 runs no unsigned code. The libraries first, then the app sealing them.
 codesign --force --sign - "$CONTENTS"/Frameworks/*.dylib
+if [ -f "$CONTENTS/MacOS/realesrgan/realesrgan-ncnn-vulkan" ]; then
+    codesign --force --sign - "$CONTENTS/MacOS/realesrgan/realesrgan-ncnn-vulkan"
+fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 

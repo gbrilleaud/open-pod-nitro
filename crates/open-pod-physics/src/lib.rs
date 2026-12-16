@@ -19,6 +19,7 @@ mod gearbox;
 mod ghost;
 mod graph;
 mod input;
+mod nitro;
 mod objects;
 mod race;
 pub mod repair;

@@ -42,9 +42,11 @@ const GR_LESS: u16 = 301;
 const GR_MORE: u16 = 302;
 const GR_OK: u16 = 303;
 const GR_BACK: u16 = 304;
+/// Open-Pod Nitro: the HD textures' button.
+const GR_NITRO_HD: u16 = 305;
 
 /// The functions run here.
-pub(crate) const FUNCTIONS: [u16; 5] = [GR_INIT, GR_LESS, GR_MORE, GR_OK, GR_BACK];
+pub(crate) const FUNCTIONS: [u16; 6] = [GR_INIT, GR_LESS, GR_MORE, GR_OK, GR_BACK, GR_NITRO_HD];
 
 /// Pictures borrowed from other screens, as (menu, its picture, the sprite id here).
 pub const BORROWED_PICTURES: [(i32, i32, i32); 10] = [
@@ -287,6 +289,10 @@ pub(crate) struct GraphicsScreen {
     monitor: Resolution,
     /// The asset groups, which decide the styles.
     assets: AssetGroups,
+    /// Open-Pod Nitro: the HD textures' button's words (hidden while empty), and whether it was
+    /// pressed since the game last asked ([`FrontEnd::take_hd_press`]).
+    hd_label: String,
+    hd_pressed: bool,
 }
 
 /// A common monitor, until the game tells.
@@ -299,6 +305,8 @@ impl Default for GraphicsScreen {
             split: Split::default(),
             monitor: DEFAULT_MONITOR,
             assets: AssetGroups::default(),
+            hd_label: String::new(),
+            hd_pressed: false,
         }
     }
 }
@@ -388,8 +396,18 @@ fn row_options(
     ]
 }
 
+/// Open-Pod Nitro: the HD textures' button, after BACK and OK, left of them: words only.
+const NITRO_HD_OPTION: usize = ROWS.len() * PER_ROW + 2;
+const NITRO_HD_FRAME: Frame = Frame {
+    top: 407,
+    bottom: 453,
+    left: LABEL_X[0],
+    right: 310,
+};
+
 /// The screen's options: per row its label, −, value and +, then BACK and OK. The arrows link
-/// the − and + of the rows, the last row's down to BACK and OK and theirs up again.
+/// the − and + of the rows, the last row's down to BACK and OK and theirs up again. Then
+/// Nitro's HD textures' button, left of BACK.
 fn rows_menu(background: i32, sound: i32) -> Menu {
     let count = ROWS.len();
     let back = count * PER_ROW;
@@ -437,6 +455,23 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
             },
         });
     }
+    // Nitro: BACK's left leads to the HD button, which leads back to BACK and OK.
+    options[back].links.left = NITRO_HD_OPTION as i16;
+    options.push(MenuOption {
+        frame: NITRO_HD_FRAME,
+        label: label("", Align::Left),
+        activate_sound: sound,
+        links: Links {
+            up: (last + LESS_OPTION) as i16,
+            down: LESS_OPTION as i16,
+            left: ok as i16,
+            right: back as i16,
+        },
+        activate: GR_NITRO_HD,
+        repeats: false,
+        state: HIDDEN,
+        kind: OptionKind::Text,
+    });
     Menu {
         name: String::new(),
         id: GRAPHICS as i16,
@@ -527,6 +562,7 @@ impl FrontEnd {
                 self.back();
             }
             GR_BACK => self.back(),
+            GR_NITRO_HD => self.graphics.hd_pressed = true,
             _ => return None,
         }
         Some(Flow::Handled)
@@ -597,8 +633,31 @@ impl FrontEnd {
         }
     }
 
+    /// Open-Pod Nitro: whether the HD textures' button was pressed since the last call.
+    pub fn take_hd_press(&mut self) -> bool {
+        std::mem::take(&mut self.graphics.hd_pressed)
+    }
+
+    /// Open-Pod Nitro: the HD textures' button's words; empty hides it (open-pod's screen).
+    pub fn set_hd_label(&mut self, text: &str) {
+        if self.graphics.hd_label == text {
+            return;
+        }
+        text.clone_into(&mut self.graphics.hd_label);
+        if self.menu_id() == GRAPHICS {
+            self.show_hd_button();
+        }
+    }
+
+    fn show_hd_button(&mut self) {
+        let shown = !self.graphics.hd_label.is_empty();
+        self.option_mut(NITRO_HD_OPTION).label.text = self.graphics.hd_label.clone();
+        self.set_state(NITRO_HD_OPTION, if shown { SELECTABLE } else { HIDDEN });
+    }
+
     /// The rows' words and arrows as the settings being changed stand.
     fn show_graphics(&mut self) {
+        self.show_hd_button();
         let words = graphics_texts::words(self.settings.language);
         for (k, &row) in ROWS.iter().enumerate() {
             let base = k * PER_ROW;
@@ -874,6 +933,32 @@ mod tests {
         });
         assert_eq!(fe.menu_id(), OPTIONS);
         assert_eq!(fe.settings().graphics.cars, CarView::default());
+    }
+
+    /// Open-Pod Nitro's HD textures' button: hidden until the game words it, then a press the
+    /// game takes once, the screen staying; BACK's left leads to it.
+    #[test]
+    fn the_hd_button_shows_once_worded_and_tells_its_press() {
+        let Some(mut fe) = front_end() else {
+            return;
+        };
+        open(&mut fe);
+        assert_eq!(fe.option(NITRO_HD_OPTION).state, HIDDEN);
+        fe.set_hd_label("TEXTURES HD");
+        assert_eq!(fe.option(NITRO_HD_OPTION).state, SELECTABLE);
+        assert_eq!(fe.option(NITRO_HD_OPTION).label.text, "TEXTURES HD");
+        assert_eq!(fe.option(BACK_OPTION).links.left, NITRO_HD_OPTION as i16);
+        assert!(!fe.take_hd_press());
+        click(&mut fe, NITRO_HD_OPTION);
+        assert_eq!(fe.menu_id(), GRAPHICS);
+        assert!(fe.take_hd_press());
+        assert!(!fe.take_hd_press());
+        // Kept across visits; empty hides it again.
+        click(&mut fe, BACK_OPTION);
+        click(&mut fe, OPTIONS_GRAPHICS);
+        assert_eq!(fe.option(NITRO_HD_OPTION).label.text, "TEXTURES HD");
+        fe.set_hd_label("");
+        assert_eq!(fe.option(NITRO_HD_OPTION).state, HIDDEN);
     }
 
     /// Without the BL3 group only 3dfx is left: the style is fitted and cannot change.

@@ -15,7 +15,8 @@ use open_pod_data::{CarEntry, DirSource, GameData, locate_data_dir};
 use open_pod_formats::car::Car;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, VehicleScene};
-use open_pod_render::{CarLook, GpuScene, OrbitCamera, draw};
+use open_pod_nitro::TexturePack;
+use open_pod_render::{CarLook, GpuScene, HdTextures, OrbitCamera, ReliefLook, draw};
 use raylib::prelude::*;
 
 use crate::app_state::AppState;
@@ -64,6 +65,7 @@ fn main() -> Result<()> {
 
     let mut state = AppState::new(cars.len(), start);
     state.profile = cli.profile();
+    let hd = Hd::new(&cli)?;
     let mut shown: Option<Shown> = None;
     let mut frame = 0;
     while !rl.window_should_close() {
@@ -79,11 +81,15 @@ fn main() -> Result<()> {
                 &data,
                 &cars[state.car_index],
                 &mut state,
+                &hd,
             ));
+            if let Some(shown) = &shown {
+                aim(&mut state, &cli, shown);
+            }
         }
         let shown = shown.as_mut().expect("a car was just loaded");
         if shown.profile != state.profile {
-            switch_profile(&mut rl, &thread, shown, state.profile);
+            switch_profile(&mut rl, &thread, shown, state.profile, &hd);
         }
         render(&mut rl, &thread, &cars[shown.index], shown, &state);
 
@@ -98,6 +104,83 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Open-Pod Nitro: the HD texture pack the cars are drawn with, if any.
+struct Hd {
+    pack: Option<TexturePack>,
+    look: ReliefLook,
+}
+
+impl Hd {
+    fn new(cli: &Cli) -> Result<Self> {
+        let pack = (cli.pack.as_deref())
+            .map(TexturePack::load)
+            .transpose()
+            .context("texture pack")?;
+        Ok(Self {
+            pack,
+            look: ReliefLook {
+                relief: cli.relief,
+                parallax: cli.parallax,
+                cavity: cli.cavity,
+                shine: cli.shine,
+                detail: 0.0,
+            },
+        })
+    }
+
+    /// Uploads `scene`, `car`'s, with the pack's pictures of it if it has some.
+    fn upload(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        car: &Car,
+        scene: &VehicleScene,
+        profile: RenderProfile,
+    ) -> Result<GpuScene> {
+        let chapter = &car.models.texture_name;
+        let pictures = match &self.pack {
+            Some(pack) => pack.hd_atlas(chapter, &scene.atlas)?.map(|atlas| {
+                log::info!(
+                    "HD textures for {chapter} ×{}: pages {:?}",
+                    atlas.scale,
+                    atlas.replaced
+                );
+                HdTextures {
+                    relief: atlas.normals.then(|| atlas.relief_map()),
+                    color: atlas.color,
+                }
+            }),
+            None => None,
+        };
+        let look = CarLook::Solid;
+        Ok(GpuScene::upload_hd(
+            rl,
+            thread,
+            scene,
+            profile,
+            look,
+            pictures.as_ref(),
+            self.look,
+        )?)
+    }
+}
+
+/// Turns the camera as the command line asks, once a car is framed.
+fn aim(state: &mut AppState, cli: &Cli, shown: &Shown) {
+    if shown.content.is_err() {
+        return;
+    }
+    if let Some(yaw) = cli.yaw {
+        state.camera.yaw = yaw.to_radians();
+    }
+    if let Some(pitch) = cli.pitch {
+        state.camera.pitch = pitch.to_radians();
+    }
+    if cli.zoom > 0.0 {
+        state.camera.distance /= cli.zoom;
+    }
+}
+
 /// Loads, converts and uploads a car; on success also re-frames the camera.
 fn show(
     rl: &mut RaylibHandle,
@@ -105,6 +188,7 @@ fn show(
     data: &GameData<DirSource>,
     entry: &CarEntry,
     state: &mut AppState,
+    hd: &Hd,
 ) -> Shown {
     let content = (|| -> Result<_> {
         let car = data.load_car(entry)?;
@@ -114,7 +198,7 @@ fn show(
             .bounds(&SceneOptions::default())
             .context("car has no visible geometry")?;
         state.frame(lo, hi);
-        let gpu = GpuScene::upload(rl, thread, &scene, state.profile, CarLook::Solid)?;
+        let gpu = hd.upload(rl, thread, &car, &scene, state.profile)?;
         log::info!("showing {} ({})", car.name, entry.path());
         Ok((car, gpu))
     })()
@@ -138,11 +222,12 @@ fn switch_profile(
     thread: &RaylibThread,
     shown: &mut Shown,
     profile: RenderProfile,
+    hd: &Hd,
 ) {
     shown.profile = profile;
     if let Ok((car, gpu)) = &mut shown.content {
         let scene = VehicleScene::from_car(car, profile);
-        match GpuScene::upload(rl, thread, &scene, profile, CarLook::Solid) {
+        match hd.upload(rl, thread, car, &scene, profile) {
             Ok(uploaded) => *gpu = uploaded,
             Err(e) => shown.content = Err(format!("{e:#}")),
         }

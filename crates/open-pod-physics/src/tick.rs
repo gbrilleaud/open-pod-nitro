@@ -154,10 +154,13 @@ impl Car {
             self.shift(input, dt);
         }
         self.update_wheel_frames();
+        self.take_kick();
 
         self.throttle(input, analog.throttle, dt);
         let drive = self.engine_torque(input, analog.throttle, driver);
-        let drive_split = self.split_torque(drive);
+        let drive = self.boosted_drive(drive);
+        let mut drive_split = self.split_torque(drive);
+        self.add_thrust(&mut drive_split);
         let brake = self.brakes(input, brake_pedal, dt);
         let rolling = self.rolling_resistance();
         let aero = self.aero();

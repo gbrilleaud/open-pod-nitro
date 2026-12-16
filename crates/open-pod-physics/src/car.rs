@@ -262,6 +262,15 @@ pub struct Car {
     pub(crate) sound_state: SoundState,
     /// Between `Tunnel Entree` and `Tunnel Sortie`: only local lights reach the car.
     pub in_tunnel: bool,
+    /// Open-Pod Nitro: share of the engine's forward drive added this tick (the catch-up nitro);
+    /// zero, the original's, leaves the tick bit for bit unchanged.
+    pub drive_boost: Fixed,
+    /// Open-Pod Nitro: the nitro's push along the car's nose this tick, m/s², with a wheel down
+    /// (it does not go through the engine, so it lifts the car past its top speed); zero: none.
+    pub thrust_boost: Fixed,
+    /// Open-Pod Nitro: speed, m/s, added along the nose at the start of the next tick, with a
+    /// wheel down (the nitro's kick as it fires); the tick spends it. Zero: none.
+    pub kick_boost: Fixed,
     /// The start countdown runs: the brake holds and the gears stay. The throttle still revs the
     /// engine.
     pub(crate) held_at_start: bool,
@@ -425,6 +434,9 @@ impl Car {
             sound_events: Vec::new(),
             sound_state: SoundState::default(),
             in_tunnel: false,
+            drive_boost: Fixed::ZERO,
+            thrust_boost: Fixed::ZERO,
+            kick_boost: Fixed::ZERO,
             held_at_start: false,
             crossings: Vec::new(),
             effects: Vec::new(),

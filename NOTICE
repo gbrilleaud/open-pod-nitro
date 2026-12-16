@@ -17,6 +17,23 @@ FFmpeg (https://ffmpeg.org), LGPL-2.1-or-later.
   libraries, built without GPL parts, with its licence and configure line under
   licenses/ffmpeg/ and its source tarball beside the package. The libraries can be replaced.
 
+Saira Semi Condensed SemiBold (https://github.com/Omnibus-Type/Saira), SIL Open Font
+License 1.1, Copyright 2016 The Saira Project Authors, Reserved Font Name "Saira".
+  Open-Pod Nitro embeds the unmodified font in the game for its optional vector look of the
+  game's fonts. Its licence: crates/open-pod-nitro/fonts/OFL.txt, and licenses/saira/ in the
+  packages.
+
+realesrgan-ncnn-vulkan (https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), MIT, Copyright
+(c) 2021 Xintao Wang, with realsr-ncnn-vulkan, MIT, Copyright (c) 2019 nihui; ncnn
+(https://github.com/Tencent/ncnn), BSD-3-Clause, Copyright (C) 2017 Tencent, with zlib and
+BSD-2-Clause parts; the realesrgan-x4plus model of Real-ESRGAN
+(https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause, Copyright (c) 2021 Xintao Wang.
+  Open-Pod Nitro's packages may ship the unmodified official build of this separate program
+  in realesrgan/ beside the game, which runs it to make HD textures from the player's copy of
+  the game. On Windows with it, vcomp140.dll, Microsoft's redistributable OpenMP runtime. Their
+  licences: packaging/realesrgan/licenses/, and licenses/realesrgan/ in the packages. Their
+  authors do not endorse Open-Pod Nitro.
+
 raylib (https://www.raylib.com), Zlib.
   Built from source and linked statically through the raylib-sys crate.
 
