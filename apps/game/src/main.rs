@@ -23,6 +23,7 @@ mod grid;
 mod headlights;
 mod hud;
 mod human;
+mod impacts;
 mod input;
 mod look;
 mod menu_views;

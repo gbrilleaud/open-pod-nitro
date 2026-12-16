@@ -241,6 +241,8 @@ pub(crate) struct Session {
     pub(crate) records_locked: bool,
     /// Open-Pod Nitro: player 1's catch-up nitro, in a solo single race only.
     pub(crate) nitro: Option<crate::nitro::SoloNitro>,
+    /// Open-Pod Nitro: the sparks and debris of the hits and scrapes, in every race.
+    pub(crate) impacts: Option<crate::impacts::RaceImpacts>,
     /// The `CRASH` code's: off, no collisions and no damage, for this race.
     collisions: Collisions,
     /// The records and bests that fell since the HUD last took them.
@@ -315,6 +317,7 @@ impl Session {
             records: Records::default(),
             records_locked: false,
             nitro: None,
+            impacts: None,
             collisions: Collisions::On,
             new_bests: Vec::new(),
             ghosts: Ghosts::default(),
@@ -518,6 +521,10 @@ impl Session {
         }
 
         self.drive_cars();
+        // Open-Pod Nitro: the sparks and debris of this tick's contacts; drawn only.
+        if let Some(impacts) = &mut self.impacts {
+            impacts.step(&self.cars, run == TickRun::First);
+        }
         self.camera_events();
         self.update_cameras();
         if run == TickRun::First {
@@ -558,6 +565,10 @@ impl Session {
         }
         // `CRASH` leaves out the cars' and the objects' collisions.
         if self.collisions == Collisions::On {
+            // Open-Pod Nitro: where the cars touch, before the collisions push them apart.
+            if let Some(impacts) = &mut self.impacts {
+                impacts.note_car_touches(&self.cars);
+            }
             collide_all(&mut self.cars, &self.world, TICK_DT);
             self.objects.update(&mut self.cars, &self.world, TICK_DT);
         }

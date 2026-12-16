@@ -35,6 +35,11 @@
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
 //! scale = 4                    # vector pages this many times as large as the game's (2 to 8)
+//!
+//! [impacts]
+//! enabled = true               # sparks and debris on hits and scrapes, every race
+//! intensity = 1.0              # how many, 0 to 4
+//! style = "short"              # "short", "trails" or "shards"
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -47,6 +52,7 @@ use open_pod_input::{Key, PadButton};
 use serde::{Deserialize, Serialize};
 
 use crate::fonts::FontSettings;
+use crate::impacts::ImpactSettings;
 
 /// The file's name in the save folder.
 pub const FILE_NAME: &str = "nitro.toml";
@@ -91,6 +97,8 @@ pub struct NitroConfig {
     pub fonts: FontSettings,
     /// The interface's HD pictures: menus and the HUD's cockpit.
     pub interface: InterfaceSettings,
+    /// Sparks and debris of the hits and scrapes.
+    pub impacts: ImpactSettings,
 }
 
 /// The interface's HD pictures (`docs/nitro/interface-hd.md`): a pack with `[[picture]]` and
@@ -401,6 +409,8 @@ impl NitroConfig {
         notes.extend(texture_notes);
         let (fonts, font_notes) = config.fonts.checked();
         notes.extend(font_notes);
+        let (impacts, impact_notes) = config.impacts.checked();
+        notes.extend(impact_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -409,6 +419,7 @@ impl NitroConfig {
             textures,
             fonts,
             interface: config.interface,
+            impacts,
         }
     }
 

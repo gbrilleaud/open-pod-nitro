@@ -8,21 +8,23 @@
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
 //! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
 //!   that is a texture pack.
-//! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
-//!   crashes' sparks and debris); visual only.
+//! - [`impacts`]: sparks and debris where cars hit walls and each other; visual only.
+//! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke and the
+//!   crashes' sparks and debris; visual only.
 //! - [`sky_pack`]: a texture pack's skies, panoramic pictures in place of a track's sky plane.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
 //! - [`ui_pack`]: the same packs' pictures for the interface: menus and the HUD's cockpit.
 //! - [`png_io`]: the packs' PNG pictures.
 //!
-//! The upstream crates carry only narrow hooks: `Car::drive_boost` and `Car::geared_top_speed`
-//! in `open-pod-physics`.
+//! The upstream crates carry only narrow hooks: `Car::drive_boost`, `Car::geared_top_speed`,
+//! and the read-only `Car::wall_touches` and `car_touch` in `open-pod-physics`.
 
 pub mod boost;
 pub mod config;
 pub mod fonts;
 pub mod gauge;
 pub mod hd_generate;
+pub mod impacts;
 pub mod particles;
 pub mod png_io;
 pub mod sky_pack;
@@ -35,7 +37,8 @@ pub use config::{
 };
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
-pub use particles::{Blend, Emitter, Particles, Recipe, Sprite, exhaust};
+pub use impacts::{Impact, ImpactSettings, ImpactStyle, Impacts};
+pub use particles::{Blend, Bounce, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use sky_pack::{PackSky, SkyEntry, layered_sky};
 pub use texture_pack::{
     HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,

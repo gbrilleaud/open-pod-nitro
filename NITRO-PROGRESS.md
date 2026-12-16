@@ -311,3 +311,17 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
      les suites listées plus haut.
+  13. étincelles et débris des chocs (16/12/2026, `claude/nitro-sparks-149084` sur
+     `feature/nitro-essai`, roadmap §3 première partie) : contacts exposés en lecture seule par
+     `open-pod-physics::touch` (`Car::wall_touches` après le tick, `car_touch` avant
+     `collide_all`), simulation inchangée ; `open-pod-nitro::impacts` (gerbe selon la vitesse
+     d'approche, débris au-delà de 8 m/s, flux selon le glissement, frottement suivi à travers
+     des trous de 6 ticks) ; moteur de particules : traînées (`streak`) et rebond (`bounce`) ;
+     `[impacts] enabled / intensity / style` dans `nitro.toml`, toutes les courses, écran
+     partagé compris (rien émis sur un tick rejoué par le réseau). Trois variantes A `short`,
+     B `trails`, C `shards`, **choix de Guillaume attendu** (défaut provisoire A). Vu en course
+     sur BELTANE (autopilote avec 7 adversaires : contacts entre voitures ; sans autopilote :
+     frottement à 240 km/h et choc à 57 m/s), captures du premier réglage
+     `pod-fork/nitro-captures/chocs-*-reglage1.png`. Le réglage final (plus gros, plus long,
+     débris clairs) est écrit sans relancer le jeu : **non revu en course**. Coût en temps
+     d'image non mesuré (≤ 375 particules vues). Doc `docs/nitro/impacts.md`.
