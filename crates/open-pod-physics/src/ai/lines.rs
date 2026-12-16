@@ -28,8 +28,9 @@ pub(crate) const START: u32 = 6;
 const DISABLED: u32 = 0x80;
 /// A hidden shortcut's line.
 const SHORTCUT: u32 = 0x40;
-/// A shortcut this high is hidden: above every driver's level. Each `Pistes cachees` brings it
-/// down by as much, while it is that high.
+/// A shortcut this high is hidden: above every driver's level. The race start lifts every
+/// shortcut below it by as much (and lowers other lines at it or above); each `Pistes cachees`
+/// brings the shortcuts at it or above down by as much.
 const HIDDEN: i32 = 30;
 /// The speed parameter: the high half.
 pub(crate) const PARAMETER: u32 = 0xFFFF_0000;
@@ -57,16 +58,30 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    /// Its level after `reveals` runs of `Pistes cachees`: each brings a shortcut at 30 or more down
-    /// by 30.
+    /// Its level after the race start and `reveals` runs of `Pistes cachees`.
+    ///
+    /// ```text
+    ///   shortcut 9:  start 39, a reveal 9      (a shipped shortcut: closed until revealed)
+    ///   plain 35:    start 5, reveals no matter
+    /// ```
     fn level_after(&self, reveals: u32) -> i32 {
-        if self.flags & SHORTCUT == 0 || self.level < HIDDEN {
-            return self.level;
+        if self.flags & SHORTCUT == 0 {
+            return if self.level >= HIDDEN {
+                self.level - HIDDEN
+            } else {
+                self.level
+            };
         }
-        let steps = u32::try_from(self.level / HIDDEN)
+
+        let hidden = if self.level < HIDDEN {
+            self.level + HIDDEN
+        } else {
+            self.level
+        };
+        let steps = u32::try_from(hidden / HIDDEN)
             .unwrap_or_default()
             .min(reveals);
-        self.level - HIDDEN * steps as i32
+        hidden - HIDDEN * steps as i32
     }
 }
 
@@ -398,9 +413,10 @@ mod tests {
 
     use super::*;
 
-    /// Only hidden shortcuts come down, by 30 a reveal while at 30 or more.
+    /// The race start lifts shortcuts below 30 by 30 and lowers other lines at 30 or more by
+    /// 30; each reveal brings shortcuts at 30 or more down by 30.
     #[test]
-    fn reveals_lower_hidden_shortcuts_only() {
+    fn the_start_hides_shortcuts_and_reveals_lower_them() {
         let line = |level, flags| Line {
             level,
             start: 0,
@@ -409,6 +425,7 @@ mod tests {
         };
         let levels = |reveals| {
             [
+                line(9, SHORTCUT),
                 line(35, SHORTCUT),
                 line(29, SHORTCUT),
                 line(35, 0),
@@ -416,10 +433,28 @@ mod tests {
             ]
             .map(|l| l.level_after(reveals))
         };
-        assert_eq!(levels(0), [35, 29, 35, 65]);
-        assert_eq!(levels(1), [5, 29, 35, 35]);
-        assert_eq!(levels(2), [5, 29, 35, 5]);
-        assert_eq!(levels(u32::MAX), [5, 29, 35, 5]);
+        assert_eq!(levels(0), [39, 35, 59, 5, 65]);
+        assert_eq!(levels(1), [9, 5, 29, 5, 35]);
+        assert_eq!(levels(2), [9, 5, 29, 5, 5]);
+        assert_eq!(levels(u32::MAX), [9, 5, 29, 5, 5]);
+    }
+
+    /// The shipped tracks' shortcuts lie at 0–14, as the drivers: closed until revealed.
+    #[test]
+    fn a_shipped_shortcut_waits_for_its_reveal() {
+        let line = |level, flags| Line {
+            level,
+            start: 0,
+            count: 1,
+            flags,
+        };
+        let ai = AiTrack {
+            sections: vec![vec![line(9, 0), line(3, SHORTCUT)]],
+            ..AiTrack::default()
+        };
+        let chosen = |reveals| ai.choose(0, 4, Fixed::ZERO, reveals).map(|(k, _)| k);
+        assert_eq!(chosen(0), Some(0));
+        assert_eq!(chosen(1), Some(1));
     }
 
     /// A reveal changes the line taken, and taking the count back undoes it.
