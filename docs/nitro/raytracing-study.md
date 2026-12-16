@@ -1,7 +1,8 @@
 # Étude : lancer de rayons (ray tracing) et éclairage d'aspect « ray tracing »
 
 Statut : **étude, avec un petit prototype dans raylib** (14/12/2026, branche
-`feature/nitro-raytracing-study`, créée depuis `feature/nitro-essai`).
+`feature/nitro-raytracing-study`, créée depuis `feature/nitro-essai`). Phase 1 faite (§5.1) ; phase 7, ombres
+par lancer de rayons en GL 4.3 facultatif, faite le 16/12/2026 sur `feature/nitro-rt-gl43` (§5.2).
 
 Rappel de cadre (`CLAUDE.md`) : aucun changement de moteur ni d'API graphique sans la validation
 de Guillaume. Tout ce qui sort de raylib/OpenGL (Vulkan RT, DXR, wgpu, Bevy, moteur maison) n'est
@@ -114,7 +115,8 @@ pas le GPU.
 ### 2.b Hybride : rayons en compute shader (GL 4.3) contre un BVH de la piste
 
 - **Principe** : construire sur le CPU un BVH des triangles de la piste (statique, chargé une
-  fois ; ~50 000 à 150 000 triangles pour un circuit, à vérifier piste par piste), l'envoyer dans
+  fois ; ~50 000 à 150 000 triangles pour un circuit, à vérifier piste par piste — **mesuré
+  ensuite : 5 428 sur Beltane**, §5.2), l'envoyer dans
   un SSBO, et lancer **quelques rayons par pixel** dans un compute shader (ou directement dans
   le shader de fragments) pour : ombres des lampes placées (1 rayon par lampe proche), AO à
   courte portée (2 à 4 rayons), éventuellement reflets nets sur surfaces brillantes.
@@ -294,7 +296,7 @@ rendu (décision de Guillaume).
 | **4** | Mode éditeur de lampes dans la visionneuse ; lampes complètes sur Beltane | 4 à 6 j + 1 j | phase 1 |
 | **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
 | **6** (option) | Lumière cuite hors ligne : recalcul des couleurs de sommets, puis lightmap si besoin (`nitro-pack bake`) | 3 à 15 j | phases 1 et 4 |
-| **7** (option, **accord de Guillaume le 14/12/2026**) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
+| **7** (option, **accord de Guillaume le 14/12/2026** ; ombres faites le 16/12/2026, §5.2) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
 | **8** (proposition seulement) | Portage du rendu sur wgpu avec ray queries | 2 à 3 mois | décision de Guillaume ; wgpu RT stabilisé |
 
 Points d'intégration avec l'amont (pour les fusions) : le shader de piste (`TRACK_FS`, bloc
@@ -329,6 +331,116 @@ couvert par des tests unitaires de la formule, **non validé visuellement**.
 
 Non testé : écran partagé, rétroviseur, profil logiciel, autres pistes, Linux/macOS, coût en
 images par seconde. Simulation inchangée (rien de physique ne lit ces lampes).
+
+### 5.2 Phase 7 réalisée : ombres des lampes placées par lancer de rayons, GL 4.3 facultatif (16/12/2026)
+
+Branche `feature/nitro-rt-gl43` (depuis `feature/nitro-raytracing-study`, 0acdb97).
+
+**Choix de la cible GL 4.3 : une feature cargo, pas un choix à l'exécution.** Dans raylib la
+version de GL est fixée à la compilation de la bibliothèque C (`OPENGL_VERSION` de CMake, que
+`raylib-sys` règle par ses features `opengl_33` / `opengl_43`) : `rlGetVersion()` est une
+constante et la fenêtre demande cette version à GLFW. Un seul binaire ne peut donc pas choisir
+entre 3.3 et 4.3 sans une seconde copie de raylib. D'où une feature `nitro-gl43` (crate
+`open-pod-render`, relayée par `open-pod`) qui active `raylib/opengl_43`. Le build par défaut
+reste en GL 3.3. Une version « Nitro RT » serait un **second paquet**, à côté du paquet
+ordinaire, pour les machines GL 4.3 (Windows et Linux ; **pas macOS**, bloqué en 4.1).
+
+```sh
+cargo build -p open-pod --features nitro-gl43   # jeu avec ombres ; sans la feature : GL 3.3
+```
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-render/src/bvh.rs` (nouveau) | BVH CPU des triangles fixes : construction SAH par paquets (12 par axe, feuilles ≤ 4), parcours CPU identique à celui du shader (`occluded`, `nearest`), aplatissement std430 (nœud = 2 `vec4`, triangle = 3 `vec4` : sommet + deux arêtes), `track_triangles(scene)` ; 5 tests (rayon/triangle, parcours = force brute sur 3 000 triangles et 2 000 rayons, mur et plafond, tableaux plats, cas vides et dégénérés). Rust pur, compilé et testé dans les deux configurations |
+| `crates/open-pod-render/src/rt.rs` (nouveau) | `TrackRt` : construit et envoie le BVH dans deux SSBO (`rlLoadShaderBuffer`, liaisons 0 et 1) **seulement si les ombres sont demandées** ; sources des shaders en GLSL 4.30 avec `#define NITRO_RT` ; repli sur le shader 3.30 si la variante 4.30 ne compile pas ; `shadows_supported()` ; 2 tests. Sans la feature, tout est inerte |
+| `crates/open-pod-render/src/track.rs` | bloc `#ifdef NITRO_RT` dans `placed_lamps_glsl` (SSBO, `slabT`, `hitTriangle`, `shadowRay` à pile de 48) ; `placedLamps` reçoit la normale de face pour décaler le départ du rayon ; `GpuTrack::set_placed_shadows` ; `half` (réservé en GLSL 4.30) renommé `halfway` dans le shader de relief |
+| `crates/open-pod-nitro/src/config.rs` | `[lighting] shadows` (vrai par défaut ; sans effet en GL 3.3) |
+| `apps/game` | feature `nitro-gl43` ; `Graphics::set_placed_lamps` allume les ombres et le journalise |
+
+**Rendu.** Dans le shader de fragments de la piste (pas de passe compute : un rayon par lampe et
+par pixel suffit et il faut le résultat là où la lampe est sommée), pour chaque lampe qui
+éclaire le pixel (dans sa portée, son cône, du bon côté de la normale), **un rayon d'ombre** du
+point (décalé de 0,04 unité selon la normale de face, du côté de la lampe) vers la lampe, arrêté
+0,3 unité avant elle (une lampe encastrée dans son plafond ne se cache pas derrière lui).
+Premier triangle touché : la lampe n'éclaire pas. Ombres **dures et exactes**, déterministes :
+**aucun bruit, donc aucun débruitage** (le « vrai chantier » redouté au §2.b ne se pose pas pour
+des lampes ponctuelles). Pénombre douce : non faite (il faudrait plusieurs rayons vers une lampe
+étendue, donc du bruit et un débruitage).
+
+**Ce qui est dans le BVH** : les couches route et décor de la `TrackScene`. **Exclus** : objets
+animés, décors mobiles, faces animées, panneau « mauvais sens », faces miroir 3dfx, faces à clé
+de couleur et pointillées (grilles, feuillages : la lumière passe entre leurs texels ; elles
+feraient des ombres pleines). Les voitures ne sont ni dans le BVH ni ombrées par lui (elles
+gardent l'éclairage par sommet de la phase 1).
+
+**Mesures (Windows 11, RTX 5070, build `dev` optimisé, 2560 × 1442, `--no-vsync`)** :
+
+| | Mesuré |
+| --- | --- |
+| BVH de Beltane | **5 428 triangles** (et non 50 000 à 150 000), 5 535 nœuds, profondeur 17, 0,4 Mo, construit en 2 à 4 ms |
+| Coût en course, zone des lampes (ticks 4 260 à 5 040, jusqu'à 13 lampes à portée) | 0,651 ms par image avec ombres contre 0,592 ms sans : **+0,06 ms** (1 536 contre 1 689 i/s) |
+| Tour entier | 0,607 contre 0,600 ms (+0,007 ms) |
+
+Le coût est environ 100 fois sous l'estimation du §2.b (5 à 20 ms) : un seul rayon par lampe et
+seulement sur les pixels qu'elle éclaire, et une scène 10 à 30 fois plus petite que prévu. Le
+temps GPU n'a pas été mesuré par requêtes de minuterie (non exposées par raylib) : c'est l'écart
+de temps d'image, à quelques pour cent de bruit près d'une course à l'autre.
+
+**Essai réel.** Le pack `beltane-hd` de la phase 1 (déjà copié, avec la version réglée de
+`lights/BELTANE.toml` : teinte [1.0, 0.8, 0.55], portée ×2, intensité ×1,5) recopié dans un
+dossier d'essai ; deux dossiers de sauvegarde isolés, `[lighting] shadows = true` puis `false`,
+même binaire `nitro-gl43`. Journal : `BVH of 5428 track triangles…`, `placed light shadows on
+(ray-traced)`, aucune erreur de shader (le premier essai a échoué sur `half`, mot réservé en
+GLSL 4.30 : le repli 3.30 a fonctionné, sans ombres, comme prévu).
+
+**Constat important sur les essais précédents.** La commande de référence des §4.2 et §5.1
+(`--drive-ticks 900` sans `--autopilot`) tient l'accélérateur tout droit : la voiture part de
+(350, 75, −40) et s'arrête contre un mur vers x ≈ 1 008. Les 18 lampes de Beltane sont à
+x ≈ −1 740 à −2 010, plus loin dans le tour : **aucune lampe n'était à portée de la caméra
+(150 unités) dans ces essais**, ce qui explique l'écart « faible à l'œil » noté au §5.1 bien
+plus que la saturation de la lumière cuite. Commande qui atteint le tunnel des lampes :
+
+```sh
+open-pod --race --track BELTANE --car AV1 --difficulty easy --damage off --opponents 0 \
+  --intro skipped --music off --hud hidden --autopilot --drive-ticks 5100 \
+  --screenshot-every 60 --save-dir <essai> --screenshot <sortie.png>
+# lampes à portée aux ticks ≈ 4 260 à 5 040 (tunnel sombre des secteurs 0 à 6, 65, 66)
+```
+
+Constat visuel (captures du 16/12/2026, non versionnées : images du jeu ;
+`pod-fork/nitro-captures/rt-gl43-*.png`, gauche sans ombres, droite avec) :
+
+- tick 4 500 : sans ombres, une lampe de l'autre côté du mur dessine une flaque jaune **sur le
+  mur intérieur du tunnel** ; avec les ombres elle disparaît, et la flaque de la route prend une
+  limite d'ombre franche ;
+- ticks 4 680 et 4 740 : la lumière qui « traversait » les murs vers les salles voisines et le
+  fond du tunnel disparaît ; les bords des flaques suivent les arêtes des murs ;
+- pas d'acné ni de « peter-panning » visibles sur les images fixes ; non vérifié en mouvement à
+  l'écran.
+
+Le build par défaut (GL 3.3) a été relancé sur la commande à 900 ticks : journal « placed
+light shadows need the OpenGL 4.3 build », images des ticks 120 et 300 (voiture arrêtée) à
+61 et 68 dB de PSNR de celles de la phase 1 (même pack, même fichier) : identiques à l'œil, et
+pas au bit près à cause de l'interpolation (§4.2).
+
+**Non fait** : AO de contact par rayons (prévue « si le temps le permet » : elle demanderait
+plusieurs rayons par pixel, donc bruit, accumulation temporelle et cibles intermédiaires ; à
+traiter avec la SSAO de la phase 5 ou comme lot à part) ; ombres sur les voitures (le BVH CPU
+permettrait un rayon par lampe et par voiture à chaque tick, sans GL 4.3) ; pénombre ;
+rétroviseur et écran partagé non vérifiés (ils passent par le même shader) ; profil logiciel ;
+autres pistes ; Linux (GL 4.3 attendu sur pilotes récents, non testé) ; macOS **exclu**
+(GL 4.1) ; paquet de distribution « Nitro RT » (non fait : la CI et `release.yml` ne
+construisent que le build par défaut).
+
+**Simulation** : aucun impact (rendu seul ; physique, IA, replays et réseau inchangés). Les
+deux builds sont compatibles en réseau sur ce point puisque rien de simulé ne change, mais
+**la compatibilité réseau inter-builds n'a pas été testée**.
+
+Points d'intégration avec l'amont : `TRACK_FS` (bloc `#ifdef NITRO_RT` dans
+`placed_lamps_glsl`, argument `face` de `placedLamps`, `faceNormal` dans `main`, `halfway`),
+`load_track_shader` (passe par `rt::load_track_program`), un champ `rt` et
+`set_placed_shadows` dans `GpuTrack`, un `#[allow(clippy::too_many_lines)]` sur `upload_hd`
+(une ligne de trop). Le reste vit dans `bvh.rs` et `rt.rs`.
 
 ## Sources externes
 

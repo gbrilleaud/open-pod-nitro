@@ -264,9 +264,13 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              detail
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
-  [lighting]  lampes placées : enabled, intensity (0 à 4), cars, file ;
-                             les lampes d'une piste sont dans le pack de
-                             [textures], fichier lights/<PISTE>.toml
+  [lighting]  lampes placées : enabled, intensity (0 à 4), cars, shadows,
+                             file ; les lampes d'une piste sont dans le pack
+                             de [textures], fichier lights/<PISTE>.toml ;
+                             shadows (ombres par lancer de rayons) ne marche
+                             que dans un jeu compilé en OpenGL 4.3 (option
+                             de compilation nitro-gl43, pas sur macOS) ; le
+                             jeu ordinaire (OpenGL 3.3) l'ignore
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
 
 [boost], [textures] et [lighting] sont relus à chaque course (revenir au menu et

@@ -127,6 +127,9 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 enabled = true                # false : jamais de lampes placées
 intensity = 1.0               # toutes les lampes plus fortes ou plus faibles : 0 à 4
 cars = true                   # elles éclairent aussi les voitures
+shadows = true                # ombres des lampes par lancer de rayons (murs, piliers, toits) ;
+                              #   seulement dans un jeu compilé en OpenGL 4.3 (feature cargo
+                              #   nitro-gl43, pas sur macOS) ; sans effet dans le jeu ordinaire
 # file = "mes-lampes.toml"    # un autre fichier, absolu ou relatif au dossier de sauvegarde ;
                               #   il dit lui-même pour quelle piste il est
 
