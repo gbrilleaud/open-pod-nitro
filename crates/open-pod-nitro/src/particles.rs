@@ -11,7 +11,7 @@
 use open_pod_physics::{Car, WHEELS};
 
 /// Most particles alive at once: a burst beyond it drops the newest.
-pub const MAX_PARTICLES: usize = 1024;
+pub const MAX_PARTICLES: usize = 2048;
 
 /// How a particle adds to the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

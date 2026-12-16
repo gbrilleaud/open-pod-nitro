@@ -270,11 +270,12 @@ Réglages dans SAVES\nitro.toml (relus à chaque course) :
   [impacts]
   enabled = true      false : pas d'étincelles ni de débris
   intensity = 1.0     nombre de particules, de 0 (aucune) à 4
-  style = "short"     "short"  : étincelles courtes et vives
+  style = "shards"    "shards" : étincelles, éclats de métal rougeoyants qui
+                                 rebondissent, éclair sur les gros chocs
+                      "short"  : étincelles courtes et vives, plus sobre
                       "trails" : étincelles longues, en traînées
-                      "shards" : étincelles et éclats de métal rougeoyants
 
-Le style par défaut est provisoire, en attendant le choix entre les trois.
+Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
 
 
 --------------------------------------------------------------------------------

@@ -319,9 +319,10 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      des trous de 6 ticks) ; moteur de particules : traînées (`streak`) et rebond (`bounce`) ;
      `[impacts] enabled / intensity / style` dans `nitro.toml`, toutes les courses, écran
      partagé compris (rien émis sur un tick rejoué par le réseau). Trois variantes A `short`,
-     B `trails`, C `shards`, **choix de Guillaume attendu** (défaut provisoire A). Vu en course
+     B `trails`, C `shards` ; **C retenue** par Guillaume le 16/12/2026 et poussée (plus
+     d'étincelles et d'éclats, éclair sur les chocs durs, plafond 2 048 particules), défaut. Vu en course
      sur BELTANE (autopilote avec 7 adversaires : contacts entre voitures ; sans autopilote :
      frottement à 240 km/h et choc à 57 m/s), captures du premier réglage
-     `pod-fork/nitro-captures/chocs-*-reglage1.png`. Le réglage final (plus gros, plus long,
-     débris clairs) est écrit sans relancer le jeu : **non revu en course**. Coût en temps
+     `pod-fork/nitro-captures/chocs-*-reglage1.png`. Les réglages suivants (plus gros, plus long,
+     débris clairs, puis C poussée) sont écrits sans relancer le jeu : **non revus en course**. Coût en temps
      d'image non mesuré (≤ 375 particules vues). Doc `docs/nitro/impacts.md`.

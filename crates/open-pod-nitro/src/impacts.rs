@@ -20,21 +20,23 @@ use crate::particles::{Blend, Bounce, Particles, Recipe};
 /// Closing speeds below this, m/s, throw nothing: the cars brush walls all the time.
 pub const HIT_FROM: f32 = 1.5;
 /// Sparks per m/s of closing speed past [`HIT_FROM`].
-const SPARKS_PER_MS: f32 = 4.0;
+const SPARKS_PER_MS: f32 = 6.0;
 /// Most sparks a hit throws, at intensity 1.
-const MOST_SPARKS: f32 = 80.0;
+const MOST_SPARKS: f32 = 140.0;
 /// Closing speeds from which a hit is hard and throws debris, m/s (about 30 km/h).
 pub const HARD_FROM: f32 = 8.0;
 /// Debris per m/s past [`HARD_FROM`].
-const DEBRIS_PER_MS: f32 = 1.5;
+const DEBRIS_PER_MS: f32 = 2.5;
 /// Most debris a hit throws, at intensity 1.
-const MOST_DEBRIS: f32 = 20.0;
+const MOST_DEBRIS: f32 = 35.0;
+/// The fastest a hit throws, times the recipe's speed.
+const MOST_SPEED_SCALE: f32 = 2.5;
 /// Slides below this, m/s, throw no stream (about 15 km/h).
 pub const SCRAPE_FROM: f32 = 4.0;
 /// Stream sparks per tick per m/s of slide.
-const STREAM_PER_MS: f32 = 0.2;
+const STREAM_PER_MS: f32 = 0.3;
 /// Most stream sparks per tick, at intensity 1.
-const MOST_STREAM: f32 = 12.0;
+const MOST_STREAM: f32 = 18.0;
 /// A scrape goes on through gaps this long, ticks: a part pushed out of a wall is often clear
 /// of it for a tick before it touches again.
 pub const SCRAPE_GAP: u32 = 6;
@@ -46,11 +48,12 @@ const UP: [f32; 3] = [0.0, 0.0, 1.0];
 #[serde(rename_all = "lowercase")]
 pub enum ImpactStyle {
     /// A: many short, bright sparks.
-    #[default]
     Short,
     /// B: fewer, longer sparks drawn as streaks.
     Trails,
-    /// C: sparks, and glowing metal shards that fall and bounce.
+    /// C, chosen by Guillaume on 16 December 2026 (and pushed further): sparks, glowing metal
+    /// shards that fall and bounce, and a flash on hard hits.
+    #[default]
     Shards,
 }
 
@@ -156,7 +159,7 @@ pub fn amounts(approach: f32, slide: f32, intensity: f32) -> Amounts {
         sparks: past(approach, HIT_FROM, SPARKS_PER_MS, MOST_SPARKS),
         debris: past(approach, HARD_FROM, DEBRIS_PER_MS, MOST_DEBRIS),
         stream,
-        speed_scale: (0.6 + approach / 20.0).clamp(0.6, 2.0),
+        speed_scale: (0.6 + approach / 18.0).clamp(0.6, MOST_SPEED_SCALE),
     }
 }
 
@@ -171,6 +174,8 @@ struct Look {
     debris: Recipe,
     /// The hard hit's dust.
     dust: Recipe,
+    /// The hard hit's flash at the contact, if any.
+    flash: Option<Recipe>,
 }
 
 /// Gravity, units per tick per tick.
@@ -209,32 +214,50 @@ const SPARK_TRAIL: Recipe = Recipe {
 };
 
 const SPARK_MIXED: Recipe = Recipe {
-    life: (12, 22),
-    streak: 1.2,
+    life: (14, 26),
+    size: (0.6, 0.14),
+    streak: 1.5,
     ..SPARK_SHORT
 };
 
 /// Glowing metal shards: slower, heavier, longer lived, bouncing on the road as they cool.
 const SHARD: Recipe = Recipe {
     per_tick: 0.0,
-    life: (45, 70),
-    speed: (0.05, 0.14),
+    life: (60, 95),
+    speed: (0.06, 0.18),
     spread: 1.0,
     inherit: 0.7,
     drag: 0.97,
     lift: GRAVITY * 2.0,
-    size: (0.35, 0.2),
-    color: ([255, 200, 90], [150, 30, 0]),
+    size: (0.5, 0.25),
+    color: ([255, 215, 110], [170, 35, 0]),
     opacity: 1.0,
     blend: Blend::Additive,
     streak: 0.0,
     bounce: Some(Bounce {
         below: 0.4,
-        keep: 0.45,
+        keep: 0.5,
     }),
 };
 
-/// Dark bits of body: thrown up, falling, bouncing.
+/// A flash of white-orange light where a hard hit lands, gone in a few ticks.
+const FLASH: Recipe = Recipe {
+    per_tick: 0.0,
+    life: (6, 9),
+    speed: (0.0, 0.02),
+    spread: 1.5,
+    inherit: 1.0,
+    drag: 0.8,
+    lift: 0.0,
+    size: (3.0, 1.2),
+    color: ([255, 240, 200], [255, 120, 30]),
+    opacity: 0.9,
+    blend: Blend::Additive,
+    streak: 0.0,
+    bounce: None,
+};
+
+/// Bits of body: thrown up, falling, bouncing.
 const DEBRIS: Recipe = Recipe {
     per_tick: 0.0,
     life: (40, 60),
@@ -279,18 +302,21 @@ impl ImpactStyle {
                 extra: None,
                 debris: DEBRIS,
                 dust: DUST,
+                flash: None,
             },
             Self::Trails => Look {
                 spark: SPARK_TRAIL,
                 extra: None,
                 debris: DEBRIS,
                 dust: DUST,
+                flash: None,
             },
             Self::Shards => Look {
                 spark: SPARK_MIXED,
-                extra: Some((SHARD, 0.3)),
+                extra: Some((SHARD, 0.6)),
                 debris: DEBRIS,
                 dust: DUST,
+                flash: Some(FLASH),
             },
         }
     }
@@ -440,6 +466,11 @@ impl Impacts {
                     amounts.speed_scale,
                 );
                 p.burst(&look.dust, debris.div_ceil(3), impact.at, up_axis, velocity);
+                // One flash, two or three when the hit is very hard.
+                if let Some(flash) = &look.flash {
+                    let flashes = 1 + (impact.approach / 25.0) as usize;
+                    p.burst(flash, flashes.min(3), impact.at, up_axis, velocity);
+                }
             }
             // Nothing flies into the obstacle (the other car's side is the other throw's).
             p.reflect_since(first, normal, velocity);
@@ -510,7 +541,7 @@ mod tests {
         // Capped, however hard.
         let huge = amounts(500.0, 0.0, 1.0);
         assert_eq!((huge.sparks, huge.debris), (MOST_SPARKS, MOST_DEBRIS));
-        assert_eq!(huge.speed_scale, 2.0);
+        assert_eq!(huge.speed_scale, MOST_SPEED_SCALE);
     }
 
     #[test]
@@ -526,7 +557,11 @@ mod tests {
 
     #[test]
     fn a_scrape_streams_on_every_tick_and_lasts_through_gaps() {
-        let mut impacts = Impacts::new(&ImpactSettings::default());
+        // Round sprites only: a streak's tail reaches a little behind its head.
+        let mut impacts = Impacts::new(&ImpactSettings {
+            style: ImpactStyle::Short,
+            ..ImpactSettings::default()
+        });
         for tick in 0..60 {
             // Touching on two ticks out of three, as a part pushed out of the wall does.
             let touching = tick % 3 != 2;
@@ -576,6 +611,27 @@ mod tests {
             assert!(!impacts.particles().is_empty(), "{style:?}");
         }
         assert_ne!(SPARK_SHORT, SPARK_TRAIL);
+    }
+
+    #[test]
+    fn shards_flash_on_hard_hits_only() {
+        let flashes = |style: ImpactStyle, approach: f32| {
+            let mut impacts = Impacts::new(&ImpactSettings {
+                style,
+                ..ImpactSettings::default()
+            });
+            impacts.step([(0, wall(approach, 10.0))]);
+            impacts
+                .particles()
+                .sprites(0.0)
+                .filter(|s| s.size > 2.0)
+                .count()
+        };
+        assert_eq!(ImpactSettings::default().style, ImpactStyle::Shards);
+        assert_eq!(flashes(ImpactStyle::Shards, 4.0), 0);
+        assert_eq!(flashes(ImpactStyle::Shards, 20.0), 1);
+        assert_eq!(flashes(ImpactStyle::Shards, 60.0), 3);
+        assert_eq!(flashes(ImpactStyle::Short, 60.0), 0);
     }
 
     #[test]

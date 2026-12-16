@@ -149,7 +149,7 @@ scale = 4                     # finesse des textes vectoriels : 2 à 8 (4 suffit
 [impacts]
 enabled = true                # false : pas d'étincelles ni de débris (comme open-pod)
 intensity = 1.0               # nombre de particules : 0 (aucune) à 4 ; 1 = réglage prévu
-style = "short"               # "short" : étincelles courtes et vives
+style = "shards"              # "shards" : étincelles, éclats de métal rougeoyants qui
+                              #   tombent et rebondissent, éclair sur les gros chocs
+                              # "short" : étincelles courtes et vives, plus sobre
                               # "trails" : étincelles longues, en traînées
-                              # "shards" : étincelles et éclats de métal rougeoyants qui
-                              #   tombent et rebondissent

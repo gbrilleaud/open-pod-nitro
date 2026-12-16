@@ -39,7 +39,7 @@
 //! [impacts]
 //! enabled = true               # sparks and debris on hits and scrapes, every race
 //! intensity = 1.0              # how many, 0 to 4
-//! style = "short"              # "short", "trails" or "shards"
+//! style = "shards"             # "shards" (sparks, shards, flash), "short" or "trails"
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.

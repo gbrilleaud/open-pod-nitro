@@ -1,9 +1,10 @@
 # Chocs : étincelles et débris
 
 Statut (16 décembre 2026) : **implémenté et testé** (tests automatiques), **vu en course** sur
-un premier réglage, **variante à choisir** par Guillaume. Le dernier réglage (gerbe plus haute,
-vies plus longues, débris clairs) n'a **pas** été revu en course : écrit sans lancer le jeu, à
-la demande de Guillaume (poste occupé).
+un premier réglage. **Variante C retenue** par Guillaume le 16 décembre 2026, avec la consigne
+d'aller plus loin (« Michael Bay ») : elle est devenue le défaut et a été poussée (plus
+d'étincelles et d'éclats, éclair sur les chocs durs). Les deux derniers réglages ont été écrits
+sans lancer le jeu, à la demande de Guillaume (poste occupé) : **non revus en course**.
 
 `ROADMAP-NITRO.md` §3, première partie : des étincelles et des débris au point de contact entre
 deux voitures ou contre un mur, modulés selon le choc ; la déformation de carrosserie est
@@ -47,9 +48,13 @@ de `car_touch` refait celui de `collide` (28 paires à 8 voitures : négligeable
 
 | | Déclenchement | Nombre (intensité 1) | Direction |
 | --- | --- | --- | --- |
-| Gerbe d'un choc | approche > 1,5 m/s | 4 par m/s au-delà, 80 au plus ; vitesse ×0,6 à ×2 | hors de l'obstacle, vers le haut, un peu dans le sens du glissement |
-| Débris + poussière | approche > 8 m/s (≈ 30 km/h) | 1,5 par m/s au-delà, 20 au plus ; poussière : un tiers | vers le haut et hors de l'obstacle ; ils retombent et rebondissent |
-| Flux d'un frottement | glissement > 4 m/s (≈ 15 km/h) | 0,2 par tick par m/s, 12 par tick au plus | bas le long de l'obstacle, vers le haut, traîne derrière le contact |
+| Gerbe d'un choc | approche > 1,5 m/s | 6 par m/s au-delà, 140 au plus ; vitesse ×0,6 à ×2,5 | hors de l'obstacle, vers le haut, un peu dans le sens du glissement |
+| Débris + poussière | approche > 8 m/s (≈ 30 km/h) | 2,5 par m/s au-delà, 35 au plus ; poussière : un tiers | vers le haut et hors de l'obstacle ; ils retombent et rebondissent |
+| Éclair (style C) | approche > 8 m/s | 1, 2 à 25 m/s, 3 à 50 m/s | lueur blanc-orangé de 3 unités au contact, 6 à 9 ticks |
+| Flux d'un frottement | glissement > 4 m/s (≈ 15 km/h) | 0,3 par tick par m/s, 18 par tick au plus | bas le long de l'obstacle, vers le haut, traîne derrière le contact |
+
+Style C : en plus, 0,6 éclat rougeoyant par étincelle (gerbe et flux), qui vit 1 à 1,6 s,
+tombe et rebondit en refroidissant.
 
 - Les particules héritent du mouvement du contact le long du mur (pas de la vitesse qui entre
   dans le mur) ; celles qui partiraient dans l'obstacle sont renvoyées.
@@ -67,9 +72,9 @@ vitesse) et `bounce` (rebond sur un sol plat sous le point d'émission) ; `Parti
 
 | Style (`nitro.toml`) | Variante | Aspect |
 | --- | --- | --- |
-| `short` (défaut provisoire) | A | étincelles courtes et vives, rondes |
+| `short` | A | étincelles courtes et vives, rondes |
 | `trails` | B | moins d'étincelles, plus longues, dessinées en traînées |
-| `shards` | C | étincelles à courte traînée et éclats de métal incandescents qui tombent et rebondissent |
+| `shards` (**défaut**, retenu) | C | étincelles à courte traînée, éclats de métal incandescents qui tombent et rebondissent, éclair sur les chocs durs |
 
 Toutes ajoutent les mêmes débris et la même poussière sur un choc dur. Captures (premier réglage,
 hors dépôt, `pod-fork/nitro-captures/chocs-*-reglage1.png`) : 4 vues du même instant, en haut
@@ -87,7 +92,7 @@ agrandit les sprites, allonge les vies, relève la gerbe et éclaircit les débr
 [impacts]
 enabled = true     # false : pas d'étincelles ni de débris
 intensity = 1.0    # nombre de particules, 0 à 4
-style = "short"    # "short", "trails" ou "shards"
+style = "shards"   # "shards" (défaut), "short" ou "trails"
 ```
 
 Relu à chaque course. Toutes les courses, y compris écran partagé, championnat et réseau : les
@@ -95,8 +100,9 @@ particules sont dessinées dans chaque vue. Les records ne sont pas touchés.
 
 ## Coût
 
-Au plus 375 particules vivantes vues en course (variante C, choc frontal + frottement) ;
-plafond 1 024. Un appel de dessin par mode de mélange et par vue, comme le nitro. Le coût en
+Au plus 375 particules vivantes vues en course avec le premier réglage de C ; le réglage
+poussé en lance à peu près deux fois plus, d'où un plafond relevé à 2 048 (au-delà, une gerbe
+perd ses dernières particules). Un appel de dessin par mode de mélange et par vue, comme le nitro. Le coût en
 temps d'image n'a **pas** été mesuré (les captures passent par `--drive-ticks`, qui ne mesure
 pas l'image) ; à vérifier avec `frame_stats`, surtout en écran partagé.
 

@@ -70,7 +70,7 @@ sont pas (encore) réglables dans `nitro.toml`.
 ## Implémentation
 
 - `open-pod-nitro::particles` : `Particles` (particules vivantes, générateur xorshift à graine
-  fixe, plafond `MAX_PARTICLES` = 1 024), `Recipe`, `Emitter` (émission continue, fractions de
+  fixe, plafond `MAX_PARTICLES` = 2 048 par moteur, relevé pour les chocs), `Recipe`, `Emitter` (émission continue, fractions de
   particule reportées d'un tick à l'autre, vitesse de l'émetteur déduite de son déplacement),
   `exhaust` (milieu de l'essieu arrière, reculé d'un rayon de roue et relevé d'un demi : les
   voitures POD n'ont pas d'échappement dans leurs données).

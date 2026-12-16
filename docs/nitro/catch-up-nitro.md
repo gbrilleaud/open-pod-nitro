@@ -142,7 +142,7 @@ Exécutés (Windows, MSVC, rustc 1.99.1), voir `NITRO-PROGRESS.md` pour les rés
 
 - Effet visuel (`particles.rs`, 6 tests unitaires ; `beltane.rs` avec données) : cône et
   vitesses des jets, fin de vie, fumée qui monte, ralentit, grossit et pâlit, fractions et vitesse
-  de l'émetteur, ordre de dessin, plafond de 1 024 particules ; sur BELTANE, l'échappement est
+  de l'émetteur, ordre de dessin, plafond de 1 024 particules (2 048 depuis les chocs) ; sur BELTANE, l'échappement est
   derrière la voiture, la flamme la suit (~1,5 unité) et la fumée traîne derrière (~7 unités).
 
 Compilation, clippy et tests de tout le workspace : OK depuis la levée du blocage B1.
