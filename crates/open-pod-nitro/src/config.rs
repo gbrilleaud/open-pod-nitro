@@ -35,6 +35,7 @@
 //! enabled = true               # off: the game's light only
 //! intensity = 1.0              # all of them brighter or dimmer (0 to 4)
 //! cars = true                  # they light the cars too
+//! shadows = true               # ray-traced shadows (`nitro-gl43` build only; else no effect)
 //! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
 //!
 //! [fonts]
@@ -107,6 +108,10 @@ pub struct LightingSettings {
     pub intensity: f32,
     /// Whether they light the cars too (per vertex, as the game's own lights do).
     pub cars: bool,
+    /// Whether the track casts their shadows, a ray per lamp and pixel through its triangles
+    /// (`docs/nitro/raytracing-study.md` §5.2). Only in a build with the `nitro-gl43` feature
+    /// (OpenGL 4.3); elsewhere it does nothing.
+    pub shadows: bool,
     /// A lights file of the player's, absolute or relative to the save folder, used over the
     /// pack's; it holds the track it is for.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,6 +124,7 @@ impl Default for LightingSettings {
             enabled: true,
             intensity: 1.0,
             cars: true,
+            shadows: true,
             file: None,
         }
     }
@@ -441,13 +447,13 @@ mod tests {
     #[test]
     fn placed_lights_are_on_with_a_file_and_in_range() {
         let config = NitroConfig::from_toml("").unwrap();
-        assert!(config.lighting.enabled && config.lighting.cars);
+        assert!(config.lighting.enabled && config.lighting.cars && config.lighting.shadows);
         assert_eq!(config.lighting.file_path(Path::new("save")), None);
         let config = NitroConfig::from_toml(
-            "[lighting]\nenabled = false\nintensity = 9.0\nfile = \"l.toml\"\n",
+            "[lighting]\nenabled = false\nintensity = 9.0\nshadows = false\nfile = \"l.toml\"\n",
         )
         .unwrap();
-        assert!(!config.lighting.enabled);
+        assert!(!config.lighting.enabled && !config.lighting.shadows);
         let path = config.lighting.file_path(Path::new("save"));
         assert_eq!(path, Some(Path::new("save").join("l.toml")));
         let (lighting, notes) = config.lighting.checked();
