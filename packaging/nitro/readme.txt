@@ -288,9 +288,12 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              detail
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
+  [lighting]  lampes placées : enabled, intensity (0 à 4), cars, file ;
+                             les lampes d'une piste sont dans le pack de
+                             [textures], fichier lights/<PISTE>.toml
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
 
-[boost] et [textures] sont relus à chaque course (revenir au menu et
+[boost], [textures] et [lighting] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

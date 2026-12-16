@@ -8,6 +8,7 @@
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
 //! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
 //!   that is a texture pack.
+//! - [`lights`]: placed lights of a track, `lights/<TRACK>.toml` in a texture pack.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke (and later the
 //!   crashes' sparks and debris); visual only.
 //! - [`sky_pack`]: a texture pack's skies, panoramic pictures in place of a track's sky plane.
@@ -23,6 +24,7 @@ pub mod config;
 pub mod fonts;
 pub mod gauge;
 pub mod hd_generate;
+pub mod lights;
 pub mod particles;
 pub mod png_io;
 pub mod sky_pack;
@@ -31,7 +33,8 @@ pub mod ui_pack;
 
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
 pub use config::{
-    BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, NitroConfig, TextureSettings,
+    BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, LightingSettings, NitroConfig,
+    TextureSettings,
 };
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};

@@ -283,6 +283,8 @@ enum Stop {
 ///                                      ▲                  │ Ctrl+Y
 ///                                      └──────────────────┘
 /// ```
+// Open-Pod Nitro: one line over the limit for the placed lights (ray-tracing study prototype).
+#[allow(clippy::too_many_lines)]
 pub(crate) fn run_race(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
@@ -344,6 +346,7 @@ pub(crate) fn run_race(
     // Open-Pod Nitro: `nitro.toml`'s texture pack and the HD textures the game makes.
     let hd = crate::nitro::race_hd_pack(rl, thread, data, &track, &cars, &mut menus, &loading);
     let mut graphics = Graphics::upload(rl, thread, &track, cars, setup, &hd)?;
+    graphics.set_placed_lamps(crate::nitro::placed_lamps(data, &hd, &track_entry.id));
     let lineup = Lineup {
         track: &track,
         sim_track,

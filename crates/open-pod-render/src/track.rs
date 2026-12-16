@@ -7,6 +7,7 @@ use raylib::prelude::*;
 
 use crate::convert::vec3;
 use crate::gpu::Switch;
+use crate::placed::{PlacedLamp, PlacedLocations};
 use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError};
 
 /// Headlights at once: every racer's.
@@ -33,6 +34,49 @@ float headlights(vec3 at) {
             float along = 1.0 - a / shape.x;
             sum += shape.z * max(1.0 - across, 0.0) * along * along;
         }
+    }
+    return sum;
+}
+"
+    };
+}
+
+/// GLSL of Open-Pod Nitro's placed lights (`lights.toml`, ray-tracing study): what they add to
+/// the light `s` at a world point, per pixel, lit by the facing of its normal. No shadows: a
+/// light behind a wall lights it from inside as well, so they are placed by hand.
+macro_rules! placed_lamps_glsl {
+    () => {
+        r"
+const int MAX_PLACED = 16;
+uniform int placedCount;
+uniform vec3 placedPosition[MAX_PLACED];
+// Colour times intensity.
+uniform vec3 placedColor[MAX_PLACED];
+// A spot's axis and the cosine of its half angle; w below -1.5: a point light.
+uniform vec4 placedAxis[MAX_PLACED];
+uniform float placedRadius[MAX_PLACED];
+uniform mat4 matView;
+// `n` the unit normal, `eye` the unit way to the eye; `gloss` (0 to 1) times `shine` the
+// highlight's strength.
+vec3 placedLamps(vec3 at, vec3 n, vec3 eye, float gloss, float shine) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < placedCount; i++) {
+        vec3 d = placedPosition[i] - at;
+        float r2 = placedRadius[i] * placedRadius[i];
+        float dist2 = dot(d, d);
+        if (dist2 >= r2) {
+            continue;
+        }
+        vec3 l = d * inversesqrt(max(dist2, 1e-8));
+        float q = 1.0 - dist2 / r2;
+        float cone = 1.0;
+        vec4 axis = placedAxis[i];
+        if (axis.w > -1.5) {
+            cone = smoothstep(axis.w, mix(axis.w, 1.0, 0.3), dot(-l, axis.xyz));
+        }
+        vec3 h = normalize(l + eye);
+        float spec = shine * gloss * pow(max(dot(n, h), 0.0), mix(12.0, 80.0, gloss));
+        sum += placedColor[i] * (q * q * cone) * (max(dot(n, l), 0.0) + spec);
     }
     return sum;
 }
@@ -90,6 +134,7 @@ void main() {
 /// coarse on the road's large faces)*; in Glide to the α up to 1, the rest to the grey.
 pub(crate) const TRACK_FS: &str = concat!(
     headlights_glsl!(),
+    placed_lamps_glsl!(),
     r"
 centroid in vec2 fragTexCoord;
 in vec4 fragColor;
@@ -125,6 +170,9 @@ struct Relief {
     float shade;
     // The reflection added.
     float spec;
+    // Open-Pod Nitro: the bumped normal (view space) and the gloss, for the placed lights.
+    vec3 normal;
+    float gloss;
 };
 // The tangent frame comes from the screen derivatives of the place and the UVs (cotangent
 // frame), so the meshes need no tangents; the face's own normal from those of the place. The
@@ -188,7 +236,7 @@ Relief reliefAt() {
     shade *= 1.0 - cavity * (1.0 - m.b);
     vec3 half = normalize(light + eye);
     float spec = shine * m.a * pow(max(dot(bumped, half), 0.0), mix(12.0, 80.0, m.a));
-    return Relief(uv, shade, spec);
+    return Relief(uv, shade, spec, bumped, m.a);
 }
 // Open-Pod Nitro: the detail texture (detail.rs), a fine grain mapped by the place in the world
 // (so it repeats over the whole track whatever the atlas), what the light is multiplied by. It
@@ -244,13 +292,31 @@ void main() {
         discard;
     }
     float lamps = lampCount > 0 && !unlit ? headlights(fragWorld) / PLAIN_LIGHT : 0.0;
+    // Open-Pod Nitro: the placed lights, by the bumped normal where there is relief, else by the
+    // face's (computed outside any branch: it needs the screen derivatives).
+    mat3 toWorld = transpose(mat3(matView));
+    vec3 eyeWay = normalize(-(toWorld * matView[3].xyz) - fragWorld);
+#ifdef RELIEF
+    vec3 placedNormal = normalize(toWorld * surface.normal);
+    float placedGloss = surface.gloss;
+    float placedShine = shine;
+#else
+    vec3 placedNormal = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
+    placedNormal = dot(placedNormal, eyeWay) < 0.0 ? -placedNormal : placedNormal;
+    float placedGloss = 0.0;
+    float placedShine = 0.0;
+#endif
+    vec3 extra = vec3(lamps);
+    if (placedCount > 0 && !unlit) {
+        extra += placedLamps(fragWorld, placedNormal, eyeWay, placedGloss, placedShine);
+    }
     vec3 lit;
     if (glide != 0) {
-        vec3 alpha = min(fragAlpha + lamps, 1.0);
-        vec3 grey = min(fragGrey + (fragAlpha + lamps - alpha), FULL_LIGHT - 1.0);
+        vec3 alpha = min(fragAlpha + extra, 1.0);
+        vec3 grey = min(fragGrey + (fragAlpha + extra - alpha), FULL_LIGHT - 1.0);
         lit = min(texel.rgb * alpha + GLIDE_GREY * grey + glow, 1.0);
     } else {
-        vec3 s = min(2.0 * fragColor.rgb + lamps, FULL_LIGHT);
+        vec3 s = min(2.0 * fragColor.rgb + extra, FULL_LIGHT);
         if (gameView != 0 && !unlit) {
             s = max(s + max(fragDepth - fogStart, 0.0) * fogRate, 0.0);
         }
@@ -743,6 +809,18 @@ impl GpuTrack {
             locations.set(shader, lamps);
         }
         self.mirror_lamps.set(&mut self.mirror_shader, lamps);
+    }
+
+    /// Open-Pod Nitro: the placed lights to draw with, at most `MAX_PLACED_LAMPS` (the rest are
+    /// left out): [`nearest_placed_lamps`] picks them. The mirror faces take none.
+    ///
+    /// The uniforms' places are looked up at each call (a few lookups a view, only with placed
+    /// lights): the prototype keeps `upload_hd` untouched.
+    pub fn set_placed_lamps(&mut self, lamps: &[PlacedLamp]) {
+        PlacedLocations::of(&self.shader).set(&mut self.shader, lamps);
+        if let Some((shader, _, _)) = &mut self.relief {
+            PlacedLocations::of(shader).set(shader, lamps);
+        }
     }
 
     /// Draws the layers of the kinds `shows` and the route sectors `sectors` accepts. Animated

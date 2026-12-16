@@ -124,6 +124,81 @@ pub(crate) fn hd_pictures<S: AssetSource>(data: &GameData<S>) -> Option<HdPictur
     }))
 }
 
+/// A track's placed lights for a race, as `nitro.toml`'s `[lighting]` wants them.
+#[derive(Debug, Default)]
+pub(crate) struct PlacedLights {
+    /// The lights, their colour scaled by `[lighting]`'s intensity.
+    pub(crate) lamps: Vec<open_pod_render::PlacedLamp>,
+    /// Whether they light the cars too.
+    pub(crate) cars: bool,
+}
+
+/// The placed lights of the track of file name `track` (`docs/nitro/raytracing-study.md`):
+/// `[lighting]`'s file if it names one, else the first of the race's packs to have
+/// `lights/<TRACK>.toml`. None with `[lighting]` off, without a file, for a file of another
+/// track, or an unreadable one (logged): the track keeps the game's light.
+pub(crate) fn placed_lamps<S: AssetSource>(
+    data: &GameData<S>,
+    hd: &HdPack,
+    track: &str,
+) -> PlacedLights {
+    use open_pod_nitro::lights::{self, LightShape, LightsFile};
+
+    let (config, dir) = load_config(data);
+    let settings = &config.lighting;
+    if !settings.enabled || settings.intensity <= 0.0 {
+        return PlacedLights::default();
+    }
+    let chosen = dir.as_deref().and_then(|dir| settings.file_path(dir));
+    let path = chosen.or_else(|| {
+        (hd.packs.iter())
+            .map(|pack| lights::pack_file(pack.root(), track))
+            .find(|path| path.is_file())
+    });
+    let Some(path) = path else {
+        return PlacedLights::default();
+    };
+    let file = match LightsFile::load(&path) {
+        Ok(file) => file,
+        Err(e) => {
+            log::warn!("Nitro: placed lights not used: {e}");
+            return PlacedLights::default();
+        }
+    };
+    if !file.is_for(track) {
+        log::info!(
+            "Nitro: placed lights of {} are for {}, not {track}",
+            path.display(),
+            file.track
+        );
+        return PlacedLights::default();
+    }
+    let lamps: Vec<_> = (file.lights.iter())
+        .map(|light| open_pod_render::PlacedLamp {
+            position: glam::Vec3::from_array(light.position),
+            color: glam::Vec3::from_array(light.color) * (light.intensity * settings.intensity),
+            radius: light.radius,
+            spot: match (light.kind, light.direction, light.angle) {
+                (LightShape::Spot, Some(axis), Some(angle)) => Some((
+                    glam::Vec3::from_array(axis).normalize_or(glam::Vec3::NEG_Y),
+                    angle.clamp(1.0, 89.0).to_radians(),
+                )),
+                _ => None,
+            },
+            sector: light.sector,
+        })
+        .collect();
+    log::info!(
+        "Nitro: {} placed lights on {track} from {}",
+        lamps.len(),
+        path.display()
+    );
+    PlacedLights {
+        lamps,
+        cars: settings.cars,
+    }
+}
+
 /// `nitro.toml`'s texture pack for a race: the track's HD pictures, and the pack for the cars'.
 #[derive(Debug, Default)]
 pub(crate) struct HdPack {
