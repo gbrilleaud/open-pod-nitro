@@ -252,6 +252,33 @@ Limites :
 
 
 --------------------------------------------------------------------------------
+ 4 quater. ÉTINCELLES ET DÉBRIS DES CHOCS
+--------------------------------------------------------------------------------
+
+Quand une voiture tape un mur ou une autre voiture, une gerbe d'étincelles
+part du point de contact : plus le choc est dur, plus elle est fournie et
+rapide. Au-delà d'environ 30 km/h, des débris et un peu de poussière
+s'ajoutent. Tant qu'une voiture frotte le long d'un mur ou d'une autre
+voiture, les étincelles sortent en continu. La déformation de la carrosserie
+reste celle du jeu.
+
+Actif dans toutes les courses (solo, championnat, écran partagé, réseau).
+Purement visuel : la conduite, les dégâts et les records ne changent pas.
+
+Réglages dans SAVES\nitro.toml (relus à chaque course) :
+
+  [impacts]
+  enabled = true      false : pas d'étincelles ni de débris
+  intensity = 1.0     nombre de particules, de 0 (aucune) à 4
+  style = "shards"    "shards" : étincelles, éclats de métal rougeoyants qui
+                                 rebondissent, éclair sur les gros chocs
+                      "short"  : étincelles courtes et vives, plus sobre
+                      "trails" : étincelles longues, en traînées
+
+Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
+
+
+--------------------------------------------------------------------------------
  5. VOITURES ET PISTES DE POD PLATINUM
 --------------------------------------------------------------------------------
 
@@ -296,8 +323,9 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              de compilation nitro-gl43, pas sur macOS) ; le
                              jeu ordinaire (OpenGL 3.3) l'ignore
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
+  [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
 
-[boost], [textures] et [lighting] sont relus à chaque course (revenir au menu et
+[boost], [textures], [lighting] et [impacts] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

@@ -46,6 +46,11 @@ fn load_config<S: AssetSource>(data: &GameData<S>) -> (NitroConfig, Option<PathB
     }
 }
 
+/// `nitro.toml`, the defaults without one.
+pub(crate) fn nitro_config<S: AssetSource>(data: &GameData<S>) -> NitroConfig {
+    load_config(data).0
+}
+
 /// The glyph pages of a font file: the interface pack's (`[interface]`), in `nitro.toml`'s
 /// look (`[fonts]`); none for the game's (the default). Pages that cannot be made keep the
 /// game's (logged).

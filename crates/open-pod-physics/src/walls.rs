@@ -11,7 +11,7 @@ const WHEEL_BOUNCE: Fixed = Fixed::ONE;
 /// Bounce of the chassis on a road face.
 const CHASSIS_BOUNCE: Fixed = Fixed::from_raw(0x4E20);
 /// Bounce of a wall.
-const WALL_BOUNCE: Fixed = Fixed::from_raw(0x1_1999);
+pub(crate) const WALL_BOUNCE: Fixed = Fixed::from_raw(0x1_1999);
 /// Reach added to the car's radius when collecting walls.
 const WALL_MARGIN: Fixed = BOUNDS_MARGIN;
 /// Sinks a car this far under its sector before it is put back.

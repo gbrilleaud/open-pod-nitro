@@ -755,6 +755,8 @@ fn new_session(
     if session.nitro.is_some() {
         session.records_locked = true;
     }
+    // Open-Pod Nitro: sparks and debris, every race (drawn only: records stand).
+    session.impacts = crate::impacts::RaceImpacts::for_race(data);
     if setup.mode == RaceMode::TestDrive {
         session.start_at_once();
     }

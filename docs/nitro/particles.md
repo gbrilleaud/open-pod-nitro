@@ -2,7 +2,8 @@
 
 Statut : **moteur et effet du nitro implémentés** (variante C, choisie par Guillaume le
 13 décembre 2026), testés et vus en jeu sur une capture ; réglage fin à valider par Guillaume.
-Étincelles et débris des chocs (`ROADMAP-NITRO.md` §3) : à faire, sur le même moteur.
+Étincelles et débris des chocs (`ROADMAP-NITRO.md` §3) : implémentés sur le même moteur, voir
+`docs/nitro/impacts.md`.
 
 ## Ce qui existe dans open-pod
 
@@ -11,7 +12,7 @@ Statut : **moteur et effet du nitro implémentés** (variante C, choisie par Gui
   en virgule fixe, émis au contact des roues qui dérapent, qui s'écartent et pâlissent ; dessinés
   en mélange additif après les voitures. Cette fumée fait partie de l'état de la voiture
   (`Car::smoke`), elle est donc calculée au pas de la simulation.
-- Pas d'étincelles, de débris ni de flamme.
+- Pas d'étincelles, de débris ni de flamme (Nitro les ajoute).
 
 On ne touche pas à la fumée des pneus : elle est fidèle à l'original et vérifiée par des traces
 bit à bit.
@@ -69,7 +70,7 @@ sont pas (encore) réglables dans `nitro.toml`.
 ## Implémentation
 
 - `open-pod-nitro::particles` : `Particles` (particules vivantes, générateur xorshift à graine
-  fixe, plafond `MAX_PARTICLES` = 1 024), `Recipe`, `Emitter` (émission continue, fractions de
+  fixe, plafond `MAX_PARTICLES` = 2 048 par moteur, relevé pour les chocs), `Recipe`, `Emitter` (émission continue, fractions de
   particule reportées d'un tick à l'autre, vitesse de l'émetteur déduite de son déplacement),
   `exhaust` (milieu de l'essieu arrière, reculé d'un rayon de roue et relevé d'un demi : les
   voitures POD n'ont pas d'échappement dans leurs données).

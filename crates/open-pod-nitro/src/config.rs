@@ -42,6 +42,11 @@
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
 //! scale = 4                    # vector pages this many times as large as the game's (2 to 8)
+//!
+//! [impacts]
+//! enabled = true               # sparks and debris on hits and scrapes, every race
+//! intensity = 1.0              # how many, 0 to 4
+//! style = "shards"             # "shards" (sparks, shards, flash), "short" or "trails"
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -54,6 +59,7 @@ use open_pod_input::{Key, PadButton};
 use serde::{Deserialize, Serialize};
 
 use crate::fonts::FontSettings;
+use crate::impacts::ImpactSettings;
 
 /// The file's name in the save folder.
 pub const FILE_NAME: &str = "nitro.toml";
@@ -100,6 +106,8 @@ pub struct NitroConfig {
     pub interface: InterfaceSettings,
     /// The tracks' placed lights (`docs/nitro/raytracing-study.md`).
     pub lighting: LightingSettings,
+    /// Sparks and debris of the hits and scrapes.
+    pub impacts: ImpactSettings,
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
@@ -468,6 +476,8 @@ impl NitroConfig {
         notes.extend(font_notes);
         let (lighting, lighting_notes) = config.lighting.checked();
         notes.extend(lighting_notes);
+        let (impacts, impact_notes) = config.impacts.checked();
+        notes.extend(impact_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -477,6 +487,7 @@ impl NitroConfig {
             fonts,
             interface: config.interface,
             lighting,
+            impacts,
         }
     }
 

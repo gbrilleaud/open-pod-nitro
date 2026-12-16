@@ -695,6 +695,11 @@ impl<'a> Graphics<'a> {
                 self.particles
                     .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
             }
+            // Open-Pod Nitro: the sparks and debris of the hits and scrapes.
+            if let Some(impacts) = &session.impacts {
+                self.particles
+                    .draw(&mut d3, shot.camera, impacts.sprites(session.blend()));
+            }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);
             }
