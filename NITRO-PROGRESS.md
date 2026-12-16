@@ -296,6 +296,17 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `pod-fork/nitro-captures/ciel-*.png`. Workspace : fmt OK, clippy OK, avec données GOG 946
      réussis + les 18 échecs de la baseline. Non fait : ciel de pack dans l'aperçu des menus,
      écran partagé, dérive des nuages ;
+  12. retexturage 3D par projection (14/12/2026, `claude/nitro-ai-retexture-2ebf48` sur
+     `feature/nitro-hd-generate`) : `nitro-pack export-mesh` (voiture ou tronçon de piste en
+     OBJ + MTL, UV dans les pages en grille, image de bake, fil des UV, `mesh.toml` avec texels
+     partagés) et `nitro-pack split-atlas` (image cuite → `NN.png` pour `assemble --from`).
+     Constat : POD plaque des tuiles partagées (AV1 : 100 % des texels peints par plusieurs
+     faces), d'où les objets `_shared` à écarter du bake ; la route s'y prête mal. Doc
+     `docs/nitro/ai-retexture.md`, guide hors dépôt `pod-fork/nitro-work/ai-retexture-guide.md`.
+     Workspace fmt/clippy OK, 950 tests sans données, avec données 932 + les 18 échecs de la
+     baseline. Essai réel des exports et de l'aller-retour vers un pack ; **pas** d'essai Blender/IA :
+     Blender, StableGen et un ControlNet de profondeur SDXL manquent (téléchargements à
+     autoriser par Guillaume) ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

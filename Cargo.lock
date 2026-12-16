@@ -2274,12 +2274,14 @@ dependencies = [
  "anyhow",
  "clap",
  "env_logger",
+ "glam",
  "log",
  "open-pod-data",
  "open-pod-formats",
  "open-pod-math",
  "open-pod-mesh",
  "open-pod-nitro",
+ "serde",
  "toml",
 ]
 

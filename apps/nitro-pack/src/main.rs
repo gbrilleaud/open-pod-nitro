@@ -17,6 +17,9 @@
 //! - `generate`: what the game does itself while a race loads (`[textures.generate]`), for
 //!   chosen tracks and cars or the whole game ahead of time: pages enlarged by
 //!   `realesrgan-ncnn-vulkan` into the same cache (`open_pod_nitro::hd_generate`).
+//! - `export-mesh`: a car or a stretch of track as an OBJ whose texture coordinates point into
+//!   its pages laid out in one picture, for painting in a 3D tool; `split-atlas` cuts the
+//!   painted picture back into the pages `assemble --from` reads (`mesh_export`).
 //!
 //! - `skies` / `sky`: every track's sky as the game draws it, and one track's sky pages with
 //!   the equirectangular picture of its sky for a pack's `[[sky]]`, from the game's pages or
@@ -40,15 +43,20 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use glam::Mat4;
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
+use open_pod_formats::car::DamageState;
 use open_pod_formats::common::{FaceFill, TextureChapter};
 use open_pod_formats::track::Track;
 use open_pod_math::FixedVec3;
-use open_pod_mesh::TextureAtlas;
+use open_pod_mesh::light::RenderProfile;
+use open_pod_mesh::{LayerKind, PartKind, TextureAtlas, TrackScene, VehicleScene};
 use open_pod_nitro::hd_generate::{self, HdCache, RealEsrgan, file_stem, page_image};
 use open_pod_nitro::png_io::write_png;
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
+
+mod mesh_export;
 
 /// Event types that open and close a tunnel in the track's beacon chains.
 const TUNNEL_EVENTS: [&str; 2] = ["Tunnel Entree", "Tunnel Sortie"];
@@ -213,6 +221,56 @@ enum Command {
     /// Make HD textures into the game's cache (`[textures.generate]`), as races do while they
     /// load: for the tracks and cars named, or every one with --all.
     Generate(GenerateArgs),
+    /// Write a car, or a track's route or decoration, as a Wavefront OBJ textured with its pages
+    /// laid out in one picture, with `mesh.toml` for `split-atlas`.
+    ExportMesh(ExportMeshArgs),
+    /// Cut a picture baked onto `export-mesh`'s texture coordinates into pages (`NN.png`) for
+    /// `assemble --from`.
+    SplitAtlas(SplitAtlasArgs),
+}
+
+/// `export-mesh`'s arguments.
+#[derive(Debug, Args)]
+struct ExportMeshArgs {
+    /// A car, by file name (`AV1`…): its intact body and its wheels.
+    #[arg(long)]
+    car: Option<String>,
+    /// Track, by file name.
+    #[arg(long, default_value = "BELTANE")]
+    track: String,
+    /// A track's atlas, by number as `catalog` lists them: 0 the route, then one per
+    /// decoration.
+    #[arg(long, default_value_t = 0, conflicts_with = "car")]
+    atlas: usize,
+    /// Route sectors to take, as `3,10-25` [default: every one].
+    #[arg(long, value_delimiter = ',', conflicts_with = "car")]
+    sectors: Vec<String>,
+    /// How much larger the picture to bake into is: 2, 4 or 8.
+    #[arg(long, default_value_t = 4)]
+    bake_scale: usize,
+    /// Folder to write to.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+/// `split-atlas`'s arguments.
+#[derive(Debug, Args)]
+struct SplitAtlasArgs {
+    /// `export-mesh`'s `mesh.toml`, or its folder.
+    #[arg(long)]
+    layout: PathBuf,
+    /// The baked picture (PNG), in the grid's proportions.
+    #[arg(long)]
+    image: PathBuf,
+    /// How much larger than the game's the pages are: 2, 4 or 8 [default: the bake's].
+    #[arg(long)]
+    scale: Option<usize>,
+    /// Every page, also those the mesh does not paint.
+    #[arg(long)]
+    all_pages: bool,
+    /// Folder to write the pages to.
+    #[arg(long)]
+    out: PathBuf,
 }
 
 /// `generate`'s arguments.
@@ -355,6 +413,8 @@ fn main() -> Result<()> {
         Command::InterfaceAssemble { .. } => {
             unreachable!("assembled before the data is looked for")
         }
+        Command::ExportMesh(args) => export_mesh(&data, variant, &args)?,
+        Command::SplitAtlas(args) => split_atlas(&args)?,
     }
     Ok(())
 }
@@ -692,6 +752,156 @@ fn generate(data: &GameData<DirSource>, variant: AssetVariant, args: &GenerateAr
         report.reused,
         report.named,
         started.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `export-mesh`: the car's intact body and wheels, or the track's atlas `atlas` (route sectors
+/// or decorations), as an OBJ textured with the chapter's pages in a grid.
+fn export_mesh(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    args: &ExportMeshArgs,
+) -> Result<()> {
+    let bake_scale = args.bake_scale;
+    if !(bake_scale.is_power_of_two() && (2..=8).contains(&bake_scale)) {
+        bail!("--bake-scale {bake_scale}: 2, 4 or 8");
+    }
+    let profile = match variant {
+        AssetVariant::Voodoo => RenderProfile::Glide,
+        AssetVariant::Software => RenderProfile::Software,
+    };
+    let sectors = mesh_export::parse_sectors(&args.sectors)?;
+    let layout = |kind: &str, source: &str, atlas: usize, chapter: &str, game: &TextureAtlas| {
+        mesh_export::Layout {
+            kind: kind.to_owned(),
+            source: source.to_owned(),
+            atlas,
+            chapter: chapter.to_owned(),
+            sectors: sectors.clone(),
+            obj: PathBuf::new(),
+            picture: PathBuf::new(),
+            bake_picture: PathBuf::new(),
+            bake_scale,
+            grid: mesh_export::Grid::new(game.page_count(), game.image().width()),
+            pages: Vec::new(),
+        }
+    };
+    let written = if let Some(id) = &args.car {
+        let cars = data.cars(variant).context("car list")?;
+        let entry = (cars.iter())
+            .find(|c| c.id.eq_ignore_ascii_case(id))
+            .with_context(|| format!("no car {id} in this variant's files"))?;
+        let car = (data.load_car(entry)).with_context(|| format!("loading {}", entry.id))?;
+        if car.models.textures.is_none() {
+            bail!("{id} has no textures (Gouraud only)");
+        }
+        let scene = VehicleScene::from_car(&car, profile);
+        let layout = layout("car", &entry.id, 0, &car.models.texture_name, &scene.atlas);
+        mesh_export::write_export(&args.out, layout, &car_parts(&scene), &scene.atlas)?
+    } else {
+        let tracks = data.tracks(variant).context("track list")?;
+        let entry = (tracks.iter())
+            .find(|t| t.id.eq_ignore_ascii_case(&args.track))
+            .with_context(|| format!("no track {} in this variant's files", args.track))?;
+        let track = (data.load_track(entry)).with_context(|| format!("loading {}", entry.id))?;
+        let names = atlases(&track);
+        let atlas = args.atlas;
+        let (chapter, _) = *(names.get(atlas))
+            .with_context(|| format!("{} atlases: no atlas {atlas}", names.len()))?;
+        let scene = TrackScene::from_track(&track, profile);
+        let parts = track_parts(&scene, atlas, &sectors);
+        if parts.is_empty() {
+            bail!("nothing of atlas {atlas} ({chapter}) in those sectors");
+        }
+        let game = &scene.atlases[atlas];
+        let layout = layout("track", &entry.id, atlas, chapter, game);
+        mesh_export::write_export(&args.out, layout, &parts, game)?
+    };
+    std::fs::write(args.out.join("LISEZMOI.txt"), NOTICE)?;
+    let (w, h) = written.grid.picture_size(written.bake_scale);
+    for page in written.pages.iter().filter(|u| u.covered > 0) {
+        log::info!(
+            "page {:02}: {} texels painted, {} of them more than once, {} once the _shared objects are left out",
+            page.page,
+            page.covered,
+            page.shared,
+            page.shared_baked
+        );
+    }
+    log::info!(
+        "{} written to {}: bake into {} ({w}×{h}), then split-atlas --layout {}",
+        written.obj.display(),
+        args.out.display(),
+        written.bake_picture.display(),
+        args.out.join(mesh_export::LAYOUT).display()
+    );
+    Ok(())
+}
+
+/// A car's intact body pieces and wheels. The damaged bodies use the same pages as the intact
+/// one, the simplified models too with coarser coordinates: painting these paints them all.
+fn car_parts(scene: &VehicleScene) -> Vec<mesh_export::Part<'_>> {
+    (scene.parts.iter())
+        .filter_map(|part| {
+            let name = match part.kind {
+                PartKind::Chassis {
+                    damage: DamageState::Intact,
+                    piece,
+                } => format!("body_{piece:?}"),
+                PartKind::Wheel(wheel) => format!("wheel_{wheel:?}"),
+                _ => return None,
+            };
+            Some(mesh_export::Part {
+                name,
+                mesh: &part.mesh,
+                transform: part.transform,
+            })
+        })
+        .collect()
+}
+
+/// A track's geometry drawn with atlas `atlas`, in the sectors given (all if empty). The
+/// decorations that move when hit belong to no sector: they come only with every sector.
+fn track_parts<'a>(
+    scene: &'a TrackScene,
+    atlas: usize,
+    sectors: &[usize],
+) -> Vec<mesh_export::Part<'a>> {
+    let wanted = |sector: usize| sectors.is_empty() || sectors.binary_search(&sector).is_ok();
+    let layers = (scene.layers.iter())
+        .filter(|layer| layer.atlas == atlas && layer.kind != LayerKind::Mirror)
+        .filter(|layer| wanted(layer.sector))
+        .map(|layer| mesh_export::Part {
+            name: format!("{:?}_{}", layer.kind, layer.sector).to_ascii_lowercase(),
+            mesh: &layer.mesh,
+            transform: Mat4::IDENTITY,
+        });
+    let movable = (scene.movable_objects.iter().enumerate())
+        .filter(|(_, object)| sectors.is_empty() && object.atlas == atlas)
+        .map(|(k, object)| mesh_export::Part {
+            name: format!("movable_{k}"),
+            mesh: &object.mesh,
+            transform: Mat4::IDENTITY,
+        });
+    layers.chain(movable).collect()
+}
+
+/// `split-atlas`: the baked picture cut into pages for `assemble --from`.
+fn split_atlas(args: &SplitAtlasArgs) -> Result<()> {
+    let layout = mesh_export::read_layout(&args.layout)?;
+    let scale = args.scale.unwrap_or(layout.bake_scale);
+    let written = mesh_export::split(&layout, &args.image, scale, args.all_pages, &args.out)?;
+    let source = if layout.kind == "car" {
+        format!("--car {}", layout.source)
+    } else {
+        format!("--track {} --atlas {}", layout.source, layout.atlas)
+    };
+    log::info!(
+        "{written} pages of {} ×{scale} written to {}; next: nitro-pack assemble {source} --from {}",
+        layout.chapter,
+        args.out.display(),
+        args.out.display()
     );
     Ok(())
 }
