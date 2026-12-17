@@ -770,6 +770,10 @@ fn new_session(
         let sounds: Vec<_> = lineup.humans.iter().map(|car| car.sounds).collect();
         let places = TrackSounds::new(lineup.sim_track, session.start_sounds());
         session.audio = load_audio(data, places, lineup.track_id, &sounds, lineup.rivals);
+        // Open-Pod Nitro: its own sounds, beside the game's.
+        if let Some(audio) = &mut session.audio {
+            audio.nitro = crate::nitro_sounds::NitroSounds::for_race(data);
+        }
     }
     Ok((session, camera_views))
 }

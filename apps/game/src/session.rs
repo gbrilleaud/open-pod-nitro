@@ -675,6 +675,16 @@ impl Session {
                 })
                 .collect();
             audio.update(humans, &listeners, rivals);
+            // Open-Pod Nitro: the nitro's rush, the contacts' cracks and grinds.
+            let fired = self
+                .nitro
+                .as_ref()
+                .is_some_and(crate::nitro::SoloNitro::fired);
+            let heard = self
+                .impacts
+                .as_ref()
+                .map_or(&[][..], crate::impacts::RaceImpacts::heard);
+            audio.nitro_tick(fired, heard);
         }
     }
 

@@ -37,6 +37,7 @@ mod net_start;
 mod net_watch;
 mod nitro;
 mod nitro_background;
+mod nitro_sounds;
 mod pads;
 mod race_loop;
 mod race_render;
