@@ -302,6 +302,47 @@ impl LampLocations {
     }
 }
 
+/// A mesh uploaded in pieces the GPU takes, each with its scene vertices: their light is
+/// recomputed from those.
+fn upload_pieces(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    mesh: &TriMesh,
+    texture: &GpuTexture,
+    shader: &Shader,
+) -> Result<(Vec<GpuModel>, Vec<Sources>), RenderError> {
+    let mut models = Vec::new();
+    let mut sources = Vec::new();
+    for (piece, from) in mesh.split_with_sources(MAX_VERTICES) {
+        let mut model = GpuModel::upload(rl, thread, &piece, Mat4::IDENTITY)?;
+        model.set_material(texture, shader);
+        models.push(model);
+        sources.push(from);
+    }
+    Ok((models, sources))
+}
+
+/// The wrong-way sign, uploaded whole so that its colours follow the part's vertices.
+fn upload_sign(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    scene: &TrackScene,
+    textures: &[GpuTexture],
+) -> Result<(Shader, Vec<GpuModel>), RenderError> {
+    let shader = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(SIGN_FS));
+    let sign = scene
+        .wrong_way
+        .iter()
+        .flat_map(|sign| &sign.parts)
+        .map(|part| {
+            let mut model = GpuModel::upload(rl, thread, &part.mesh, Mat4::IDENTITY)?;
+            model.set_material(&textures[part.atlas], &shader);
+            Ok(model)
+        })
+        .collect::<Result<Vec<_>, RenderError>>()?;
+    Ok((shader, sign))
+}
+
 /// What a track is drawn for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrackView {
@@ -329,20 +370,6 @@ impl GpuTrack {
 
         let (mirror_shader, mirror_game_view) = load_mirror_shader(rl, thread, scene.draw_distance);
 
-        let mut upload_sourced = |mesh: &TriMesh,
-                                  texture: &GpuTexture,
-                                  shader: &Shader|
-         -> Result<(Vec<GpuModel>, Vec<Sources>), RenderError> {
-            let mut models = Vec::new();
-            let mut sources = Vec::new();
-            for (piece, from) in mesh.split_with_sources(MAX_VERTICES) {
-                let mut model = GpuModel::upload(rl, thread, &piece, Mat4::IDENTITY)?;
-                model.set_material(texture, shader);
-                models.push(model);
-                sources.push(from);
-            }
-            Ok((models, sources))
-        };
         let mut layers = Vec::new();
         let mut relit = Relit::default();
         for (l, layer) in scene.layers.iter().enumerate() {
@@ -350,7 +377,8 @@ impl GpuTrack {
                 LayerKind::Mirror => &mirror_shader,
                 LayerKind::Road | LayerKind::Decoration => &shader,
             };
-            let (models, sources) = upload_sourced(&layer.mesh, &textures[layer.atlas], shader)?;
+            let (models, sources) =
+                upload_pieces(rl, thread, &layer.mesh, &textures[layer.atlas], shader)?;
             if layer.lit.is_some() {
                 relit.layers.push((l, layers.len(), sources));
             }
@@ -358,8 +386,9 @@ impl GpuTrack {
                 layers.push((layer.kind, layer.sector, model));
             }
         }
-        let mut upload =
-            |mesh: &TriMesh, texture: &GpuTexture| upload_sourced(mesh, texture, &shader);
+        let mut upload = |mesh: &TriMesh, texture: &GpuTexture| {
+            upload_pieces(rl, thread, mesh, texture, &shader)
+        };
         let mut objects = Vec::new();
         for object in &scene.animated_objects {
             let (models, sources) = upload(&object.mesh, &textures[object.atlas])?;
@@ -386,18 +415,7 @@ impl GpuTrack {
                 Ok((f.sector, variants.collect::<Result<Vec<_>, _>>()?))
             })
             .collect::<Result<Vec<_>, RenderError>>()?;
-        // Whole, so that its colours follow the part's vertices.
-        let sign_shader = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(SIGN_FS));
-        let sign = scene
-            .wrong_way
-            .iter()
-            .flat_map(|sign| &sign.parts)
-            .map(|part| {
-                let mut model = GpuModel::upload(rl, thread, &part.mesh, Mat4::IDENTITY)?;
-                model.set_material(&textures[part.atlas], &sign_shader);
-                Ok(model)
-            })
-            .collect::<Result<Vec<_>, RenderError>>()?;
+        let (sign_shader, sign) = upload_sign(rl, thread, scene, &textures)?;
         let lamps = LampLocations::of(&shader);
         let mirror_lamps = LampLocations::of(&mirror_shader);
         log::debug!(

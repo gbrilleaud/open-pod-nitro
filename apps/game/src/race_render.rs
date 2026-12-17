@@ -413,58 +413,8 @@ impl<'a> Graphics<'a> {
         self.track.set_headlights(&lamps);
 
         let fov = open_pod_render::game_fov_degrees(self.profile);
-        // The sign stands for a view of the screen's height or half of it.
-        let place = match (session.viewers.len(), self.split) {
-            (1, _) | (_, Split::Vertical) => SignPlace::Alone,
-            (_, Split::Horizontal) => SignPlace::Split,
-        };
-        let timing = self.scene.wrong_way.as_ref().map(|sign| sign.timing);
-        let signs = &mut self.signs;
-        let shots: Vec<Shot> = viewports
-            .iter()
-            .enumerate()
-            .map(|(k, &viewport)| {
-                let view = session.view(k);
-                let eye = from_pod_f32(view.pos.to_array());
-                let forward = from_pod_f32(view.forward.to_array());
-                let axes = [view.right, view.up, view.forward].map(|v| from_pod_f32(v.to_array()));
-                let sign = timing
-                    .and_then(|t| signs[k].frame(t, session.heading(k), dt))
-                    .map(|frame| (place, (sign_frame(eye, axes, place), frame)));
-                let camera = Camera3D::perspective(
-                    open_pod_render::convert::vec3(eye),
-                    open_pod_render::convert::vec3(eye + forward),
-                    open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
-                    viewport.fov_degrees(fov, screen.1),
-                );
-                let flare = LensFlare::find(
-                    rl,
-                    FlareView {
-                        camera,
-                        size: viewport.size(),
-                        forward,
-                    },
-                    &self.scene,
-                    &self.sky,
-                    self.profile,
-                    Occluders::Track,
-                );
-                let own_car = if session.shows_car(k) {
-                    OwnCar::Shown
-                } else {
-                    OwnCar::Hidden
-                };
-                Shot {
-                    viewport,
-                    frustum: Frustum::View,
-                    camera,
-                    eye,
-                    position: view.pos,
-                    own_car,
-                    flare,
-                    sign,
-                }
-            })
+        let shots: Vec<Shot> = (viewports.iter().enumerate())
+            .map(|(k, &viewport)| self.view_shot(rl, session, k, viewport, screen.1, dt))
             .collect();
         let rear = self.rear_shot(session, screen, fov);
         let names = match labels {
@@ -491,6 +441,65 @@ impl<'a> Graphics<'a> {
         }
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
+    }
+
+    /// A view's shot: its camera, lens flare, wrong-way sign and whether its own car shows.
+    fn view_shot(
+        &mut self,
+        rl: &mut RaylibHandle,
+        session: &Session,
+        k: usize,
+        viewport: Viewport,
+        screen_height: i32,
+        dt: f32,
+    ) -> Shot {
+        let fov = open_pod_render::game_fov_degrees(self.profile);
+        // The sign stands for a view of the screen's height or half of it.
+        let place = match (session.viewers.len(), self.split) {
+            (1, _) | (_, Split::Vertical) => SignPlace::Alone,
+            (_, Split::Horizontal) => SignPlace::Split,
+        };
+        let timing = self.scene.wrong_way.as_ref().map(|sign| sign.timing);
+        let view = session.view(k);
+        let eye = from_pod_f32(view.pos.to_array());
+        let forward = from_pod_f32(view.forward.to_array());
+        let axes = [view.right, view.up, view.forward].map(|v| from_pod_f32(v.to_array()));
+        let sign = timing
+            .and_then(|t| self.signs[k].frame(t, session.heading(k), dt))
+            .map(|frame| (place, (sign_frame(eye, axes, place), frame)));
+        let camera = Camera3D::perspective(
+            open_pod_render::convert::vec3(eye),
+            open_pod_render::convert::vec3(eye + forward),
+            open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
+            viewport.fov_degrees(fov, screen_height),
+        );
+        let flare = LensFlare::find(
+            rl,
+            FlareView {
+                camera,
+                size: viewport.size(),
+                forward,
+            },
+            &self.scene,
+            &self.sky,
+            self.profile,
+            Occluders::Track,
+        );
+        let own_car = if session.shows_car(k) {
+            OwnCar::Shown
+        } else {
+            OwnCar::Hidden
+        };
+        Shot {
+            viewport,
+            frustum: Frustum::View,
+            camera,
+            eye,
+            position: view.pos,
+            own_car,
+            flare,
+            sign,
+        }
     }
 
     /// `RETRO`'s mirror with one view: the whole screen's picture squeezed into its box, the car

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::menu;
 use open_pod_formats::picture::Picture;
-use open_pod_frame::{MenuFrame, Part, SpriteMirror, Tint};
+use open_pod_frame::{MenuFrame, Part, SpriteDraw, SpriteMirror, Tint};
 use open_pod_hud::{HudFonts, OPAQUE};
 use open_pod_mesh::RgbaImage;
 use raylib::prelude::*;
@@ -91,46 +91,12 @@ impl GpuMenu {
                 continue;
             };
             let raw = texture.raw();
-            let part = sprite.part.unwrap_or(Part {
-                x: 0,
-                y: 0,
-                width: raw.width,
-                height: raw.height,
-            });
-            // A negative width flips the part left to right.
-            let width = match sprite.mirror {
-                SpriteMirror::None => part.width as f32,
-                SpriteMirror::Horizontal => -(part.width as f32),
-            };
-            let source = Rectangle::new(part.x as f32, part.y as f32, width, part.height as f32);
-            let (to_width, to_height) = sprite.size.unwrap_or((part.width, part.height));
-            let target = Rectangle::new(
-                left + sprite.x as f32 * scale,
-                top + sprite.y as f32 * scale,
-                to_width as f32 * scale,
-                to_height as f32 * scale,
-            );
+            let (source, target) =
+                sprite_rects(sprite, (raw.width, raw.height), (left, top, scale));
             d.draw_texture_pro(raw, source, target, Vector2::zero(), 0.0, white);
         }
 
-        // A tint keeps some bits of each pixel and sets others: approximated by multiplying by the
-        // kept bits, then adding the set ones.
-        let rect = |tint: &Tint| {
-            Rectangle::new(
-                left + tint.left as f32 * scale,
-                top + tint.top as f32 * scale,
-                tint.width as f32 * scale,
-                tint.height as f32 * scale,
-            )
-        };
-        let solid = |[red, green, blue]: [u8; 3]| Color::new(red, green, blue, OPAQUE);
-        for tint in &frame.tints {
-            let mut multiplied = d.begin_blend_mode(BlendMode::BLEND_MULTIPLIED);
-            multiplied.draw_rectangle_rec(rect(tint), solid(tint.keep));
-            drop(multiplied);
-            let mut added = d.begin_blend_mode(BlendMode::BLEND_ADDITIVE);
-            added.draw_rectangle_rec(rect(tint), solid(tint.add));
-        }
+        draw_tints(d, &frame.tints, (left, top, scale));
 
         for text in &frame.texts {
             let at = (text.font, text.x, text.y, text.size);
@@ -168,6 +134,60 @@ impl GpuMenu {
                 white,
             );
         }
+    }
+}
+
+/// Where a sprite comes from in its texture of `size`, and where it goes on screen, placed by
+/// `(left, top, scale)`.
+fn sprite_rects(
+    sprite: &SpriteDraw,
+    (raw_width, raw_height): (i32, i32),
+    (left, top, scale): (f32, f32, f32),
+) -> (Rectangle, Rectangle) {
+    let part = sprite.part.unwrap_or(Part {
+        x: 0,
+        y: 0,
+        width: raw_width,
+        height: raw_height,
+    });
+    // A negative width flips the part left to right.
+    let width = match sprite.mirror {
+        SpriteMirror::None => part.width as f32,
+        SpriteMirror::Horizontal => -(part.width as f32),
+    };
+    let source = Rectangle::new(part.x as f32, part.y as f32, width, part.height as f32);
+    let (to_width, to_height) = sprite.size.unwrap_or((part.width, part.height));
+    let target = Rectangle::new(
+        left + sprite.x as f32 * scale,
+        top + sprite.y as f32 * scale,
+        to_width as f32 * scale,
+        to_height as f32 * scale,
+    );
+    (source, target)
+}
+
+/// A tint keeps some bits of each pixel and sets others: approximated by multiplying by the kept
+/// bits, then adding the set ones.
+fn draw_tints(
+    d: &mut impl RaylibBlendModeExt,
+    tints: &[Tint],
+    (left, top, scale): (f32, f32, f32),
+) {
+    let rect = |tint: &Tint| {
+        Rectangle::new(
+            left + tint.left as f32 * scale,
+            top + tint.top as f32 * scale,
+            tint.width as f32 * scale,
+            tint.height as f32 * scale,
+        )
+    };
+    let solid = |[red, green, blue]: [u8; 3]| Color::new(red, green, blue, OPAQUE);
+    for tint in tints {
+        let mut multiplied = d.begin_blend_mode(BlendMode::BLEND_MULTIPLIED);
+        multiplied.draw_rectangle_rec(rect(tint), solid(tint.keep));
+        drop(multiplied);
+        let mut added = d.begin_blend_mode(BlendMode::BLEND_ADDITIVE);
+        added.draw_rectangle_rec(rect(tint), solid(tint.add));
     }
 }
 

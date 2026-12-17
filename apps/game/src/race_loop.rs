@@ -368,27 +368,33 @@ pub(crate) fn run_race(
         peripherals,
         menus,
     };
+    race_to_the_end(&mut host, &lineup, &mut graphics, loading.as_ref())
+}
+
+/// The race run, and run again on each restart, until it ends: then its records and results
+/// are kept.
+fn race_to_the_end(
+    host: &mut RaceHost<'_, '_>,
+    lineup: &Lineup<'_>,
+    graphics: &mut Graphics<'_>,
+    loading: Option<&Loading>,
+) -> Result<RaceEnd> {
     let mut restart_held = false;
     loop {
-        let mut race = RaceLoop::start(&mut host, &lineup, loading.as_ref())?;
-        match race.run(
-            &mut host,
-            &mut graphics,
-            loading.as_ref(),
-            &mut restart_held,
-        )? {
+        let mut race = RaceLoop::start(host, lineup, loading)?;
+        match race.run(host, graphics, loading, &mut restart_held)? {
             Stop::Restart => {}
             Stop::End(end) => {
                 let speakers = host.peripherals.speakers;
                 let (session, hud) = (&mut race.session, &race.hud);
                 end_race(
-                    data,
+                    host.data,
                     lineup.course,
-                    setup,
+                    host.setup,
                     speakers,
                     session,
                     hud,
-                    host.menus,
+                    host.menus.as_deref_mut(),
                 )?;
                 return Ok(end);
             }

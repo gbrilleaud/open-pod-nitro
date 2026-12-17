@@ -205,6 +205,41 @@ impl TrackObject {
         }
     }
 
+    /// Each grounded sphere's share of what the ground holds: the push into it, and the fall
+    /// stopped.
+    fn ground_hold(&self, n: FixedVec3, force: FixedVec3, grounded: usize, tick: i64) -> FixedVec3 {
+        let pushed = n.dot(force);
+        let mut share = if pushed < Fixed::ZERO {
+            pushed.raw().wrapping_neg()
+        } else {
+            0
+        };
+        let falling = n.dot(self.vel);
+        if falling < Fixed::ZERO {
+            share = share
+                .wrapping_sub(divide(i64::from(falling.raw()) * self.mass_units(), tick).raw());
+        }
+        n.scale(Fixed::from_raw(share / grounded as i32))
+    }
+
+    /// The spheres' pushes, spent: the force, the planes' hold and the torque.
+    fn sum_spheres(&mut self, on_ground: FixedVec3) -> (FixedVec3, FixedVec3, FixedVec3) {
+        let mut force = self.force;
+        let mut out_of_planes = FixedVec3::ZERO;
+        let mut torque = self.torque;
+        for sphere in &mut self.spheres {
+            if sphere.on_ground {
+                sphere.drive += on_ground;
+            }
+            force += sphere.drive;
+            out_of_planes += sphere.hold;
+            torque += (sphere.world - self.pos).cross(sphere.drive);
+            sphere.drive = FixedVec3::ZERO;
+            sphere.hold = FixedVec3::ZERO;
+        }
+        (force, out_of_planes, torque)
+    }
+
     /// Whole mass units, the divisor of the step.
     fn mass_units(&self) -> i64 {
         i64::from(self.mass.to_int())
@@ -467,20 +502,10 @@ impl TrackObjects {
         // 5. The ground holds what pushes into it, shared by the grounded spheres; a wall
         //    takes the hit's force into it.
         let units = object.mass_units();
-        let mut on_ground = FixedVec3::ZERO;
-        if let (true, Some(n)) = (grounded > 0, ground_n) {
-            let pushed = n.dot(force);
-            let mut share = if pushed < Fixed::ZERO {
-                pushed.raw().wrapping_neg()
-            } else {
-                0
-            };
-            let falling = n.dot(object.vel);
-            if falling < Fixed::ZERO {
-                share = share.wrapping_sub(divide(i64::from(falling.raw()) * units, tick).raw());
-            }
-            on_ground = n.scale(Fixed::from_raw(share / grounded as i32));
-        }
+        let on_ground = match (grounded > 0, ground_n) {
+            (true, Some(n)) => object.ground_hold(n, force, grounded, tick),
+            _ => FixedVec3::ZERO,
+        };
         if let (true, Some(n)) = (walled > 0, wall_n) {
             let into = n.dot(object.force);
             if into < Fixed::ZERO {
@@ -489,19 +514,7 @@ impl TrackObjects {
         }
 
         // 6. The sums of the spheres.
-        let mut force = object.force;
-        let mut out_of_planes = FixedVec3::ZERO;
-        let mut torque = object.torque;
-        for sphere in &mut object.spheres {
-            if sphere.on_ground {
-                sphere.drive += on_ground;
-            }
-            force += sphere.drive;
-            out_of_planes += sphere.hold;
-            torque += (sphere.world - object.pos).cross(sphere.drive);
-            sphere.drive = FixedVec3::ZERO;
-            sphere.hold = FixedVec3::ZERO;
-        }
+        let (mut force, out_of_planes, torque) = object.sum_spheres(on_ground);
 
         // 7. On the ground, a small sideways force does not move it.
         if let (true, Some(n)) = (grounded > 0, ground_n) {

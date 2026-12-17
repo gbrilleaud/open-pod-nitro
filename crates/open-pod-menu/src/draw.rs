@@ -88,7 +88,6 @@ impl FrontEnd {
                 continue;
             }
             let light = self.light(index);
-            let lit = light == Light::Lit;
             let at = |id: i32| SpriteDraw {
                 id,
                 x: option.frame.left,
@@ -97,33 +96,7 @@ impl FrontEnd {
                 part: None,
                 size: None,
             };
-            let picture = match &option.kind {
-                OptionKind::Image { images } => image_picture(*images, option.state, light),
-                OptionKind::SubMenuImage { images, .. } => {
-                    if option.state == OptionState::Checked {
-                        lit.then_some(images[1])
-                    } else {
-                        Some(images[usize::from(lit)])
-                    }
-                }
-                OptionKind::CheckBox { checked, images } => match (checked, lit) {
-                    (true, true) | (false, false) => {
-                        (option.state != OptionState::Checked).then_some(images[0])
-                    }
-                    (true, false) | (false, true) => Some(images[1]),
-                },
-                OptionKind::Poly(poly) => Some(poly.default_image),
-                OptionKind::ImageEditBox { images, set, .. } => {
-                    (option.state != OptionState::Checked).then(|| {
-                        if *set || index == self.focus {
-                            images[1]
-                        } else {
-                            images[0]
-                        }
-                    })
-                }
-                _ => None,
-            };
+            let picture = self.option_picture(index, light);
             // With models, the car's model stands in its picture's place.
             let model = menu == MenuId::Cars
                 && index == crate::handlers::cars::PICTURE
@@ -160,6 +133,38 @@ impl FrontEnd {
             frame.cursor = Some(focus::cursor(&self.fonts, self.input.pointer));
         }
         frame
+    }
+
+    /// The picture an option shows, by its kind, state and light; `None` for none.
+    fn option_picture(&self, index: usize, light: Light) -> Option<i32> {
+        let option = self.option(index);
+        let lit = light == Light::Lit;
+        match &option.kind {
+            OptionKind::Image { images } => image_picture(*images, option.state, light),
+            OptionKind::SubMenuImage { images, .. } => {
+                if option.state == OptionState::Checked {
+                    lit.then_some(images[1])
+                } else {
+                    Some(images[usize::from(lit)])
+                }
+            }
+            OptionKind::CheckBox { checked, images } => match (checked, lit) {
+                (true, true) | (false, false) => {
+                    (option.state != OptionState::Checked).then_some(images[0])
+                }
+                (true, false) | (false, true) => Some(images[1]),
+            },
+            OptionKind::Poly(poly) => Some(poly.default_image),
+            OptionKind::ImageEditBox { images, set, .. } => (option.state != OptionState::Checked)
+                .then(|| {
+                    if *set || index == self.focus {
+                        images[1]
+                    } else {
+                        images[0]
+                    }
+                }),
+            _ => None,
+        }
     }
 
     /// What a menu's frame callback adds: the car menu's texts, the results' pages, the ghost

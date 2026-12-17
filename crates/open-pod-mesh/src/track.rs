@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use glam::{Mat4, Vec3};
 use open_pod_formats::common::{FaceFill, FaceIndices, Mesh, Shading};
-use open_pod_formats::track::{AnimationFile, Animations, Track};
+use open_pod_formats::track::{AnimationFile, Animations, Environment, Track};
 use open_pod_math::{FixedMat3, FixedVec3};
 
 use crate::animation::{AnimatedFaces, AnimatedObject, variant_of_key};
@@ -110,64 +110,18 @@ impl TrackScene {
         let mut movable_objects = Vec::new();
         if let Some(env) = &track.environment {
             let first_atlas = atlases.len();
+            let light = DecorLight {
+                object_light,
+                sector_lights: &sector_lights,
+                profile,
+            };
             for (d, descriptor) in env.descriptors.iter().enumerate() {
                 let atlas = TextureAtlas::from_chapter(Some(&descriptor.textures));
-                // The global list moves when hit; list `1 + s` stays in sector `s`.
-                for (list, placements) in env.placements.iter().enumerate().skip(MOVABLE_LIST + 1) {
-                    let lights = sector_lights.for_list(list);
-                    let mut mesh = TriMesh::default();
-                    let mut lit = ViewLit::new(profile);
-                    for placement in placements.iter().filter(|p| p.descriptor == d) {
-                        let transform = coords::decoration(placement.position, placement.rotation);
-                        let (instance, instance_lit) = build_object_mesh(
-                            &descriptor.decor.mesh,
-                            &atlas,
-                            transform,
-                            object_light,
-                            &lights,
-                            profile,
-                        );
-                        mesh.append(&instance, transform);
-                        lit.append(&instance_lit);
-                    }
-                    if !mesh.is_empty() {
-                        layers.push(TrackLayer {
-                            kind: LayerKind::Decoration,
-                            atlas: atlases.len(),
-                            sector: list - 1,
-                            mesh,
-                            lit: Some(lit),
-                        });
-                    }
-                }
+                layers.extend(decoration_layers(env, d, &atlas, atlases.len(), &light));
                 chapters.push((descriptor.texture_name.clone(), atlases.len()));
                 atlases.push(atlas);
             }
-            let global = env
-                .placements
-                .get(MOVABLE_LIST)
-                .map_or(&[][..], Vec::as_slice);
-            movable_objects = global
-                .iter()
-                .map(|placement| {
-                    let atlas = first_atlas + placement.descriptor;
-                    let placed = coords::decoration(placement.position, placement.rotation);
-                    let (mesh, lit) = build_object_mesh(
-                        &env.descriptors[placement.descriptor].decor.mesh,
-                        &atlases[atlas],
-                        placed,
-                        object_light,
-                        &sector_lights.for_list(MOVABLE_LIST),
-                        profile,
-                    );
-                    MovableObject {
-                        atlas,
-                        mesh,
-                        lit,
-                        placed,
-                    }
-                })
-                .collect();
+            movable_objects = build_movable_objects(env, &atlases, first_atlas, &light);
         }
 
         let animated_objects = track.animations.as_ref().map_or_else(Vec::new, |anims| {
@@ -347,6 +301,88 @@ fn build_object_mesh(
     build_view_lit_mesh(mesh, atlas, profile, object_light, transform, |corner| {
         light_source::sum_at(lights, transform.transform_point3(corner.position))
     })
+}
+
+/// How decorations are lit.
+struct DecorLight<'a> {
+    object_light: ObjectLight,
+    sector_lights: &'a SectorLights,
+    profile: RenderProfile,
+}
+
+/// A descriptor's placed decorations that stay where they are, one layer per sector: the global
+/// list moves when hit; list `1 + s` stays in sector `s`.
+fn decoration_layers(
+    env: &Environment,
+    d: usize,
+    atlas: &TextureAtlas,
+    atlas_index: usize,
+    light: &DecorLight<'_>,
+) -> Vec<TrackLayer> {
+    let descriptor = &env.descriptors[d];
+    let mut layers = Vec::new();
+    for (list, placements) in env.placements.iter().enumerate().skip(MOVABLE_LIST + 1) {
+        let lights = light.sector_lights.for_list(list);
+        let mut mesh = TriMesh::default();
+        let mut lit = ViewLit::new(light.profile);
+        for placement in placements.iter().filter(|p| p.descriptor == d) {
+            let transform = coords::decoration(placement.position, placement.rotation);
+            let (instance, instance_lit) = build_object_mesh(
+                &descriptor.decor.mesh,
+                atlas,
+                transform,
+                light.object_light,
+                &lights,
+                light.profile,
+            );
+            mesh.append(&instance, transform);
+            lit.append(&instance_lit);
+        }
+        if !mesh.is_empty() {
+            layers.push(TrackLayer {
+                kind: LayerKind::Decoration,
+                atlas: atlas_index,
+                sector: list - 1,
+                mesh,
+                lit: Some(lit),
+            });
+        }
+    }
+    layers
+}
+
+/// The decorations that move when hit: the global list's, each its own mesh.
+fn build_movable_objects(
+    env: &Environment,
+    atlases: &[TextureAtlas],
+    first_atlas: usize,
+    light: &DecorLight<'_>,
+) -> Vec<MovableObject> {
+    let global = env
+        .placements
+        .get(MOVABLE_LIST)
+        .map_or(&[][..], Vec::as_slice);
+    global
+        .iter()
+        .map(|placement| {
+            let atlas = first_atlas + placement.descriptor;
+            let placed = coords::decoration(placement.position, placement.rotation);
+            let (mesh, lit) = build_object_mesh(
+                &env.descriptors[placement.descriptor].decor.mesh,
+                &atlases[atlas],
+                placed,
+                light.object_light,
+                &light.sector_lights.for_list(MOVABLE_LIST),
+                light.profile,
+            );
+            MovableObject {
+                atlas,
+                mesh,
+                lit,
+                placed,
+            }
+        })
+        .collect()
 }
 
 /// The light sources an object in each placement list sees.

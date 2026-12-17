@@ -141,19 +141,7 @@ impl Car {
         self.sound_events.clear();
         self.clear_crossings();
 
-        let mut input = input;
-        if self.held_at_start {
-            input.insert(Input::BRAKE);
-        }
-        if self.gearbox == crate::Gearbox::Automatic {
-            self.auto_shift(&mut input);
-        }
-        if input.has(Input::BRAKE_REQUEST) {
-            input.insert(Input::BRAKE);
-        }
-        if !self.held_at_start {
-            self.shift(input, dt);
-        }
+        let input = self.gear_and_brake(input, dt);
         self.update_wheel_frames();
 
         self.throttle(input, analog.throttle, dt);
@@ -173,20 +161,7 @@ impl Car {
         let loads = self.road_loads(&springs);
         let tyres = self.tyre_forces(&wanted, &loads);
 
-        // Tyre grip fades in over the first ticks on the ground.
-        let age = self.grip_age();
-        let share = Fixed::from_raw(age.wrapping_shl(GRIP_SHARE_SHIFT));
-        let mut loads = loads;
-        loads[CHASSIS] = FixedVec3::ZERO;
-        let applied: [FixedVec3; PARTS] = std::array::from_fn(|i| {
-            if age == FULL_GRIP_AGE || i == CHASSIS {
-                loads[i] + tyres[i]
-            } else if age > 0 {
-                loads[i] + tyres[i].scale(share)
-            } else {
-                loads[i]
-            }
-        });
+        let applied = self.grip_faded(loads, &tyres);
 
         let mut global = aero;
         global.z += self.gravity;
@@ -194,12 +169,7 @@ impl Car {
         self.integrate_suspension(dt);
         self.update_parts();
 
-        for part in &mut self.parts {
-            part.impulse = FixedVec3::ZERO;
-            part.col_depth = Fixed::ZERO;
-        }
-        self.ext_force = FixedVec3::ZERO;
-        self.ext_torque = FixedVec3::ZERO;
+        self.clear_pushes();
 
         let fell = self.contacts(world);
         if fell {
@@ -212,6 +182,70 @@ impl Car {
         self.clamp_suspension();
         self.resolve_wall_penetration();
 
+        self.age_contacts();
+
+        self.cross_beacons(world, chassis_before);
+        self.update_sounds();
+        self.check_stuck(world, dt);
+        // `Wrong-Way OFF` leaves the car out of the checks, its graph place too.
+        if self.wrong_way_check == WrongWayCheck::On {
+            self.update_graph_position(world);
+        }
+        self.drift_smoke();
+    }
+
+    /// The input the car acts on, and the gear shifted by it: held at the start, it brakes and
+    /// stays in gear; the automatic box shifts and may ask for the brake.
+    fn gear_and_brake(&mut self, input: Input, dt: Fixed) -> Input {
+        let mut input = input;
+        if self.held_at_start {
+            input.insert(Input::BRAKE);
+        }
+        if self.gearbox == crate::Gearbox::Automatic {
+            self.auto_shift(&mut input);
+        }
+        if input.has(Input::BRAKE_REQUEST) {
+            input.insert(Input::BRAKE);
+        }
+        if !self.held_at_start {
+            self.shift(input, dt);
+        }
+        input
+    }
+
+    /// The forces on each part: tyre grip fades in over the first ticks on the ground; the
+    /// chassis takes no road load.
+    fn grip_faded(
+        &self,
+        mut loads: [FixedVec3; PARTS],
+        tyres: &[FixedVec3; PARTS],
+    ) -> [FixedVec3; PARTS] {
+        let age = self.grip_age();
+        let share = Fixed::from_raw(age.wrapping_shl(GRIP_SHARE_SHIFT));
+        loads[CHASSIS] = FixedVec3::ZERO;
+        std::array::from_fn(|i| {
+            if age == FULL_GRIP_AGE || i == CHASSIS {
+                loads[i] + tyres[i]
+            } else if age > 0 {
+                loads[i] + tyres[i].scale(share)
+            } else {
+                loads[i]
+            }
+        })
+    }
+
+    /// The tick's pushes spent: impulses, wall depths and outside forces.
+    fn clear_pushes(&mut self) {
+        for part in &mut self.parts {
+            part.impulse = FixedVec3::ZERO;
+            part.col_depth = Fixed::ZERO;
+        }
+        self.ext_force = FixedVec3::ZERO;
+        self.ext_torque = FixedVec3::ZERO;
+    }
+
+    /// Each part's ticks on the ground (positive) or in the air (negative), capped.
+    fn age_contacts(&mut self) {
         for part in &mut self.parts {
             part.contact_age = if part.on_ground {
                 if part.contact_age > 0 {
@@ -225,15 +259,6 @@ impl Car {
                 -1
             };
         }
-
-        self.cross_beacons(world, chassis_before);
-        self.update_sounds();
-        self.check_stuck(world, dt);
-        // `Wrong-Way OFF` leaves the car out of the checks, its graph place too.
-        if self.wrong_way_check == WrongWayCheck::On {
-            self.update_graph_position(world);
-        }
-        self.drift_smoke();
     }
 
     /// `Wrong-Way ON/OFF`: the count starts over; switched on, the car is found on the graph

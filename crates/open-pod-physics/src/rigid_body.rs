@@ -58,18 +58,7 @@ impl Car {
         let z = self.rot[2];
         let mut yaw = torque.dot(z);
 
-        // Forces act at the bottom of the wheel.
-        for (part, applied) in self.parts.iter().zip(forces) {
-            if !part.on_ground {
-                continue;
-            }
-            force += *applied;
-            let mut r = part.pos - self.pos - part.rot[2].scale(part.radius);
-            if part.offset.z > part.susp_max {
-                r -= z.scale(part.offset.z - part.susp_max);
-            }
-            torque += r.cross(*applied);
-        }
+        self.add_ground_forces(forces, &mut force, &mut torque);
 
         self.wall_impulses(force, dt);
 
@@ -106,29 +95,8 @@ impl Car {
         let position_dt = dt * self.time_scale;
         self.pos += mean.mul_fx(position_dt);
 
-        // Angular velocity in the body frame.
-        let omega_before = self.omega;
-        let [x, y, _] = self.rot;
-        let a = FixedVec3::new(
-            axis_step(torque.dot(x), dt8, self.inertia.x),
-            axis_step(torque.dot(y), dt8, self.inertia.y),
-            axis_step(torque.dot(z), dt8, self.inertia.z),
-        );
-        self.omega += FixedVec3::new(
-            a.x * x.x + a.y * y.x + a.z * z.x,
-            a.x * x.y + a.y * y.y + a.z * z.y,
-            a.x * x.z + a.y * y.z + a.z * z.z,
-        );
-        let largest = self
-            .omega
-            .x
-            .abs()
-            .max(self.omega.y.abs())
-            .max(self.omega.z.abs());
-        if largest > MAX_OMEGA {
-            self.omega = self.omega.scale(MAX_OMEGA.div_or_zero(largest));
-        }
-        let mut turn_rate = (omega_before + self.omega).sar(1);
+        let mut turn_rate = self.spin_up(torque, dt8);
+        let x = self.rot[0];
 
         // Against a wall at low speed the steering turns the car directly.
         let wheels_down = self.grounded_wheels();
@@ -148,6 +116,59 @@ impl Car {
             turn_rate = self.air_handling(turn_rate, dt);
         }
 
+        self.turn_axes(turn_rate, dt);
+    }
+
+    /// The grounded parts' forces, acting at the bottom of the wheel.
+    fn add_ground_forces(
+        &self,
+        forces: &[FixedVec3; PARTS],
+        force: &mut FixedVec3,
+        torque: &mut FixedVec3,
+    ) {
+        let z = self.rot[2];
+        for (part, applied) in self.parts.iter().zip(forces) {
+            if !part.on_ground {
+                continue;
+            }
+            *force += *applied;
+            let mut r = part.pos - self.pos - part.rot[2].scale(part.radius);
+            if part.offset.z > part.susp_max {
+                r -= z.scale(part.offset.z - part.susp_max);
+            }
+            *torque += r.cross(*applied);
+        }
+    }
+
+    /// The angular velocity after `torque`, taken per body axis and capped; returns the tick's
+    /// mean turn rate.
+    fn spin_up(&mut self, torque: FixedVec3, dt8: Fixed) -> FixedVec3 {
+        let omega_before = self.omega;
+        let [x, y, z] = self.rot;
+        let a = FixedVec3::new(
+            axis_step(torque.dot(x), dt8, self.inertia.x),
+            axis_step(torque.dot(y), dt8, self.inertia.y),
+            axis_step(torque.dot(z), dt8, self.inertia.z),
+        );
+        self.omega += FixedVec3::new(
+            a.x * x.x + a.y * y.x + a.z * z.x,
+            a.x * x.y + a.y * y.y + a.z * z.y,
+            a.x * x.z + a.y * y.z + a.z * z.z,
+        );
+        let largest = self
+            .omega
+            .x
+            .abs()
+            .max(self.omega.y.abs())
+            .max(self.omega.z.abs());
+        if largest > MAX_OMEGA {
+            self.omega = self.omega.scale(MAX_OMEGA.div_or_zero(largest));
+        }
+        (omega_before + self.omega).sar(1)
+    }
+
+    /// The axes turned by `turn_rate`, kept unit and, past a limit, orthogonal.
+    fn turn_axes(&mut self, turn_rate: FixedVec3, dt: Fixed) {
         self.rot[0] += turn_rate.cross(self.rot[0]).scale(dt);
         self.rot[0].normalize();
         self.rot[1] += turn_rate.cross(self.rot[1]).scale(dt);

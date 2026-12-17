@@ -287,6 +287,15 @@ pub struct Car {
     pub(crate) graph_checked_at: FixedVec3,
 }
 
+/// The chassis' inertia, as a box of the full extents; the yaw's halved.
+fn box_inertia(mass: Fixed, extents: FixedVec3) -> FixedVec3 {
+    let ex2 = (extents.x + extents.x) * (extents.x + extents.x);
+    let ey2 = (extents.y + extents.y) * (extents.y + extents.y);
+    let ez2 = (extents.z + extents.z) * (extents.z + extents.z);
+    let k = mass.div_or_zero(INERTIA_DIVISOR);
+    FixedVec3::new(k * (ey2 + ez2), k * (ex2 + ez2), (k * (ex2 + ey2)).sar(1))
+}
+
 impl Car {
     /// Where the graph position was last looked at: it moves at each wrong-way check.
     #[must_use]
@@ -373,12 +382,7 @@ impl Car {
             part.inertia = (part.mass * (part.radius * part.radius)).sar(1);
         }
 
-        // Box inertia from the full extents.
-        let ex2 = (extents.x + extents.x) * (extents.x + extents.x);
-        let ey2 = (extents.y + extents.y) * (extents.y + extents.y);
-        let ez2 = (extents.z + extents.z) * (extents.z + extents.z);
-        let k = params.chassis_mass.div_or_zero(INERTIA_DIVISOR);
-        let inertia = FixedVec3::new(k * (ey2 + ez2), k * (ex2 + ez2), (k * (ex2 + ey2)).sar(1));
+        let inertia = box_inertia(params.chassis_mass, extents);
 
         let weight_per_mass = GRAVITY * params.gravity_factor;
         let gravity = -(params.chassis_mass.sar(8) * weight_per_mass);

@@ -84,6 +84,20 @@ impl Session {
             return;
         }
         self.race_time += TICK_DT;
+        let Advanced {
+            counted,
+            times,
+            arrived,
+        } = self.advance_races();
+        self.enter_records(times);
+        self.end_network_race();
+        self.update_ranks_on_the_graph();
+        self.rank_crossings(counted);
+        self.tell_arrivals(arrived);
+    }
+
+    /// A tick of every racer's race: who crossed a sector line, the times run, who arrived.
+    fn advance_races(&mut self) -> Advanced {
         let humans = self.humans.len();
         let mut counted = Vec::new();
         let mut times = Vec::new();
@@ -134,8 +148,16 @@ impl Session {
                 heard.extend(race.messages.iter().copied());
             }
         }
-        // Every racer's sectors, laps and total enter the records as they are run; a new first
-        // place blinks its holder on the HUD.
+        Advanced {
+            counted,
+            times,
+            arrived,
+        }
+    }
+
+    /// Every racer's sectors, laps and total enter the records as they are run; a new first
+    /// place blinks its holder on the HUD.
+    fn enter_records(&mut self, times: Vec<(usize, Timed)>) {
         for (racer, time) in times {
             let name = self.name_of(racer).to_owned();
             let (rank, best) = match time {
@@ -157,9 +179,11 @@ impl Session {
                 self.new_bests.push(best);
             }
         }
-        self.end_network_race();
-        self.update_ranks_on_the_graph();
-        // Ranks change at counted crossings.
+    }
+
+    /// Ranks change at counted crossings.
+    fn rank_crossings(&mut self, counted: Vec<usize>) {
+        let humans = self.humans.len();
         for racer in counted {
             // Borrows the humans and rivals beside the ranking: no copy of every car's progress.
             let progress: Option<Vec<&Progress>> = (0..self.cars.len())
@@ -183,7 +207,6 @@ impl Session {
                 self.humans[ahead].gap_requests.behind = true;
             }
         }
-        self.tell_arrivals(arrived);
     }
 
     /// Another machine's humans home: every view hears of it, with their rank.
@@ -450,6 +473,15 @@ fn race_in<'a>(humans: &'a [Human], rivals: &'a [Rival], racer: usize) -> Option
         Seat::Human(k) => humans[k].race.as_ref(),
         Seat::Rival(k) => rivals.get(k)?.race.as_ref(),
     }
+}
+
+/// What a tick of the races brought.
+struct Advanced {
+    /// The racers who crossed a sector line.
+    counted: Vec<usize>,
+    times: Vec<(usize, Timed)>,
+    /// Another machine's humans who finished.
+    arrived: Vec<usize>,
 }
 
 /// A time a racer ran in a tick, for the records.
