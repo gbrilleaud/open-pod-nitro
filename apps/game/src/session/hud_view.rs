@@ -8,7 +8,7 @@ use open_pod_physics::{
     Crossed, Race, RunKind, RunTimes, ghost_gaps, practice_gap, three_laps_gap,
 };
 
-use super::{Ending, Session, StartMode};
+use super::{Ending, Session};
 use crate::ghosts::GhostCar;
 
 impl Session {
@@ -108,14 +108,7 @@ impl Session {
         let lap_record = self.records.laps.first().map(|best| best.lap);
         let total_record = self.records.totals.first().map(|best| best.total);
         let car = &self.cars[racer];
-        let countdown = match self
-            .countdown
-            .number()
-            .filter(|_| self.phase == StartMode::Countdown)
-        {
-            Some(number) => Some(open_pod_hud::Countdown::Number(number)),
-            None => (self.go_shown > 0).then_some(open_pod_hud::Countdown::Go),
-        };
+        let countdown = self.start.shown();
         let driving_lines = if self.world.graph.is_some() {
             open_pod_hud::DrivingLines::Present
         } else {
