@@ -1,0 +1,64 @@
+# Open-Pod Nitro: NADIR's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/NADIR.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#32015d"
+middle = "#32015e"
+horizon = "#120021"
+ground = "#06000c"
+
+[sun]
+visible = false
+azimuth = 140.8
+elevation = 25.6
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.273
+scale = 0.697
+speed = 0.002
+wind = 340.0
+color = "#830ec8"
+shade = "#51058f"
+
+[[clouds]]
+coverage = 0.15
+density = 0.606
+scale = 1.55
+speed = 0.004
+wind = 315.0
+color = "#830ec8"
+shade = "#51058f"
+
+[haze]
+color = "#241d30"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#05000a"
+size = 0.6
+speed = 1.0

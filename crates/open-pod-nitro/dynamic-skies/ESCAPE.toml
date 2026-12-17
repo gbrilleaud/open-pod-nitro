@@ -1,0 +1,64 @@
+# Open-Pod Nitro: ESCAPE's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/ESCAPE.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#1c0000"
+middle = "#1d0000"
+horizon = "#040001"
+ground = "#010000"
+
+[sun]
+visible = true
+azimuth = 140.8
+elevation = 25.6
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.141
+density = 0.282
+scale = 2.789
+speed = 0.002
+wind = 340.0
+color = "#980400"
+shade = "#350100"
+
+[[clouds]]
+coverage = 0.235
+density = 0.627
+scale = 6.199
+speed = 0.004
+wind = 315.0
+color = "#980400"
+shade = "#350100"
+
+[haze]
+color = "#180906"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "emission"
+every = 180.0
+chance = 0.7
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#010000"
+size = 0.6
+speed = 1.0

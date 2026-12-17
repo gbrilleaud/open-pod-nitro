@@ -313,6 +313,29 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      ne refuse plus un championnat ; reste à un joueur, hors réseau, écran partagé, contre-la-montre
      et essai. Records verrouillés comme en course simple. Readme, `catch-up-nitro.md` et exemple
      mis à jour ;
+  3 ter. ciel dynamique (16-17/12/2026, branche `claude/nitro-dynamic-sky-e9c622` sur
+     `feature/nitro-skyboxes`, `docs/nitro/dynamic-sky.md`) : `[skies] mode` = `"original"`,
+     `"pack"` (défaut, comportement d'avant) ou `"dynamic"`, et `[skies.tracks]` par piste.
+     C'est un shader sans texture sur la boîte du ciel de pack : dégradé, soleil, deux couches
+     de nuages qui dérivent, brume, étoiles, créatures lointaines. S'y ajoutent des événements
+     (orage, émission façon *S.T.A.L.K.E.R.* avec pulsations et éclairs), fonction pure d'une
+     graine et du temps de rendu : c'est le crochet de la future synchronisation en ligne,
+     documenté, non implémenté. 78 fichiers de réglages par piste
+     (`crates/open-pod-nitro/dynamic-skies/`, nombres seulement), dérivés par
+     `nitro-pack dynamic-skies` des ciels de Gold (33) et Platinum (45 de plus) ; le joueur
+     surcharge clé par clé dans `dynamic-skies/<PISTE>.toml` du dossier de sauvegarde.
+     **Testé** : tests unitaires (config, couleurs, bornes, surcharge et repli, calendrier des
+     événements) ; test sur données `tests/dynamic_skies.rs`, vert avec Gold et avec Platinum ;
+     `open-pod-nitro` 82 + 4 + 1 + 3 réussis ; fmt et clippy des crates touchées propres.
+     **Essayé en course** (Windows, style étendu, un joueur) sur BELTANE, POMPEII, ARCADE
+     et VEITLAND, avec l'émission forcée sur BELTANE et l'orage sur VEITLAND. Captures hors
+     dépôt dans `pod-fork/nitro-captures/ciel-dynamique-*.png`.
+     **Mémoire** : avec le ciel dynamique, +0 à +3 Mo de mémoire privée et +0 à +1 Mo de
+     mémoire vidéo ; avec un ciel de pack 8192 × 4096, +268 Mo et +169 Mo (POMPEII).
+     **Non testé** : écran partagé, style Software, Linux, macOS, petite carte graphique.
+     Workspace avec données GOG : 961 réussis + les 18 échecs de la baseline. **Limites** : VEITLAND perd une partie de l'orangé de son
+     couchant ; BELTANE est plus sombre et moins contrasté que l'original ; aperçu des menus
+     inchangé ; éclairs sans effet sur la piste ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis

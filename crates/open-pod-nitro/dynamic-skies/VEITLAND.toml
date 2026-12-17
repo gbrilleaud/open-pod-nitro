@@ -1,0 +1,64 @@
+# Open-Pod Nitro: VEITLAND's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/VEITLAND.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#53453e"
+middle = "#65584a"
+horizon = "#695e50"
+ground = "#25211c"
+
+[sun]
+visible = true
+azimuth = 338.6
+elevation = 19.3
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.2
+density = 0.384
+scale = 0.912
+speed = 0.035
+wind = 340.0
+color = "#a49c8c"
+shade = "#807062"
+
+[[clouds]]
+coverage = 0.333
+density = 0.853
+scale = 2.027
+speed = 0.058
+wind = 315.0
+color = "#a49c8c"
+shade = "#807062"
+
+[haze]
+color = "#6d4c3f"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "storm"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#28241f"
+glow = "#dce0ff"
+lightning = 8.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#1f1c18"
+size = 0.6
+speed = 1.0

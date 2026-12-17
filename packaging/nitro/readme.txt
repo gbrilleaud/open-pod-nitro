@@ -166,6 +166,34 @@ de textures :
 Ses ciels passent avant ceux du pack de textures ; une piste qu'il n'a pas
 garde celui du pack de textures, sinon celui du jeu.
 
+Ciel dynamique : au lieu d'une image, un ciel calculé en direct, sans image
+à charger, donc bien plus léger qu'un ciel de pack. Il a des nuages qui
+dérivent, un dégradé, le soleil, des étoiles et une brume. Certaines
+pistes ont aussi des orages, ou des « émissions » à la S.T.A.L.K.E.R. :
+ciel rouge, lueur orange qui pulse sous les nuages, éclairs. Les couleurs
+de chaque piste reprennent celles de son ciel d'origine. Dans nitro.toml :
+
+  [skies]
+  mode = "dynamic"     # toutes les pistes ("pack" par défaut, ou "original")
+
+  [skies.tracks]       # ou piste par piste
+  BELTANE = "dynamic"
+  ARCADE = "pack"
+
+Une piste prend un seul ciel : celui du jeu ("original"), l'image d'un pack
+("pack" : s'il y en a une, sinon celui du jeu) ou le ciel dynamique.
+Pour retoucher une piste, créer SAVES\dynamic-skies\BELTANE.toml (dossier
+de sauvegarde) avec seulement les réglages à changer, par exemple :
+
+  [events]
+  kind = "emission"    # "none", "storm" (orage) ou "emission"
+  every = 120.0        # au plus une émission toutes les 120 s...
+  chance = 1.0         # ... à coup sûr
+  duration = 100.0
+
+Tous les réglages (couleurs, nuages, soleil, étoiles, événements) :
+docs/nitro/dynamic-sky.md dans le code source.
+
 
 --------------------------------------------------------------------------------
  4 bis. TEXTURES HD FABRIQUÉES PAR LE JEU
@@ -332,7 +360,7 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              que dans un jeu compilé en OpenGL 4.3 (option
                              de compilation nitro-gl43, pas sur macOS) ; le
                              jeu ordinaire (OpenGL 3.3) l'ignore
-  [skies]     ciels        : pack (chapitre 4)
+  [skies]     ciels        : pack, mode, dynamic, [skies.tracks] (chap. 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
 
@@ -383,4 +411,6 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
     reste à confirmer auprès de son auteur avant une diffusion publique.
   - Ciel de pack : immobile (plus de nuages qui dérivent), seulement en
     course (l'aperçu des menus garde le ciel d'origine).
+  - Ciel dynamique : seulement en course ; les éclairs n'éclairent pas la
+    piste ; pas encore de pluie ni de tonnerre.
   - Testé sous Windows seulement pour l'instant.

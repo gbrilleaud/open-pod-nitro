@@ -1,0 +1,64 @@
+# Open-Pod Nitro: ICEBERG's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/ICEBERG.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#1d3c85"
+middle = "#2a4b84"
+horizon = "#777e8c"
+ground = "#2a2c31"
+
+[sun]
+visible = false
+azimuth = 116.6
+elevation = 53.3
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.303
+density = 0.427
+scale = 0.49
+speed = 0.06
+wind = 340.0
+color = "#74d1ff"
+shade = "#2c75fe"
+
+[[clouds]]
+coverage = 0.505
+density = 0.95
+scale = 1.088
+speed = 0.1
+wind = 315.0
+color = "#74d1ff"
+shade = "#2c75fe"
+
+[haze]
+color = "#7a86a2"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#24262a"
+size = 0.6
+speed = 1.0

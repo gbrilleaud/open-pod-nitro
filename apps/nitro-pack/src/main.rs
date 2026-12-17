@@ -26,6 +26,9 @@
 //!   the equirectangular picture of its sky for a pack's `[[sky]]`, from the game's pages or
 //!   from enlarged copies (`sky`).
 //!
+//! - `dynamic-skies`: every track's dynamic sky parameters, derived from its sky's colours
+//!   (numbers only: these files may be versioned, unlike everything else written here).
+//!
 //! - `interface-export` / `interface-assemble`: the menus' pictures and the fonts' glyph pages
 //!   (the HUD's cockpit among them) for an interface pack, enlarged by another tool in between
 //!   (`interface`).
@@ -196,6 +199,19 @@ enum Command {
     /// equirectangular picture (`equirect.png`) for a pack's `[[sky]]`, with the entry
     /// (`sky.toml`).
     Sky(sky::SkyArgs),
+    /// Derive every track's dynamic sky parameters (`<TRACK>.toml`) from the colours of its
+    /// sky: numbers only, no picture. A file already in `out` is kept unless `--replace`.
+    DynamicSkies {
+        /// Folder to write the files to.
+        #[arg(long)]
+        out: PathBuf,
+        /// What the files' header calls the data's edition.
+        #[arg(long, default_value = "POD")]
+        origin: String,
+        /// Replace the files already there.
+        #[arg(long)]
+        replace: bool,
+    },
     /// Write every menu picture and every glyph page (menus' and HUD's fonts) as PNG files for
     /// an interface pack: `pictures/`, `glyphs/` (see-through texels bled), `glyph-alpha/`
     /// (their coverage), and `interface.toml`.
@@ -324,6 +340,7 @@ impl From<Variant> for AssetVariant {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm per command")]
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
@@ -409,6 +426,11 @@ fn main() -> Result<()> {
         Command::Catalog => catalog(&data, variant)?,
         Command::Skies => sky::list(&data, variant)?,
         Command::Sky(args) => sky::export(&data, variant, &args)?,
+        Command::DynamicSkies {
+            out,
+            origin,
+            replace,
+        } => sky::dynamic_skies(&data, variant, &out, &origin, replace)?,
         Command::Generate(args) => generate(&data, variant, &args)?,
         Command::InterfaceExport { out } => interface::export(&data, &root, &out)?,
         Command::InterfaceAssemble { .. } => {
