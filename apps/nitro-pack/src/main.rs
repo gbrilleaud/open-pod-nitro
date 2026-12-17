@@ -180,6 +180,10 @@ enum Command {
         /// the height; 0 keeps it.
         #[arg(long, default_value_t = 6)]
         flatten: usize,
+        /// How to guess the roughness: `color` (light, unsaturated texels glossy) or `material`
+        /// (bare metal glossy, rust and paint matte: for detailed retextures).
+        #[arg(long, value_enum, default_value = "color")]
+        roughness: RoughnessArg,
         /// Folder to write the pack to.
         #[arg(long)]
         out: PathBuf,
@@ -258,6 +262,11 @@ struct ExportMeshArgs {
     /// How much larger the picture to bake into is: 2, 4 or 8.
     #[arg(long, default_value_t = 4)]
     bake_scale: usize,
+    /// With --car: also write every textured triangle of every damage state and of the wheels
+    /// to this file, tab-separated (part, page, then the three corners in texels of the
+    /// page), to find the pictures a page is made of.
+    #[arg(long, requires = "car")]
+    faces: Option<PathBuf>,
     /// Folder to write to.
     #[arg(long)]
     out: PathBuf,
@@ -307,6 +316,22 @@ struct GenerateArgs {
     /// The graphics card, by the upscaler's numbering.
     #[arg(long)]
     gpu: Option<u32>,
+}
+
+/// `assemble --roughness`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum RoughnessArg {
+    Color,
+    Material,
+}
+
+impl From<RoughnessArg> for hd_generate::Roughness {
+    fn from(arg: RoughnessArg) -> Self {
+        match arg {
+            RoughnessArg::Color => Self::Color,
+            RoughnessArg::Material => Self::Material,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -390,6 +415,7 @@ fn main() -> Result<()> {
             strength,
             smooth,
             flatten,
+            roughness,
             out,
         } => {
             let (name, chapter) = source(
@@ -403,6 +429,7 @@ fn main() -> Result<()> {
                 strength,
                 smooth,
                 flatten,
+                roughness: roughness.into(),
             };
             assemble(&name, &chapter, &from, relief, &out)?;
         }
@@ -872,6 +899,11 @@ fn export_mesh(
             bail!("{id} has no textures (Gouraud only)");
         }
         let scene = VehicleScene::from_car(&car, profile);
+        if let Some(path) = &args.faces {
+            std::fs::create_dir_all(&args.out)?;
+            std::fs::write(path, car_faces(&scene))
+                .with_context(|| format!("writing {}", path.display()))?;
+        }
         let layout = layout("car", &entry.id, 0, &car.models.texture_name, &scene.atlas);
         mesh_export::write_export(&args.out, layout, &car_parts(&scene), &scene.atlas)?
     } else {
@@ -934,6 +966,36 @@ fn car_parts(scene: &VehicleScene) -> Vec<mesh_export::Part<'_>> {
             })
         })
         .collect()
+}
+
+/// Every textured triangle of the car's bodies (all damage states) and wheels, one per line:
+/// the part, the page, then its corners in texels of the page (x right, y down).
+fn car_faces(scene: &VehicleScene) -> String {
+    let size = scene.atlas.image().width() as f32;
+    let mut out = String::from("part\tpage\tx0\ty0\tx1\ty1\tx2\ty2\n");
+    for part in &scene.parts {
+        let name = match part.kind {
+            PartKind::Chassis { damage, piece } => format!("body_{piece:?}_{damage:?}"),
+            PartKind::Wheel(wheel) => format!("wheel_{wheel:?}"),
+            _ => continue,
+        };
+        for tri in part.mesh.indices.as_chunks::<3>().0 {
+            let corners =
+                tri.map(|i| mesh_export::page_of(&scene.atlas, part.mesh.uvs[i as usize]));
+            let [Some((page, a)), Some((p1, b)), Some((p2, c))] = corners else {
+                continue;
+            };
+            if page != p1 || page != p2 {
+                continue;
+            }
+            let _ = write!(out, "{name}\t{page}");
+            for [u, v] in [a, b, c] {
+                let _ = write!(out, "\t{:.2}\t{:.2}", u * size, v * size);
+            }
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// A track's geometry drawn with atlas `atlas`, in the sectors given (all if empty). The

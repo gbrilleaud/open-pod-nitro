@@ -363,3 +363,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      **toutes** les valeurs par défaut (ni pack HD, ni police vectorielle, ni interface HD).
      `NitroConfig::from_toml_lenient` garde les sections lisibles et ignore les autres seules,
      avec un avertissement. `feature/nitro-skyboxes` (`[skies]`) fusionnée dans `develop`.
+  15. voitures retexturées par Qwen-Image (17/12/2026, `claude/nitro-cars-qwen-a9531a` sur
+     `develop` 44226b9) : toutes les voitures de Gold et de Platinum (55, dont 2 paires aux
+     mêmes images : ADEO/ED, AKIR6/DALTON) refaites tuile par tuile en img2img comme l'essai AV1,
+     pages ×8 avec normales et rugosité. Code : `nitro-pack export-mesh --faces` (triangles de
+     toutes les carrosseries, abîmées comprises, et des roues) et `assemble --roughness material`
+     (`texture_pack::roughness_from_material` : acier nu brillant, rouille et peinture mates ;
+     défaut `color` inchangé). Scripts, pack et journaux hors dépôt
+     (`pod-fork/nitro-work/cars-qwen/`), planches `pod-fork/nitro-captures/cars-qwen/`. Méthode et
+     étude des reflets d'environnement (non faits) : `docs/nitro/ai-retexture.md`.

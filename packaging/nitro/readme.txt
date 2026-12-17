@@ -138,7 +138,9 @@ devient vite exagéré) :
             que les pistes d'un pack HD, pas les voitures
 
 Fabriquer ou refaire un pack : outil nitro-pack (voir docs/nitro/
-hd-texture-packs.md dans le code source).
+hd-texture-packs.md dans le code source). Pour des pages retouchées par une
+IA (voitures repeintes), nitro-pack assemble --roughness material devine les
+reflets d'après la matière : acier nu brillant, rouille et peinture mates.
 
 Ciel d'une piste : un pack peut aussi remplacer le ciel d'une piste par une
 image panoramique (format des « HDRI », 2 fois plus large que haute, horizon

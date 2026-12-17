@@ -627,6 +627,48 @@ pub fn roughness_from_color(image: &RgbaImage) -> RgbaImage {
     out
 }
 
+/// Roughness guessed from the material a colour looks like, for richly detailed pages (AI
+/// retextures): bare metal (unsaturated) glossy, the more so the lighter it is; rust (orange to
+/// brown, saturated) fully rough; paint (other saturated colours) nearly matte; near black
+/// (grime, holes, the colour key) rough. Roughness in red, as packs store it.
+#[must_use]
+pub fn roughness_from_material(image: &RgbaImage) -> RgbaImage {
+    let smooth = |low: f32, high: f32, x: f32| {
+        let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let mut out = RgbaImage::filled(image.width(), image.height(), FULL_ROUGHNESS);
+    for y in 0..image.height() {
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let texel = image.get(x, y);
+            let top = texel[0].max(texel[1]).max(texel[2]);
+            let [red, green, blue, _] = texel.map(|c| f32::from(c) / 255.0);
+            let high = red.max(green).max(blue);
+            let low = red.min(green).min(blue);
+            let saturation = if high > 0.0 { (high - low) / high } else { 0.0 };
+            let hue = if high - low < 1e-6 {
+                0.0
+            } else if top == texel[0] {
+                (60.0 * (green - blue) / (high - low)).rem_euclid(360.0)
+            } else if top == texel[1] {
+                60.0 * (blue - red) / (high - low) + 120.0
+            } else {
+                60.0 * (red - green) / (high - low) + 240.0
+            };
+            let luma = 0.299 * red + 0.587 * green + 0.114 * blue;
+            let metal = (1.0 - smooth(0.10, 0.32, saturation)) * smooth(0.08, 0.55, luma);
+            // Orange to brown, between red (0°) and yellow (50°).
+            let rusty = smooth(0.25, 0.45, saturation) * (1.0 - smooth(40.0, 55.0, hue));
+            let paint =
+                0.15 * smooth(0.25, 0.45, saturation) * (1.0 - rusty) * smooth(0.1, 0.5, luma);
+            let gloss = (0.9 * metal).max(paint) * smooth(0.04, 0.10, luma);
+            let rough = ((1.0 - gloss) * 255.0).round() as u8;
+            *pixel = [rough, rough, rough, 255];
+        }
+    }
+    out
+}
+
 impl HdAtlas {
     /// The one picture the relief shader reads (`open-pod-render`'s `HdTextures::relief`): the
     /// normal's x and y in red and green (its z follows), the height in blue, the gloss (1 −
@@ -1072,6 +1114,24 @@ mod tests {
         let rough = roughness_from_color(&image);
         assert!(rough.get(0, 0)[0] < 150, "{:?}", rough.get(0, 0));
         assert!(rough.get(1, 0)[0] > 240, "{:?}", rough.get(1, 0));
+    }
+
+    #[test]
+    fn by_material_steel_shines_rust_and_paint_stay_matte() {
+        // light steel, rust, teal paint, near black
+        let mut image = RgbaImage::filled(4, 1, [170, 175, 180, 255]);
+        image.row_mut(0)[1] = [150, 70, 30, 255];
+        image.row_mut(0)[2] = [30, 140, 130, 255];
+        image.row_mut(0)[3] = [12, 12, 12, 255];
+        let rough = roughness_from_material(&image);
+        let [steel, rust, paint, black] = [0, 1, 2, 3].map(|x| rough.get(x, 0)[0]);
+        assert!(steel < 90, "steel {steel}");
+        assert!(rust > 250, "rust {rust}");
+        assert!((200..250).contains(&paint), "paint {paint}");
+        assert!(black > 250, "black {black}");
+        // darker steel is less glossy than lighter steel
+        let dark = roughness_from_material(&RgbaImage::filled(1, 1, [70, 72, 75, 255]));
+        assert!(dark.get(0, 0)[0] > steel, "{:?}", dark.get(0, 0));
     }
 
     #[test]
