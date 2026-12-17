@@ -12,6 +12,8 @@
 //! - [`lights`]: placed lights of a track, `lights/<TRACK>.toml` in a texture pack.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke and the
 //!   crashes' sparks and debris; visual only.
+//! - [`sounds`]: Nitro's own sounds, made by synthesis: the nitro's rush, the hits' cracks and
+//!   the scrapes' grind.
 //! - [`sky_pack`]: a texture pack's skies, panoramic pictures in place of a track's sky plane.
 //! - [`texture_pack`]: HD texture packs, matched to the game's texture pages by a manifest.
 //! - [`ui_pack`]: the same packs' pictures for the interface: menus and the HUD's cockpit.
@@ -30,6 +32,7 @@ pub mod lights;
 pub mod particles;
 pub mod png_io;
 pub mod sky_pack;
+pub mod sounds;
 pub mod texture_pack;
 pub mod ui_pack;
 
@@ -43,6 +46,7 @@ pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use impacts::{Impact, ImpactSettings, ImpactStyle, Impacts};
 pub use particles::{Blend, Bounce, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use sky_pack::{PackSky, SkyEntry, layered_sky};
+pub use sounds::{Cue, ImpactSounds, SoundSettings};
 pub use texture_pack::{
     HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,
     layered_track_hd_atlases, page_hash, track_atlas_chapters, track_hd_atlases,

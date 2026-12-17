@@ -680,6 +680,10 @@ pub(crate) struct SoloNitro {
     /// The flame and smoke at the exhaust while the nitro runs: visual only.
     exhaust: Emitter,
     particles: Particles,
+    /// It ran on the last tick.
+    boosting: bool,
+    /// It started on the last tick: its rush is heard.
+    fired: bool,
 }
 
 impl SoloNitro {
@@ -732,6 +736,8 @@ impl SoloNitro {
             fire: false,
             exhaust: Emitter::nitro(),
             particles: Particles::new(),
+            boosting: false,
+            fired: false,
         })
     }
 
@@ -761,6 +767,8 @@ impl SoloNitro {
             Push::default()
         };
         push.apply(car);
+        self.fired = push.boosting() && !self.boosting;
+        self.boosting = push.boosting();
         if push.boosting() {
             let (at, blow) = exhaust(car);
             self.exhaust.emit(&mut self.particles, at, blow);
@@ -768,6 +776,11 @@ impl SoloNitro {
             self.exhaust.pause();
         }
         self.particles.step();
+    }
+
+    /// The nitro started on the last tick: the moment its rush is heard.
+    pub(crate) fn fired(&self) -> bool {
+        self.fired
     }
 
     /// The flame and smoke to draw, in renderer space, `blend` of the way between the last two

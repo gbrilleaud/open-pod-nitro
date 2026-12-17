@@ -18,6 +18,9 @@ pub(crate) struct RaceAudio {
     /// Where the beacons' sounds play: the last `Son Source`'s beacon.
     beacon: [f32; 3],
     started: bool,
+    /// Open-Pod Nitro: its own sounds, heard from this tick's listeners.
+    pub(crate) nitro: Option<crate::nitro_sounds::NitroSounds>,
+    listeners: Vec<Listener>,
 }
 
 /// The repair sound: `FIX.MEG` event 25 "Réparation voiture".
@@ -39,6 +42,8 @@ impl RaceAudio {
             track,
             beacon: [0.0; 3],
             started: false,
+            nitro: None,
+            listeners: Vec::new(),
         };
         audio.add_human(sounds);
         audio
@@ -67,6 +72,7 @@ impl RaceAudio {
         let listeners: Vec<Listener> = (views.iter())
             .map(|&(car, camera)| listener(car, camera))
             .collect();
+        self.listeners.clone_from(&listeners);
         let listeners = &listeners[..];
         let humans = &humans[..humans.len().min(self.humans.len())];
         let rivals = &rivals[..rivals.len().min(self.rivals.len())];
@@ -233,7 +239,22 @@ impl RaceAudio {
 
     /// Takes the commands so far.
     pub(crate) fn drain(&mut self) -> impl Iterator<Item = Command> + '_ {
-        self.director.drain()
+        let nitro = self
+            .nitro
+            .iter_mut()
+            .flat_map(crate::nitro_sounds::NitroSounds::drain);
+        self.director.drain().chain(nitro)
+    }
+
+    /// Open-Pod Nitro: this tick's own sounds, after [`Self::update`]: the nitro's rush if it
+    /// fired, the cracks and grinds of the contacts.
+    pub(crate) fn nitro_tick(&mut self, fired: bool, contacts: &[(u64, open_pod_nitro::Impact)]) {
+        if let Some(nitro) = &mut self.nitro {
+            if fired {
+                nitro.nitro_fired();
+            }
+            nitro.hear(contacts, &self.listeners);
+        }
     }
 
     /// What the music should do, if the track's scripts changed it.
