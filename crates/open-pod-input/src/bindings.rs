@@ -4,7 +4,7 @@
 use std::fmt;
 
 use open_pod_math::Fixed;
-use open_pod_physics::{AnalogControls, Axis};
+use open_pod_physics::{AnalogControls, Axis, Input};
 use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, Trigger};
@@ -151,10 +151,10 @@ pub trait Snapshot {
 /// set their flags too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Command {
-    /// Flags of the actions held.
-    pub held: u32,
-    /// Flags of the actions pressed this frame.
-    pub presses: u32,
+    /// The actions held.
+    pub held: Input,
+    /// The actions pressed this frame.
+    pub presses: Input,
     /// Steering and pedals by amount; digital on keys.
     pub analog: AnalogControls,
 }

@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn vector_conversion() {
-        let v = FixedVec3::from_raw(0x1_0000, -0x8000, 0);
+        let v = FixedVec3::from_raw(65_536, -32_768, 0);
         assert_eq!(v.to_f32_array(), [1.0, -0.5, 0.0]);
         assert!(!v.is_zero());
         assert!(FixedVec3::ZERO.is_zero());
@@ -146,7 +146,7 @@ mod tests {
     #[cfg(feature = "glam")]
     #[test]
     fn glam_conversion() {
-        let v = FixedVec3::from_raw(0x2_0000, 0, -0x1_0000);
+        let v = FixedVec3::from_raw(131_072, 0, -65_536);
         assert_eq!(v.to_glam(), glam::Vec3::new(2.0, 0.0, -1.0));
     }
 }

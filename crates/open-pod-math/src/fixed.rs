@@ -2,7 +2,7 @@
 use std::fmt;
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
-/// Signed 16.16 fixed-point number (`1.0 == 0x1_0000`).
+/// Signed 16.16 fixed-point number (`1.0 == 65_536`).
 ///
 /// Arithmetic follows the game exactly: multiplication is a 64-bit product shifted right by
 /// 16 (arithmetic shift, rounding toward negative infinity) and division is
@@ -171,16 +171,16 @@ mod tests {
 
     #[test]
     fn the_integer_part_floors() {
-        assert_eq!(Fixed::from_raw(0x2_8000).to_int(), 2);
-        assert_eq!(Fixed::from_raw(-0x8000).to_int(), -1);
+        assert_eq!(Fixed::from_raw(163_840).to_int(), 2);
+        assert_eq!(Fixed::from_raw(-32_768).to_int(), -1);
     }
 
     #[test]
     fn constants_and_conversions() {
-        assert_eq!(Fixed::ONE.raw(), 0x1_0000);
+        assert_eq!(Fixed::ONE.raw(), 65_536);
         assert_eq!(Fixed::from_int(3).to_f32(), 3.0);
-        assert_eq!(Fixed::from_f32(0.5).raw(), 0x8000);
-        assert_eq!(Fixed::from_raw(-0x8000).to_f64(), -0.5);
+        assert_eq!(Fixed::from_f32(0.5).raw(), 32_768);
+        assert_eq!(Fixed::from_raw(-32_768).to_f64(), -0.5);
     }
 
     #[test]

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What one frame of the HUD shows: the player's car and race.
 
+use open_pod_formats::car::{Gear, Zone};
 use open_pod_math::{Fixed, FixedVec3};
-
-/// The gear the game stores for reverse.
-pub const REVERSE: u8 = 8;
 
 /// The player's car.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,8 +13,8 @@ pub struct CarState {
     pub rpm: Fixed,
     /// Highest engine speed: the rev counter's full scale.
     pub max_rpm: Fixed,
-    /// 0 neutral, 1–6, [`REVERSE`].
-    pub gear: u8,
+    /// The gear engaged.
+    pub gear: Gear,
 }
 
 /// One racer in the ranking.
@@ -62,13 +60,12 @@ pub enum DrivingLines {
 /// The kind of run: which blocks the time panel shows and where.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Run {
-    /// A race: total, laps, lap record (`0x87`).
+    /// A race: total, laps, lap record.
     #[default]
     Race,
-    /// Time Attack over laps: also the total record (`0x187`).
+    /// Time Attack over laps: also the total record.
     TimeAttack,
-    /// Free practice: the lap's splits, the session's best, the lap and sector records
-    /// (`0x2C9`).
+    /// Free practice: the lap's splits, the session's best, the lap and sector records.
     FreePractice,
 }
 
@@ -135,7 +132,7 @@ pub struct RaceState {
     pub splits: Vec<Vec<Fixed>>,
     /// In free practice, the lap driven, 1 up.
     pub practice_lap: Option<usize>,
-    /// In free practice, the session's best lap (progress +0x20).
+    /// In free practice, the session's best lap.
     pub session_best: Option<Fixed>,
     /// The track's best total, if the records have one.
     pub total_record: Option<Fixed>,
@@ -157,10 +154,10 @@ pub struct OtherRacer {
 }
 
 /// A damaged zone as the HUD's diagram shows it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DamageMark {
-    /// Its zone bit: 0x01 rear right … 0x20 front left.
-    pub zone: u8,
+    /// Its zone.
+    pub zone: Zone,
     /// The mesh states it went through, 0 to 2.
     pub level: u8,
 }

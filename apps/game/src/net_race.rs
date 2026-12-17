@@ -41,9 +41,9 @@ const MOST_OWED: u32 = 60;
 /// Ticks run past the frame's own while behind: back in step soon, without a jump.
 const CATCH_UP: u32 = 1;
 /// A respawn asked, on the wire: a press like the gear keys', which the physics never sees.
-pub(crate) const RESPAWN: u32 = 0x8000_0000;
+pub(crate) const RESPAWN: Input = Input::from_bits(0x8000_0000);
 /// The presses: a guess does not repeat them.
-const PRESSES: u32 = Input::GEAR_UP | Input::GEAR_DOWN | RESPAWN;
+const PRESSES: Input = Input::GEAR_UP.union(Input::GEAR_DOWN).union(RESPAWN);
 /// The race's digest is compared once a second.
 const CHECK_EVERY: u32 = 60;
 /// The host's digests kept for the clients' to come.
@@ -197,7 +197,7 @@ impl NetRace {
             while self.lockstep.held(*player) < wanted {
                 let analog = latch.analog();
                 self.lockstep
-                    .push(*player, tick_input(latch.take().0, analog));
+                    .push(*player, tick_input(latch.take(), analog));
             }
         }
 
@@ -238,7 +238,8 @@ impl NetRace {
     fn mend(&mut self, session: &mut Session) -> u32 {
         let first = session.ticks - self.ran.len() as u32;
         let wrong = (self.ran.iter().zip(first..)).position(|(ran, tick)| {
-            ran.inputs != self.lockstep.guess(tick, PRESSES) || ran.leaving != self.leaving(tick)
+            ran.inputs != self.lockstep.guess(tick, PRESSES.bits())
+                || ran.leaving != self.leaving(tick)
         });
         let Some(wrong) = wrong else {
             return 0;
@@ -296,7 +297,7 @@ impl NetRace {
     /// The next tick, on the inputs known or guessed, the race before it kept.
     fn run_tick(&mut self, session: &mut Session, run: TickRun) {
         let tick = session.ticks;
-        let inputs = self.lockstep.guess(tick, PRESSES);
+        let inputs = self.lockstep.guess(tick, PRESSES.bits());
         let leaving = self.leaving(tick);
         let mut driving: Vec<Driving> = inputs.iter().map(tick_driving).collect();
         self.ran.push_back(Ran {
@@ -306,8 +307,8 @@ impl NetRace {
         });
         // Every machine respawns the car at the same tick.
         for (player, driving) in driving.iter_mut().enumerate() {
-            if driving.held & RESPAWN != 0 {
-                driving.held &= !RESPAWN;
+            if driving.held.has(RESPAWN) {
+                driving.held.remove(RESPAWN);
                 session.respawn(player);
             }
         }
@@ -391,13 +392,13 @@ impl NetRace {
 }
 
 /// A tick's controls on the wire: the flags, the amounts as raw fixed point.
-fn tick_input(flags: u32, analog: AnalogControls) -> TickInput {
+fn tick_input(input: Input, analog: AnalogControls) -> TickInput {
     let amount = |axis: Axis| match axis {
         Axis::Digital => None,
         Axis::Analog(value) => Some(value.raw()),
     };
     TickInput {
-        flags,
+        flags: input.bits(),
         steer: amount(analog.steer),
         throttle: amount(analog.throttle),
         brake: amount(analog.brake),
@@ -412,8 +413,8 @@ fn tick_driving(input: &TickInput) -> Driving {
         })
     };
     Driving {
-        held: input.flags,
-        presses: 0,
+        held: Input::from_bits(input.flags),
+        presses: Input::NONE,
         analog: AnalogControls {
             steer: axis(input.steer),
             throttle: axis(input.throttle),
@@ -425,6 +426,7 @@ fn tick_driving(input: &TickInput) -> Driving {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::FRAME;
     use open_pod_physics::Input;
     use std::time::Duration;
 
@@ -436,8 +438,6 @@ mod tests {
         }
     }
 
-    /// A 60 Hz frame.
-    const FRAME: u64 = 16_667;
     const LOOPBACK: &str = "127.0.0.1:0";
 
     /// A host and a client race over loopback, each driving its own human: both run the
@@ -470,12 +470,12 @@ mod tests {
         let mut client = NetRace::new(2, vec![1], Route::Client { host: to_host });
 
         let weave = |tick: u32, flip: u32| {
-            let side = [Input::LEFT, Input::RIGHT, 0][((tick / 90 + flip) % 3) as usize];
+            let side = [Input::LEFT, Input::RIGHT, Input::NONE][((tick / 90 + flip) % 3) as usize];
             // The host's human respawns once on the way.
             let respawn = if flip == 0 && (600..610).contains(&tick) {
                 RESPAWN
             } else {
-                0
+                Input::NONE
             };
             [Driving {
                 held: Input::ACCELERATE | side,
@@ -542,10 +542,10 @@ mod tests {
 
         // Steering changes every 20 ticks: many guesses are wrong.
         let weave = |tick: u32, flip: u32| {
-            let side = [Input::LEFT, Input::RIGHT, 0][((tick / 20 + flip) % 3) as usize];
+            let side = [Input::LEFT, Input::RIGHT, Input::NONE][((tick / 20 + flip) % 3) as usize];
             [Driving {
                 held: Input::ACCELERATE | side,
-                presses: 0,
+                presses: Input::NONE,
                 analog: AnalogControls::DIGITAL,
             }]
         };

@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `Data\ChShip\POD<slot>.<type>`: a saved championship. The game's own memory, written as it is.
 //! ```text
-//! char    name[0x20]
-//! state   0x68 bytes              "POD Cshp", races, done, humans, AI, mode, laps,
+//! char    name[32]
+//! state   104 bytes               "POD Cshp", races, done, humans, AI, mode, laps,
 //!                                 difficulty, damage, tracks[16]
-//! setup   cars[8] (0x1A8 each)    player 1's, then u8 stored[8]
+//! setup   cars[8] (424 each)      player 1's, then u8 stored[8]
 //! setup   cars[8]                 player 2's, then u8 stored[8]
-//! u8      gearbox[2]              racer +0xC4 of players 1 and 2
-//! racer   [humans + AI]           0x18C bytes, then the start's marks, then the end's
+//! u8      gearbox[2]              racer +196 of players 1 and 2
+//! racer   [humans + AI]           396 bytes, then the start's marks, then the end's
 //! u16     mirrored                bit i: race i mirrored
 //! ```
 
 use open_pod_math::Fixed;
 use open_pod_pbdf::{Reader, Writer};
 
-use crate::car::CarSettings;
+use crate::car::{CarSettings, WHEELS, Zone};
+use crate::track::TrackDirection;
 use crate::{FormatError, Result};
 
 /// Save slots.
 pub const SLOTS: usize = 16;
 /// The name's bytes; the menus type at most 8 characters.
-pub const NAME_SIZE: usize = 0x20;
+pub const NAME_SIZE: usize = 32;
 /// The state's mark, never checked on reading.
 const SIGNATURE: &[u8; 8] = b"POD Cshp";
 /// The track list's length.
@@ -30,30 +31,30 @@ pub const CARS: usize = 8;
 /// Players with a car table.
 pub const PLAYERS: usize = 2;
 /// A racer's name and car name bytes.
-const RACER_NAME_SIZE: usize = 0x40;
+const RACER_NAME_SIZE: usize = 64;
 /// Damage marks a racer keeps at most.
 pub const MOST_MARKS: usize = 10;
 /// Damage zones, each with its piece's hit points.
-pub const ZONES: usize = 6;
+pub const ZONES: usize = Zone::ALL.len();
 /// The motor curve's entries.
 pub const CURVE: usize = 64;
 /// Gear ratios: reverse, then up to seven forward.
 pub const RATIOS: usize = 8;
-/// Wheels with their grip.
-pub const WHEELS: usize = 4;
-/// Laps the progress record keeps times of (`+0x18 + lap·4`); lap 0 is the run up to the line.
+/// Laps the progress record keeps times of (`+24 + lap·4`); lap 0 is the run up to the line.
 pub const PROGRESS_LAPS: usize = 9;
-/// Laps the progress record keeps splits of (`+0x3C`).
+/// Laps the progress record keeps splits of (`+60`).
 pub const SPLIT_LAPS: usize = 8;
 /// Sectors per lap.
 pub const SECTORS: usize = 4;
+/// [`ProgressRecord::status`] of a finisher.
+pub const FINISHED: u8 = 0x01;
 
 /// Sizes the reader checks.
-const SETUP_SIZE: usize = 0x1A8;
-const RACER_SIZE: usize = 0x18C;
-const PROGRESS_SIZE: usize = 0xBC;
-/// The setting curves' parameters (+0x15C).
-pub const CURVE_PARAMETERS: usize = (0x194 - 0x15C) / 4;
+const SETUP_SIZE: usize = 424;
+const RACER_SIZE: usize = 396;
+const PROGRESS_SIZE: usize = 188;
+/// The setting curves' parameters (+348).
+pub const CURVE_PARAMETERS: usize = (404 - 348) / 4;
 
 /// The kinds of championship, by file extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +111,7 @@ pub struct SetupRecord {
     pub grip: [(Fixed, Fixed); WHEELS],
     /// The setting curves' parameters, as the game sets them.
     pub curve_parameters: [i32; CURVE_PARAMETERS],
-    /// The five values it was made from (+0x194).
+    /// The five values it was made from (+404).
     pub settings: CarSettings,
 }
 
@@ -143,15 +144,15 @@ pub struct SetupTable {
 }
 
 /// A damage mark as the HUD keeps it: zone, glyph, level, packed place.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarkRecord {
-    /// Its zone bit.
-    pub zone: u8,
+    /// Its zone.
+    pub zone: Zone,
     /// The `/sd` glyph.
     pub glyph: u8,
     /// 0 to 2: the piece's state.
     pub level: u8,
-    /// `((x + 1000) & 0xFFF) << 16 | ((y + 1000) & 0xFFF)`.
+    /// `((x + 1000) & 4095) << 16 | ((y + 1000) & 4095)`.
     pub place: u32,
 }
 
@@ -215,9 +216,9 @@ pub struct RacerRecord {
     pub car_name: String,
     /// The grid slot a restart puts it back on.
     pub start: u8,
-    /// Its car's slot (+0xC0).
+    /// Its car's slot (+192).
     pub car: u32,
-    /// Its team (+0xC8).
+    /// Its team (+200).
     pub team: u32,
     /// Championship points and time.
     pub points: i32,
@@ -231,7 +232,7 @@ pub struct RacerRecord {
     pub progress: ProgressRecord,
 }
 
-/// The championship's state (0x68 bytes).
+/// The championship's state (104 bytes).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChampionshipState {
     /// The races of the championship.
@@ -263,12 +264,12 @@ pub struct ChampionshipSave {
     pub state: ChampionshipState,
     /// The players' car slots.
     pub setups: [SetupTable; PLAYERS],
-    /// Racer +0xC4 of the players: 2 manual, 4 automatic.
+    /// Racer +196 of the players: 2 manual, 4 automatic.
     pub gearboxes: [u8; PLAYERS],
     /// Humans first, then the computer drivers.
     pub racers: Vec<RacerRecord>,
-    /// Bit i: race i mirrored.
-    pub mirrored: u16,
+    /// Each race's direction.
+    pub directions: [TrackDirection; RACES],
 }
 
 /// The name alone, for the slot lists.
@@ -394,10 +395,10 @@ impl SetupTable {
 
 /// A mark's place is kept 1000 up, in 12 bits.
 const PLACE_OFFSET: i32 = 1000;
-const PLACE_MASK: u32 = 0xFFF;
+const PLACE_MASK: u32 = 0x0FFF;
 
 impl MarkRecord {
-    /// A place packed: `(25, -47)` → `0x0401_03B9`.
+    /// A place packed: `(25, -47)` → `67_175_353`.
     #[must_use]
     pub fn pack_place((x, y): (i32, i32)) -> u32 {
         let packed = |v: i32| (v + PLACE_OFFSET) as u32 & PLACE_MASK;
@@ -412,7 +413,8 @@ impl MarkRecord {
     }
 
     fn read(r: &mut Reader<'_>) -> Result<Self> {
-        let [zone, glyph, _, level] = r.array()?;
+        let [bit, glyph, _, level] = r.array()?;
+        let zone = Zone::from_bit(bit).ok_or_else(|| FormatError::invalid("damage zone", bit))?;
         Ok(Self {
             zone,
             glyph,
@@ -422,12 +424,18 @@ impl MarkRecord {
     }
 
     fn write(self, w: &mut Writer) {
-        w.bytes(&[self.zone, self.glyph, 0, self.level])
+        w.bytes(&[self.zone.bit(), self.glyph, 0, self.level])
             .u32(self.place);
     }
 }
 
 impl ProgressRecord {
+    /// Whether the racer finished the race.
+    #[must_use]
+    pub const fn finished(&self) -> bool {
+        self.status & FINISHED != 0
+    }
+
     fn read(r: &mut Reader<'_>) -> Result<Self> {
         let start = r.position();
         let wrong_way = r.i32()?;
@@ -444,9 +452,9 @@ impl ProgressRecord {
         debug_assert_eq!(r.position(), start + PROGRESS_SIZE);
         Ok(Self {
             wrong_way,
-            status: status & 0xF,
+            status: status & 0x0F,
             rank: status >> 4,
-            lap: position & 0xF,
+            lap: position & 0x0F,
             sector: position >> 4,
             split_slot,
             lap_start,
@@ -458,8 +466,8 @@ impl ProgressRecord {
 
     fn write(&self, w: &mut Writer) {
         w.i32(self.wrong_way)
-            .u32(u32::from(self.status & 0xF | self.rank << 4))
-            .u32(u32::from(self.lap & 0xF | self.sector << 4))
+            .u32(u32::from(self.status & 0x0F | self.rank << 4))
+            .u32(u32::from(self.lap & 0x0F | self.sector << 4))
             .u32(self.split_slot)
             .fixed(self.lap_start)
             .fixed(self.sector_start);
@@ -625,14 +633,14 @@ impl ChampionshipSave {
         let racers = (0..state.racers()?)
             .map(|_| RacerRecord::read(&mut r))
             .collect::<Result<Vec<_>>>()?;
-        let mirrored = r.u16()?;
+        let directions = directions(r.u16()?);
         Ok(Self {
             name,
             state,
             setups,
             gearboxes,
             racers,
-            mirrored,
+            directions,
         })
     }
 
@@ -649,9 +657,27 @@ impl ChampionshipSave {
         for racer in &self.racers {
             racer.write(&mut w);
         }
-        w.u16(self.mirrored);
+        w.u16(mirror_mask(&self.directions));
         w.into_bytes()
     }
+}
+
+/// The races' directions of a mask: bit i, race i mirrored.
+fn directions(mask: u16) -> [TrackDirection; RACES] {
+    std::array::from_fn(|race| {
+        if mask & 1 << race == 0 {
+            TrackDirection::Forward
+        } else {
+            TrackDirection::Mirrored
+        }
+    })
+}
+
+/// The mask of the races' directions.
+fn mirror_mask(directions: &[TrackDirection; RACES]) -> u16 {
+    (0..RACES)
+        .filter(|&race| directions[race] == TrackDirection::Mirrored)
+        .fold(0, |mask, race| mask | 1 << race)
 }
 
 #[cfg(test)]
@@ -660,10 +686,10 @@ mod tests {
 
     fn sample() -> ChampionshipSave {
         let mark = MarkRecord {
-            zone: 0x10,
+            zone: Zone::FrontRight,
             glyph: b'=',
             level: 1,
-            place: 0x0400_0420,
+            place: 67_109_920,
         };
         let mut save = ChampionshipSave {
             name: "SPRING".to_owned(),
@@ -672,23 +698,27 @@ mod tests {
                 done: 3,
                 humans: 1,
                 computers: 1,
-                mode: 0x0A,
+                mode: 10,
                 laps: 3,
                 difficulty: 2,
                 damage: 2,
                 tracks: [-1; RACES],
             },
             gearboxes: [4, 2],
-            mirrored: 0b100,
+            directions: {
+                let mut directions = [TrackDirection::Forward; RACES];
+                directions[2] = TrackDirection::Mirrored;
+                directions
+            },
             ..ChampionshipSave::default()
         };
         save.state.tracks[..4].copy_from_slice(&[0, 1, 2, 3]);
         save.setups[0].stored[2] = true;
         save.setups[0].cars[2].settings.speed = 61;
         save.setups[0].cars[2].motor_curve[33] = Fixed::from_int(9);
-        assert_eq!(MarkRecord::pack_place((25, -47)), 0x0401_03B9);
+        assert_eq!(MarkRecord::pack_place((25, -47)), 67_175_353);
         let packed = MarkRecord {
-            place: 0x03F3_03E7,
+            place: 66_257_895,
             ..mark
         };
         assert_eq!(packed.point(), (11, -1));
@@ -732,7 +762,7 @@ mod tests {
         let bytes = save.to_bytes();
         let marks = 3 * 8;
         let expected = NAME_SIZE
-            + 0x68
+            + 104
             + PLAYERS * (CARS * SETUP_SIZE + CARS)
             + PLAYERS
             + 2 * RACER_SIZE

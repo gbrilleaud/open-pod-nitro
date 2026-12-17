@@ -4,16 +4,14 @@
 
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
-use open_pod_math::{Fixed, FixedVec3};
+use open_pod_math::FixedVec3;
 use open_pod_physics::{
-    Car, CollisionWorld, DamageMode, Difficulty, Hull, Input, box_extents, collide_all,
+    Car, CollisionWorld, DamageMode, Difficulty, Hull, Input, TICK_DT, box_extents, collide_all,
 };
 
 mod common;
 
 use common::{SLOW_TYRE, snapshot};
-
-const TICK_DT: Fixed = Fixed::from_raw(0x444);
 
 /// AV1 on the BELTANE grid with its hull and local damage, or `None` without game data.
 fn start() -> Option<(Car, CollisionWorld)> {
@@ -63,7 +61,7 @@ fn replay(trace: &[u8]) -> Option<usize> {
             .collect();
         if row > 0 {
             for (car, input) in cars.iter_mut().zip(inputs) {
-                car.tick(Input(u32::from(input[row])), &world, TICK_DT);
+                car.tick(Input::from_bits(u32::from(input[row])), &world, TICK_DT);
             }
             collide_all(&mut cars, &world, TICK_DT);
             touching += usize::from(cars[0].ext_force != FixedVec3::ZERO);

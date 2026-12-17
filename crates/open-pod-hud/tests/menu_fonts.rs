@@ -9,7 +9,7 @@ use open_pod_hud::{FontId, HudFonts};
 #[test]
 fn every_menu_font_finds_its_chapter() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping");
+        eprintln!("no game data: skipped");
         return;
     };
     let file = GameData::new(DirSource::new(root))

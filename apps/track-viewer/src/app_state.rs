@@ -202,7 +202,7 @@ impl AppState {
             Toggle::Wireframe => &mut self.wireframe,
             Toggle::Info => &mut self.info,
         };
-        *flag ^= true;
+        *flag = !*flag;
     }
 }
 

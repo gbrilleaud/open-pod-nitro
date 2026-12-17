@@ -3,28 +3,28 @@ use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::{Car, PARTS};
 
-/// Below this speed the lateral limit comes from the wheel load (`0xEA60`).
-const SLOW_SPEED: Fixed = Fixed::from_raw(0xEA60);
+/// Below this speed the lateral limit comes from the wheel load.
+const SLOW_SPEED: Fixed = Fixed::from_raw(60_000);
 /// Grip per terrain type: road, dirt, mud, grass, water, oil, ice, unused.
 const TERRAIN_GRIP: [i32; 16] = [
-    0x1_0000, 0xC350, 0x9C40, 0x61A8, 0, 0x3A98, 0x2710, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    65_536, 50_000, 40_000, 25_000, 0, 15_000, 10_000, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 /// Sine of the slip angle of peak grip, per axle.
-const SLIP_PEAK: Fixed = Fixed::from_raw(0x578E);
+const SLIP_PEAK: Fixed = Fixed::from_raw(22_414);
 /// Slip beyond the peak counts this much less.
-const SLIP_FLAT: Fixed = Fixed::from_raw(0x85FC);
+const SLIP_FLAT: Fixed = Fixed::from_raw(34_300);
 /// Slope below the peak.
-const SLIP_RISE: Fixed = Fixed::from_raw(0x8_8C92);
+const SLIP_RISE: Fixed = Fixed::from_raw(560_274);
 /// Slope above the peak.
-const SLIP_FALL: Fixed = Fixed::from_raw(0x2_5E45);
+const SLIP_FALL: Fixed = Fixed::from_raw(155_205);
 /// Slip that makes a light skid.
-const SKID_LIGHT: Fixed = Fixed::from_raw(0x4240);
+const SKID_LIGHT: Fixed = Fixed::from_raw(16_960);
 /// Slip that makes a hard skid.
-const SKID_HARD: Fixed = Fixed::from_raw(0x9470);
+const SKID_HARD: Fixed = Fixed::from_raw(38_000);
 /// The friction "circle": product limit of the two forces, shifted by 8.
-const FRICTION_PRODUCT: i32 = 0x1D_CD65;
+const FRICTION_PRODUCT: i32 = 1_953_125;
 /// The longitudinal limit it then gives.
-const FRICTION_NUMERATOR: Fixed = Fixed::from_raw(0x1DCD_6500);
+const FRICTION_NUMERATOR: Fixed = Fixed::from_raw(500_000_000);
 
 impl Car {
     /// Clips the wanted part forces to what the tyres transmit.

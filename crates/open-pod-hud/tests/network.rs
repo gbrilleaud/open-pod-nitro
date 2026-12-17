@@ -8,8 +8,7 @@ use open_pod_hud::{
 };
 use open_pod_math::Fixed;
 
-/// 1/60 s.
-const FRAME: Fixed = Fixed::from_raw(0x444);
+const FRAME: Fixed = open_pod_physics::TICK_DT;
 
 fn hud(seat: Seat) -> Option<Hud> {
     let data = GameData::new(DirSource::new(locate_data_dir(None)?));

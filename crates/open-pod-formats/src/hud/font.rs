@@ -9,14 +9,14 @@ use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey, Reader};
 use crate::common::TextureChapter;
 use crate::{AssetVariant, FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0x0FAE);
-const BLOCK_SIZE: usize = 0x4000;
+const KEY: PbdfKey = PbdfKey(4014);
+const BLOCK_SIZE: usize = 16_384;
 /// Pages are this many texels wide, palettised in every variant.
 const PAGE_SIZE: usize = 256;
 /// A glyph record: character, page, left, top, right, bottom.
 const GLYPH_SIZE: usize = 1 + 5 * 4;
 /// The RGB palette the menu fonts store before each chapter.
-const MENU_PALETTE_SIZE: usize = 0x300;
+const MENU_PALETTE_SIZE: usize = 768;
 
 /// Where a chapter's palette is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

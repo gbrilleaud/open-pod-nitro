@@ -8,11 +8,11 @@ use open_pod_physics::{
     Crossed, Race, RunKind, RunTimes, ghost_gaps, practice_gap, three_laps_gap,
 };
 
-use super::{Ending, Session};
+use super::{Ending, Session, StartMode};
 use crate::ghosts::GhostCar;
 
 impl Session {
-    /// Time Attack's gaps at a human's last crossing (block `0x20`): to the nearest ghost ahead and
+    /// Time Attack's gaps at a human's last crossing: to the nearest ghost ahead and
     /// behind in a ghost run, else to the records. Positive behind.
     fn attack_gaps(&self, race: &Race) -> (Option<RacerGap>, Option<RacerGap>) {
         let p = &race.progress;
@@ -108,7 +108,11 @@ impl Session {
         let lap_record = self.records.laps.first().map(|best| best.lap);
         let total_record = self.records.totals.first().map(|best| best.total);
         let car = &self.cars[racer];
-        let countdown = match self.countdown.number().filter(|_| !self.started) {
+        let countdown = match self
+            .countdown
+            .number()
+            .filter(|_| self.phase == StartMode::Countdown)
+        {
             Some(number) => Some(open_pod_hud::Countdown::Number(number)),
             None => (self.go_shown > 0).then_some(open_pod_hud::Countdown::Go),
         };

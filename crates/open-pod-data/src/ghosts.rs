@@ -73,7 +73,7 @@ pub fn ranked_with(ghosts: Vec<Sequence>, run: Sequence) -> (Vec<Sequence>, Opti
     (ghosts, rank)
 }
 
-/// Whether the session's own ghost is new (`0x2000`): its first run then becomes it.
+/// Whether the session's own ghost is new: its first run then becomes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnGhost {
     /// None yet: a timed run becomes it.

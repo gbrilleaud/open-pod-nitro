@@ -250,11 +250,11 @@ impl Client {
 mod tests {
     use super::*;
     use crate::discovery::Browser;
+    use crate::link::tests::LOOPBACK;
     use std::thread::sleep;
 
-    const LOOPBACK: &str = "127.0.0.1:0";
     /// The game data's digest.
-    const DATA: u64 = 0x5EED;
+    const DATA: u64 = 24_301;
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|&n| n.to_owned()).collect()

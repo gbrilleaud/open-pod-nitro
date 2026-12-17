@@ -156,10 +156,10 @@ mod tests {
 
     #[test]
     fn reads_little_endian_primitives() {
-        let mut r = Reader::new(&[1, 0, 0xFE, 0xFF, 0x78, 0x56, 0x34, 0x12]);
+        let mut r = Reader::new(&[1, 0, 254, 255, 120, 86, 52, 18]);
         assert_eq!(r.u16().unwrap(), 1);
         assert_eq!(r.i16().unwrap(), -2);
-        assert_eq!(r.u32().unwrap(), 0x1234_5678);
+        assert_eq!(r.u32().unwrap(), 305_419_896);
         assert_eq!(r.remaining(), 0);
     }
 
@@ -206,8 +206,8 @@ mod tests {
     #[test]
     fn fixed_vectors_and_strings() {
         let mut w = Writer::new();
-        w.i32(0x1_0000);
-        w.i32(-0x8000);
+        w.i32(65_536);
+        w.i32(-32_768);
         w.i32(0);
         w.bytes(b"sky.tga\0\0\0");
         let bytes = w.into_bytes();

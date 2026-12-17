@@ -4,9 +4,9 @@ use open_pod_math::{Fixed, FixedVec3};
 use crate::car::{CHASSIS, Car, WHEELS};
 
 /// Force limit of a spring.
-const SPRING_LIMIT: Fixed = Fixed::from_raw(0x7_A120);
+const SPRING_LIMIT: Fixed = Fixed::from_raw(500_000);
 /// Longest suspension integration step, 1/60 s.
-const MAX_STEP: i32 = 0x444;
+const MAX_STEP: i32 = 1092;
 
 impl Car {
     /// Spring and damper force per wheel.

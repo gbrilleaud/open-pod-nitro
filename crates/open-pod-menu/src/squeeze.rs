@@ -15,18 +15,19 @@
 use open_pod_formats::track::TrackDirection;
 
 use crate::dissolve::Preview;
+use crate::menu_id::MenuId;
 use open_pod_frame::{Part, SpriteDraw, SpriteMirror};
 
 /// The preview.
-const WIDTH: i32 = 0x120;
-const HEIGHT: i32 = 0xA7;
+const WIDTH: i32 = 288;
+const HEIGHT: i32 = 167;
 /// The steps: rows, columns.
-const ROW_STEP: i32 = 0xF;
-const COLUMN_STEP: i32 = 0x32;
+const ROW_STEP: i32 = 15;
+const COLUMN_STEP: i32 = 50;
 /// The strip's rows.
 const STRIP: i32 = 5;
 /// The new picture's strip samples its rows over 50 (`k·167/50`).
-const NEW_STRIP_SPREAD: i32 = 0x32;
+const NEW_STRIP_SPREAD: i32 = 50;
 
 /// Squeezing the old picture or growing the new one (1, −1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -201,7 +202,7 @@ impl crate::front_end::FrontEnd {
     /// The track menu's preview, one frame per 60 Hz frame passed: the chosen track and direction
     /// at once on entering (the init), a change squeezed (a box, a page, MIRROR).
     pub(crate) fn step_track_menu_preview(&mut self, elapsed_ms: u32) {
-        if self.menu_id() != crate::handlers::TRACKS {
+        if self.menu_id() != MenuId::Tracks {
             self.track_menu.preview = None;
             self.track_menu.ms = 0;
             return;
@@ -220,8 +221,8 @@ impl crate::front_end::FrontEnd {
     }
 
     /// The track menu's preview in option 42's place (mode 2).
-    pub(crate) fn track_menu_preview(&self, menu: i32) -> Vec<SpriteDraw> {
-        if menu != crate::handlers::TRACKS {
+    pub(crate) fn track_menu_preview(&self, menu: MenuId) -> Vec<SpriteDraw> {
+        if menu != MenuId::Tracks {
             return Vec::new();
         }
         let frame = self.option(crate::handlers::tracks::PREVIEW).frame;

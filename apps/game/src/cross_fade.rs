@@ -2,7 +2,7 @@
 //! The car menu's change of model: the newly chosen car fades in over one second while the one
 //! shown fades out; then it is shown.
 
-/// The fade's length, seconds (`0x10000` of the frame time's 16.16 seconds).
+/// The fade's length, seconds (`65_536` of the frame time's 16.16 seconds).
 pub(crate) const FADE_SECONDS: f32 = 1.0;
 
 /// The model shown and the one fading in.

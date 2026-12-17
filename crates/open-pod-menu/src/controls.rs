@@ -16,10 +16,11 @@ use open_pod_input::{Action, Bindings, Player, Source};
 
 use crate::control_texts::ControlTexts;
 use crate::front_end::FrontEnd;
-use crate::handlers::{Flow, HIDDEN, OPTIONS, SELECTABLE, SHOWN};
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
+use open_pod_formats::menu::OptionState;
 
-/// The controls screen.
-pub(crate) const CONTROLS: i32 = 13;
 /// The options menu's Controls button, which opened menu 11.
 const OPTIONS_CONTROLS: usize = 5;
 
@@ -32,36 +33,25 @@ pub const PLAYER_PICTURES: [(i32, i32); 4] = [
     (PLAYER_2, PICTURES_BASE + PLAYER_2),
     (PLAYER_2_BRIGHT, PICTURES_BASE + PLAYER_2_BRIGHT),
 ];
-const PICTURES_BASE: i32 = 0x1000;
+const PICTURES_BASE: i32 = 4096;
 /// Menu 11's checkbox pictures: dim, and bright as checked.
 const PLAYER_1: i32 = 72;
 const PLAYER_1_BRIGHT: i32 = 31;
 const PLAYER_2: i32 = 73;
 const PLAYER_2_BRIGHT: i32 = 32;
 
-const OC_PLAYER: u16 = 229;
-const INIT_CONFIG_CONTROLE: u16 = 230;
-const CC_BACK_PLAYER2: u16 = 231;
-const CC_BACK_OPTIONS: u16 = 232;
-const CC_ACCELERATE: u16 = 236;
-const CC_BRAKE: u16 = 237;
-const CC_GEAR_UP: u16 = 238;
-const CC_GEAR_DOWN: u16 = 239;
-const CC_TURN_LEFT: u16 = 240;
-const CC_TURN_RIGHT: u16 = 241;
-
 /// The functions run here.
-pub(crate) const FUNCTIONS: [u16; 10] = [
-    OC_PLAYER,
-    INIT_CONFIG_CONTROLE,
-    CC_BACK_PLAYER2,
-    CC_BACK_OPTIONS,
-    CC_ACCELERATE,
-    CC_BRAKE,
-    CC_GEAR_UP,
-    CC_GEAR_DOWN,
-    CC_TURN_LEFT,
-    CC_TURN_RIGHT,
+pub(crate) const FUNCTIONS: [Function; 10] = [
+    Function::ControlsPlayer,
+    Function::InitControls,
+    Function::ControlsSecondPlayerBack,
+    Function::ControlsBack,
+    Function::BindAccelerate,
+    Function::BindBrake,
+    Function::BindGearUp,
+    Function::BindGearDown,
+    Function::BindTurnLeft,
+    Function::BindTurnRight,
 ];
 
 /// Menu 13's options.
@@ -123,11 +113,11 @@ impl Default for ControlsScreen {
 /// Options' Controls opens menu 13, which gets the player button.
 pub(crate) fn install(front_end: &mut FrontEnd) {
     if let OptionKind::SubMenuImage { menu, .. } =
-        &mut front_end.menu_mut(OPTIONS).options[OPTIONS_CONTROLS].kind
+        &mut front_end.menu_mut(MenuId::Options).options[OPTIONS_CONTROLS].kind
     {
-        *menu = CONTROLS;
+        *menu = MenuId::Controls.id();
     }
-    let screen = front_end.menu_mut(CONTROLS);
+    let screen = front_end.menu_mut(MenuId::Controls);
     let activate_sound = screen.options[options::ACTIONS[0]].activate_sound;
     screen.options.push(MenuOption {
         frame: PLAYER_FRAME,
@@ -144,9 +134,9 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
             left: options::PLAYER as i16,
             right: options::BACK as i16,
         },
-        activate: OC_PLAYER,
+        activate: Function::ControlsPlayer.id(),
         repeats: false,
-        state: SELECTABLE,
+        state: OptionState::Selectable,
         kind: OptionKind::Image {
             images: player_images(Player::One),
         },
@@ -167,14 +157,14 @@ const fn player_images(player: Player) -> [i32; 3] {
 }
 
 /// The action an action button's function binds.
-const fn action(function: u16) -> Option<Action> {
+const fn action(function: Function) -> Option<Action> {
     Some(match function {
-        CC_ACCELERATE => Action::Accelerate,
-        CC_BRAKE => Action::Brake,
-        CC_GEAR_UP => Action::GearUp,
-        CC_GEAR_DOWN => Action::GearDown,
-        CC_TURN_LEFT => Action::TurnLeft,
-        CC_TURN_RIGHT => Action::TurnRight,
+        Function::BindAccelerate => Action::Accelerate,
+        Function::BindBrake => Action::Brake,
+        Function::BindGearUp => Action::GearUp,
+        Function::BindGearDown => Action::GearDown,
+        Function::BindTurnLeft => Action::TurnLeft,
+        Function::BindTurnRight => Action::TurnRight,
         _ => return None,
     })
 }
@@ -225,28 +215,28 @@ impl FrontEnd {
         self.controls.kept.take()
     }
 
-    pub(crate) fn run_controls(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_controls(&mut self, function: Function) -> Option<Flow> {
         if let Some(action) = action(function) {
             self.controls.capturing = Some(action);
             self.show_controls();
             return Some(Flow::Handled);
         }
         match function {
-            INIT_CONFIG_CONTROLE => self.init_controls(),
-            OC_PLAYER => {
+            Function::InitControls => self.init_controls(),
+            Function::ControlsPlayer => {
                 self.controls.player = match self.controls.player {
                     Player::One => Player::Two,
                     Player::Two => Player::One,
                 };
                 self.show_controls();
             }
-            CC_BACK_OPTIONS => {
+            Function::ControlsBack => {
                 let screen = &mut self.controls;
                 screen.bindings = screen.editing.clone();
                 screen.kept = Some(screen.bindings.clone());
                 self.back();
             }
-            CC_BACK_PLAYER2 => self.back(),
+            Function::ControlsSecondPlayerBack => self.back(),
             _ => return None,
         }
         Some(Flow::Handled)
@@ -260,13 +250,13 @@ impl FrontEnd {
         screen.player = Player::One;
         screen.capturing = None;
         for option in options::PORTS {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
         for option in options::ACTIONS {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         for option in options::ROWS {
-            self.set_state(option, SHOWN);
+            self.set_state(option, OptionState::Shown);
         }
         // Around: Accelerate up to the player button, Back left to it.
         self.option_mut(options::ACTIONS[0]).links.up = options::PLAYER as i16;
@@ -310,8 +300,8 @@ impl FrontEnd {
         } else {
             (options::KEYBOARD_PICTURE, options::PAD_PICTURE)
         };
-        self.set_state(shown, SHOWN);
-        self.set_state(hidden, HIDDEN);
-        self.set_state(options::WHEEL_PICTURE, HIDDEN);
+        self.set_state(shown, OptionState::Shown);
+        self.set_state(hidden, OptionState::Hidden);
+        self.set_state(options::WHEEL_PICTURE, OptionState::Hidden);
     }
 }

@@ -15,15 +15,15 @@ use open_pod_physics::Gearbox;
 use crate::choice::{Catalog, Outcome, Settings, Start};
 use crate::edit::{Edit, EditKey, Ending};
 use crate::focus::Animation;
+use crate::function::Function;
 use crate::ghost_menu::GhostMenu;
-use crate::handlers::{Flow, Function, SELECTABLE};
+use crate::handlers::Flow;
 use crate::help::Help;
+use crate::menu_id::MenuId;
 use crate::results::{RaceResults, ResultTexts};
 use crate::setups::SlotMode;
 use crate::time_attack::GameMode;
 
-/// The main menu: Escape there asks to quit.
-pub(crate) const TOP_MENU: i32 = 0;
 /// An edit box without a cursor.
 const NO_CURSOR: i32 = -1;
 /// Poly variables (Syroot's `PolyVarId`).
@@ -147,11 +147,11 @@ pub(crate) struct TrackMenuPreview {
 /// The front end.
 pub struct FrontEnd {
     pub(crate) menus: Vec<Menu>,
-    pub(crate) by_id: HashMap<i32, usize>,
-    exit_menu: i32,
-    pause_menu: i32,
+    pub(crate) by_id: HashMap<MenuId, usize>,
+    exit_menu: MenuId,
+    pause_menu: MenuId,
     /// The menu Escape leaves the loop from: the main menu, or the pause menu during a race.
-    pub(crate) top: i32,
+    pub(crate) top: MenuId,
     /// The menu shown before the pause.
     resume_to: usize,
     /// Which quit the pause's question is about.
@@ -260,15 +260,15 @@ impl FrontEnd {
             .menus
             .iter()
             .enumerate()
-            .map(|(place, menu)| (i32::from(menu.id), place))
+            .map(|(place, menu)| (MenuId::from(i32::from(menu.id)), place))
             .collect();
         let setups: Vec<CarSettings> = catalog.cars.iter().map(|car| car.defaults).collect();
         let mut front_end = Self {
             menus: file.menus.clone(),
             by_id,
-            exit_menu: file.exit_menu,
-            pause_menu: file.pause_menu,
-            top: TOP_MENU,
+            exit_menu: MenuId::from(file.exit_menu),
+            pause_menu: MenuId::from(file.pause_menu),
+            top: MenuId::Main,
             resume_to: 0,
             quitting: Quit::MainMenu,
             fonts,
@@ -331,14 +331,14 @@ impl FrontEnd {
         crate::multi_player::install(&mut front_end);
         crate::sessions::install(&mut front_end);
         crate::net_lobby::install(&mut front_end);
-        front_end.enter(TOP_MENU);
+        front_end.enter(MenuId::Main);
         front_end
     }
 
     /// The id of the menu shown.
     #[must_use]
-    pub fn menu_id(&self) -> i32 {
-        i32::from(self.menus[self.current].id)
+    pub fn menu_id(&self) -> MenuId {
+        MenuId::from(i32::from(self.menus[self.current].id))
     }
 
     /// The results screen's texts (`DIC_MNU`'s `ENDRACE`).
@@ -361,21 +361,21 @@ impl FrontEnd {
 
     /// Back to the race.
     pub(crate) fn resume(&mut self) -> Outcome {
-        self.top = TOP_MENU;
+        self.top = MenuId::Main;
         self.current = self.resume_to;
         Outcome::Resume
     }
 
     /// The pause is on.
     pub(crate) fn paused(&self) -> bool {
-        self.top != TOP_MENU
+        self.top != MenuId::Main
     }
 
     /// The race given up, for a menu: the main menu (`BACK_TO_MAIN_MENU`, mode 3) or Time
     /// Attack's (mode 7).
-    pub(crate) fn end_race(&mut self, menu: i32) -> Outcome {
+    pub(crate) fn end_race(&mut self, menu: MenuId) -> Outcome {
         self.test_driving = false;
-        self.top = TOP_MENU;
+        self.top = MenuId::Main;
         self.enter(menu);
         Outcome::EndRace
     }
@@ -387,7 +387,7 @@ impl FrontEnd {
         self.input.next_input = NextInput::Dropped;
         // A test drive goes back to the setup screen.
         if std::mem::take(&mut self.test_driving) {
-            self.enter(crate::handlers::SETUP);
+            self.enter(MenuId::Setup);
             return;
         }
         self.forget_track_records();
@@ -401,7 +401,7 @@ impl FrontEnd {
                 self.championship_results();
                 return;
             }
-            let menu = self.results_menu().unwrap_or(crate::handlers::RESULTS);
+            let menu = self.results_menu().unwrap_or(MenuId::Results);
             self.enter(menu);
         }
     }
@@ -410,7 +410,7 @@ impl FrontEnd {
     pub fn after_demo(&mut self) {
         self.input.press = None;
         self.input.next_input = NextInput::Dropped;
-        self.enter(TOP_MENU);
+        self.enter(MenuId::Main);
         self.attract.back();
     }
 
@@ -622,7 +622,7 @@ impl FrontEnd {
 
     /// Opens a menu: its init function runs, then the focus goes to its first option. Menus the
     /// port has not taken over stay closed.
-    pub(crate) fn enter(&mut self, id: i32) {
+    pub(crate) fn enter(&mut self, id: MenuId) {
         let Some(&place) = self.by_id.get(&id) else {
             return;
         };
@@ -631,12 +631,12 @@ impl FrontEnd {
         }
         self.current = place;
         if let Some(init) = self.menus[place].init {
-            self.run(Function(init));
+            self.run(Function::from(init));
         }
         let states = self.menus[place].options.iter().map(|option| option.state);
         self.focus = crate::handlers::first_focus(id, states);
         // A list being made starts on Back.
-        if id == crate::handlers::TRACKS && self.listing() {
+        if id == MenuId::Tracks && self.listing() {
             self.focus = crate::handlers::tracks::BACK;
         }
         // Link 999 leads back to the first focus until it moves.
@@ -646,7 +646,7 @@ impl FrontEnd {
     /// Back to the menu the current one was opened from (`MENU_PREC`).
     pub(crate) fn back(&mut self) {
         let previous = self.menus[self.current].previous;
-        self.enter(previous);
+        self.enter(MenuId::from(previous));
     }
 
     pub(crate) fn option(&self, index: usize) -> &MenuOption {
@@ -658,18 +658,19 @@ impl FrontEnd {
     }
 
     /// Testing: opens a menu at once, as if chosen.
-    pub fn open(&mut self, menu: i32) {
+    pub fn open(&mut self, menu: MenuId) {
         self.enter(menu);
     }
 
     /// A menu the port adds.
     pub(crate) fn add_menu(&mut self, menu: Menu) {
-        self.by_id.insert(i32::from(menu.id), self.menus.len());
+        self.by_id
+            .insert(MenuId::from(i32::from(menu.id)), self.menus.len());
         self.menus.push(menu);
     }
 
     /// A menu by id; it exists in every shipped file.
-    pub(crate) fn menu_mut(&mut self, id: i32) -> &mut Menu {
+    pub(crate) fn menu_mut(&mut self, id: MenuId) -> &mut Menu {
         let place = self.by_id[&id];
         &mut self.menus[place]
     }
@@ -692,7 +693,7 @@ impl FrontEnd {
         let options = &self.menus[self.current].options;
         if let Some(at) = options
             .iter()
-            .position(|option| option.state >= SELECTABLE && self.inside(&option.frame))
+            .position(|option| option.state.is_selectable() && self.inside(&option.frame))
         {
             self.focus_on(at);
         }
@@ -701,11 +702,11 @@ impl FrontEnd {
     /// Runs the focused option: its function, then, for a menu button, its menu.
     pub(crate) fn activate(&mut self) -> Option<Outcome> {
         let option = self.option(self.focus);
-        if option.state <= 0 {
+        if !option.state.is_selectable() {
             return None;
         }
         let sound = u16::try_from(option.activate_sound).ok();
-        let function = match &option.kind {
+        let function = Function::from(match &option.kind {
             // The value's function, as the draw sets it.
             OptionKind::Poly(poly) => {
                 let value = self.poly[poly_variable(poly.variable)];
@@ -715,9 +716,11 @@ impl FrontEnd {
                     .map_or(option.activate, |v| v.function)
             }
             _ => option.activate,
-        };
+        });
         let target = match option.kind {
-            OptionKind::SubMenu { menu } | OptionKind::SubMenuImage { menu, .. } => Some(menu),
+            OptionKind::SubMenu { menu } | OptionKind::SubMenuImage { menu, .. } => {
+                Some(MenuId::from(menu))
+            }
             _ => None,
         };
         // Its sound first, non-positional; −1 for none.
@@ -726,14 +729,14 @@ impl FrontEnd {
             return None;
         }
 
-        match self.run(Function(function)) {
+        match self.run(function) {
             Flow::Outcome(outcome) => Some(outcome),
             Flow::Handled => None,
             Flow::Continue => {
                 if let Some(menu) = target.filter(|&menu| crate::handlers::ported_menu(menu)) {
                     if menu != self.top {
                         let current = self.menu_id();
-                        self.menu_mut(menu).previous = current;
+                        self.menu_mut(menu).previous = current.id();
                     }
                     self.enter(menu);
                 }
@@ -751,7 +754,7 @@ impl FrontEnd {
             return None;
         }
         // The car swap keeps its lists either way *(the game's Escape leaves them unsaved)*.
-        if self.menu_id() == crate::car_swap::CAR_SWAP {
+        if self.menu_id() == MenuId::CarSwap {
             self.leave_car_swap();
             return None;
         }
@@ -763,7 +766,7 @@ impl FrontEnd {
             return Some(self.resume());
         }
         let exit = self.exit_menu;
-        self.menu_mut(exit).previous = TOP_MENU;
+        self.menu_mut(exit).previous = MenuId::Main.id();
         self.enter(exit);
         None
     }

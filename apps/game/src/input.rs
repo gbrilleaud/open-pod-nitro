@@ -15,7 +15,7 @@ const RESPAWN_KEYS: [Option<KeyboardKey>; 2] = [Some(KeyboardKey::KEY_BACKSPACE)
 
 /// A camera key's move per tick: the original's 0.1 a frame as at 30 frames a second *(port: a
 /// rate; the original's follows the frame rate)*.
-const NUDGE_STEP: Fixed = Fixed::from_raw(0x1999 / 2);
+const NUDGE_STEP: Fixed = Fixed::from_raw(6553 / 2);
 
 /// The view keys with Ctrl, read by key position as the original's `DirectInput` codes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

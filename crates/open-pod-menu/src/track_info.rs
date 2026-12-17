@@ -19,17 +19,17 @@ use open_pod_math::Fixed;
 use open_pod_physics::{Difficulty, RunKind};
 
 use crate::front_end::FrontEnd;
-use crate::handlers::TRACKS;
+use crate::menu_id::MenuId;
 use crate::results::FONT;
 use crate::time_attack::GameMode;
 use open_pod_frame::TextDraw;
 
 /// The lines' column and rows: the middles of their boxes.
-const CENTRE_X: i32 = (50 + 235) >> 1;
-const LENGTH_LINE: i32 = (0x69 + 0x7D) >> 1;
-const LAPS_LINE: i32 = (0x82 + 0x96) >> 1;
-const TOTAL_LINE: i32 = (0x9B + 0xAF) >> 1;
-const LAP_LINE: i32 = (0xB4 + 0xC8) >> 1;
+const CENTRE_X: i32 = i32::midpoint(50, 235);
+const LENGTH_LINE: i32 = i32::midpoint(105, 125);
+const LAPS_LINE: i32 = i32::midpoint(130, 150);
+const TOTAL_LINE: i32 = i32::midpoint(155, 175);
+const LAP_LINE: i32 = i32::midpoint(180, 200);
 /// A label's separator.
 const SEPARATOR: &str = ": ";
 /// The length keeps two decimals, cut, not rounded: 4.823125 → `4.82`.
@@ -96,7 +96,7 @@ impl FrontEnd {
 
     /// The records the track menu waits for, once per track, direction and run.
     pub fn track_records_wanted(&mut self) -> Option<TrackRecordsRequest> {
-        if self.menu_id() != TRACKS {
+        if self.menu_id() != MenuId::Tracks {
             return None;
         }
         let request = TrackRecordsRequest {
@@ -130,8 +130,8 @@ impl FrontEnd {
 
     /// The info lines on the track menu: the length; in a single race the laps and the best
     /// race; the best lap.
-    pub(crate) fn track_info_texts(&self, menu: i32) -> Vec<TextDraw> {
-        if menu != TRACKS {
+    pub(crate) fn track_info_texts(&self, menu: MenuId) -> Vec<TextDraw> {
+        if menu != MenuId::Tracks {
             return Vec::new();
         }
         let info = &self.track_info;
@@ -159,8 +159,8 @@ impl FrontEnd {
                 TextDraw {
                     font: FONT,
                     size: TextSize::Full,
-                    x: CENTRE_X - (width >> 1),
-                    y: line + (height >> 1),
+                    x: CENTRE_X - width / 2,
+                    y: line + height / 2,
                     text,
                 }
             })

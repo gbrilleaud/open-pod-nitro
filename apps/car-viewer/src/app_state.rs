@@ -70,11 +70,11 @@ impl AppState {
                     RenderProfile::Glide => RenderProfile::Software,
                 };
             }
-            Command::ToggleWheels => self.scene.wheels ^= true,
-            Command::ToggleShadow => self.scene.shadow ^= true,
-            Command::ToggleWireframe => self.wireframe ^= true,
-            Command::ToggleGrid => self.grid ^= true,
-            Command::ToggleInfo => self.info ^= true,
+            Command::ToggleWheels => self.scene.wheels = !self.scene.wheels,
+            Command::ToggleShadow => self.scene.shadow = !self.scene.shadow,
+            Command::ToggleWireframe => self.wireframe = !self.wireframe,
+            Command::ToggleGrid => self.grid = !self.grid,
+            Command::ToggleInfo => self.info = !self.info,
             Command::ResetCamera => self.camera = self.home_camera,
             Command::Orbit { yaw, pitch } => self.camera.orbit(yaw, pitch),
             Command::Pan { x, y } => self.camera.pan(x, y),

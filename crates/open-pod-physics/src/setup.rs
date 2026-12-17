@@ -125,7 +125,7 @@ const CURVE_LEN: usize = 64;
 const PERCENT: f64 = 0.01;
 /// Top speed base and its share of the speed setting, whole units.
 const SPEED_BASE: i32 = 150;
-/// Numerator of the highest gear's ratio per wheel radius (`0x8CA`).
+/// Numerator of the highest gear's ratio per wheel radius.
 const RATIO_NUMERATOR: i32 = 2250;
 /// The first gear is this many times the sixth.
 const GEAR_STEPS: i32 = 6;
@@ -144,10 +144,10 @@ const LOWEST_RPM: i32 = -5;
 const PEAK_BASE: i32 = 500;
 const PEAK_PER_PERCENT: i32 = 1500;
 /// Steps through a Bézier parameter from 0 to 1.
-const CURVE_STEP: usize = 0x40;
-/// Torque scale and divisor (`0x6666`).
+const CURVE_STEP: usize = 64;
+/// Torque scale and divisor.
 const TORQUE_FACTOR: i32 = 7;
-const TORQUE_DIVISOR: i64 = 0x6666;
+const TORQUE_DIVISOR: i64 = 26_214;
 /// Return rate of the steering: 7.0.
 const STEER_RECALL: Fixed = Fixed::from_int(7);
 
@@ -271,7 +271,7 @@ fn gear_ratios(radius: Fixed, speed: i32, difficulty: Difficulty) -> [Fixed; 6] 
     [first, first / 2, first / 3, first / 4, first / 5, sixth].map(Fixed::from_raw)
 }
 
-/// The motor curve's points as the game keeps them in the stored setup (+0x15C), RPM and
+/// The motor curve's points as the game keeps them in the stored setup, RPM and
 /// torque: the segments' ends and control points, in the game's order.
 #[must_use]
 pub fn curve_points(accelerate: i32) -> [(i32, i32); 7] {
@@ -311,8 +311,8 @@ fn motor_curve(accelerate: i32, sixth: Fixed, radius: Fixed) -> Vec<Fixed> {
     ];
     let mut curve = vec![Fixed::ZERO; CURVE_LEN];
     for segment in segments {
-        for t in (0..0x1_0000).step_by(CURVE_STEP) {
-            let u = 0x1_0000 - t;
+        for t in (0..65_536).step_by(CURVE_STEP) {
+            let u = 65_536 - t;
             let u2 = mul(u, u);
             let u3 = mul(u, u2);
             let t2 = mul(t, t);

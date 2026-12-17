@@ -52,6 +52,7 @@ pub use ghost::{FRAME_STEP, GhostError, GhostFrame, GhostRecorder, GhostReplay};
 pub use graph::{Graph, GraphPosition};
 pub use input::{AnalogControls, Axis, Input};
 pub use objects::{NormalRef, Plane, Sphere, TrackObject, TrackObjects};
+pub use open_pod_formats::car::Gear;
 pub use race::{
     DEFAULT_LAPS, Gap, Progress, Race, RaceMessage, RankView, Ranking, RunKind, Way, gap,
     gap_to_ahead,

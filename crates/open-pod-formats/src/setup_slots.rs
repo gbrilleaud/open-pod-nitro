@@ -3,7 +3,7 @@
 //! ```text
 //! slot[5]
 //!   int32 length                  of the name with its NUL
-//!   u8    name[length]            first byte ^ (0xAD + 45·slot), each next ^ (previous − 3)
+//!   u8    name[length]            first byte ^ (173 + 45·slot), each next ^ (previous − 3)
 //!   u8    empty                   1: nothing saved
 //!   int32 w[5]                    w0 = v0 ^ K0, wi = ((v(i−1) ^ K(i−1)) − vi) ^ Ki
 //! int32 checksum                  (sum of all values) ^ K4
@@ -16,17 +16,17 @@ pub const SLOTS: usize = 5;
 /// The name of an empty slot.
 pub const EMPTY_NAME: &str = "...";
 /// A name must be shorter than this to be read.
-const LONGEST_NAME: usize = 0x10;
+const LONGEST_NAME: usize = 16;
 /// The values' keys, accelerate to speed.
 const KEYS: [u32; 5] = [
-    0x1B37_EFE3,
-    0x345C_BE08,
-    0xFC40_5A6C,
-    0xADFF_DDB3,
-    0xDA27_FE18,
+    456_650_723,
+    878_493_192,
+    4_232_075_884,
+    2_919_226_803,
+    3_660_054_040,
 ];
 /// The first name byte's key, and its step per slot.
-const NAME_KEY: u8 = 0xAD;
+const NAME_KEY: u8 = 173;
 const NAME_KEY_STEP: u8 = 45;
 
 /// A saved setup.
@@ -224,7 +224,7 @@ mod real {
             "/../../../context/POD2_0_GOG/DATA/Params/shivan.prb"
         );
         let Ok(bytes) = std::fs::read(path) else {
-            eprintln!("no example file; skipping");
+            eprintln!("no example file: skipped");
             return;
         };
         let slots = SetupSlots::parse(&bytes);

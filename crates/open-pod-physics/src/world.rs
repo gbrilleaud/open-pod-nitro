@@ -8,11 +8,11 @@ use crate::graph::Graph;
 use crate::setup::Difficulty;
 
 /// Distance tested beyond the radius before the exact test.
-pub(crate) const BOUNDS_MARGIN: Fixed = Fixed::from_raw(0x2_49F0);
+pub(crate) const BOUNDS_MARGIN: Fixed = Fixed::from_raw(150_000);
 /// A sphere this far behind a face no longer touches it.
-const BEHIND_LIMIT: Fixed = Fixed::from_raw(-0x2_49F0);
+const BEHIND_LIMIT: Fixed = Fixed::from_raw(-150_000);
 /// The zero-normal threshold of a generated normal.
-const SMALL_NORMAL: i32 = 0x2D5;
+const SMALL_NORMAL: i32 = 725;
 /// The loader widens every sector's box below the file's, and above.
 const BOX_BELOW: Fixed = Fixed::from_int(2);
 const BOX_ABOVE: Fixed = Fixed::from_int(10);

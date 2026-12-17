@@ -19,7 +19,7 @@ const UV_SPACE: f32 = 256.0;
 /// colours of untextured faces come from vertex colours multiplied with white.
 ///
 /// Every texel is opaque. The game keys out black texels only on faces with the "transparent"
-/// property bit (`0x100`), and no car face sets it.
+/// property bit (`256`), and no car face sets it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextureAtlas {
     image: RgbaImage,
@@ -164,7 +164,7 @@ mod tests {
     /// The extra page stands after the chapter's, scaled to their size.
     #[test]
     fn an_extra_page_comes_last_at_the_pages_size() {
-        let extra = chapter(ColorFormat::Rgb565, vec![vec![0x00, 0xF8, 0, 0]], 1);
+        let extra = chapter(ColorFormat::Rgb565, vec![vec![0, 248, 0, 0]], 1);
         let atlas = TextureAtlas::with_page(
             Some(&chapter(ColorFormat::Rgb565, vec![vec![0; 8]], 2)),
             &extra,
@@ -179,7 +179,7 @@ mod tests {
     fn rgb565_pages_are_decoded() {
         let atlas = TextureAtlas::from_chapter(Some(&chapter(
             ColorFormat::Rgb565,
-            vec![vec![0x00, 0xF8, 0, 0]],
+            vec![vec![0, 248, 0, 0]],
             1,
         )));
         assert_eq!(atlas.image().get(0, 0), [255, 0, 0, 255]);

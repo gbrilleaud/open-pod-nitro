@@ -7,11 +7,11 @@ use crate::input::Input;
 /// Rear-left wheel, whose slide the assist watches.
 const REAR_LEFT: usize = 3;
 /// Lateral speed from which the assist looks at the slide.
-const SLIDE_SPEED: Fixed = Fixed::from_raw(0xBB80);
+const SLIDE_SPEED: Fixed = Fixed::from_raw(48_000);
 /// Total speed from which the assist acts.
-const ASSIST_SPEED: Fixed = Fixed::from_raw(0x8_0000);
+const ASSIST_SPEED: Fixed = Fixed::from_int(8);
 /// Slide (sine of its angle) from which the assist acts.
-const ASSIST_SLIDE: Fixed = Fixed::from_raw(0x1770);
+const ASSIST_SLIDE: Fixed = Fixed::from_raw(6000);
 
 /// The counter-steer assist's state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

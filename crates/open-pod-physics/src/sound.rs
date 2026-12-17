@@ -4,10 +4,10 @@ use open_pod_math::Fixed;
 use crate::car::{CHASSIS, Car, WHEELS};
 
 /// Suspension speeds of a hard and a soft landing.
-const HARD_LANDING: Fixed = Fixed::from_raw(0x20_0B20);
-const SOFT_LANDING: Fixed = Fixed::from_raw(0x10_C8E0);
+const HARD_LANDING: Fixed = Fixed::from_raw(2_100_000);
+const SOFT_LANDING: Fixed = Fixed::from_raw(1_100_000);
 /// Wall impulses above this sound.
-const HIT_THRESHOLD: Fixed = Fixed::from_raw(0x1_0000);
+const HIT_THRESHOLD: Fixed = Fixed::from_int(1);
 /// How the delay of the squeal rises while rolling, and where it stops.
 const SQUEAL_DELAY_LIMIT: u8 = 2;
 const SQUEAL_DELAY_STEP: u8 = 2;
@@ -41,7 +41,7 @@ pub enum CarSoundEvent {
     DecelerateStop,
 }
 
-/// Which of the throttle's sounds was started last (`+0x4F9`, bits 2 and 4).
+/// Which of the throttle's sounds was started last (bits 2 and 4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum ThrottleSound {
     #[default]
@@ -50,7 +50,7 @@ enum ThrottleSound {
     Decelerate,
 }
 
-/// Which sounds run (`+0x4F9`), and the delay of the brake squeal (`+0x4F8`).
+/// Which sounds run, and the delay of the brake squeal.
 #[derive(Clone, Copy, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // One flag per sound, as in the game's flag byte.
 pub(crate) struct SoundState {
@@ -61,7 +61,7 @@ pub(crate) struct SoundState {
     airborne: bool,
     /// A wall's hit has sounded: the next needs a pause between them.
     hit: bool,
-    /// Likewise a car's (`0x20`).
+    /// Likewise a car's.
     pub(crate) car_hit: bool,
     throttle: ThrottleSound,
 }

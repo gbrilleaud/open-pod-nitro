@@ -5,6 +5,7 @@
 use open_pod_data::Language;
 
 use crate::graphics_settings::{CarView, FrameRate, Style, VSync, WindowMode};
+
 use crate::{Resolution, Split};
 
 /// A screen's or a row's words.

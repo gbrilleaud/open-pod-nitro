@@ -19,11 +19,11 @@ use open_pod_frame::{Part, SpriteDraw, SpriteMirror};
 use open_pod_math::Rand;
 
 /// The preview: 288×167.
-const PICTURE: (i32, i32) = (0x120, 0xA7);
+const PICTURE: (i32, i32) = (288, 167);
 /// The blocks' side, and the grid: 97 columns (the last one empty) by 56 rows.
 const BLOCK: i32 = 3;
-const COLUMNS: i32 = 0x61;
-const ROWS: i32 = 0x38;
+const COLUMNS: i32 = 97;
+const ROWS: i32 = 56;
 /// The floor stands this far above the option's bottom.
 const FLOOR_GAP: i32 = 4;
 /// The speeds: `2·(rand % spread) + least`.
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn the_first_preview_comes_at_once() {
         let mut dissolve = Dissolve::new(FRAME);
-        assert_eq!(dissolve.blocks.len(), 0x1538);
+        assert_eq!(dissolve.blocks.len(), 5432);
         assert_eq!(dissolve.floor, 320);
         dissolve.show(preview(2), Change::AtOnce);
         let sprites = dissolve.sprites(|t| t as i32);
@@ -310,7 +310,7 @@ mod tests {
         dissolve.step(&mut random);
         let first = dissolve.sprites(|t| t as i32);
         assert!(first.iter().all(|s| s.id == 1 && s.part.is_some()));
-        assert!(first.len() < 0x1538, "the fastest are gone");
+        assert!(first.len() < 5432, "the fastest are gone");
 
         let mut frames = 1;
         let mut saw_new = false;
@@ -349,6 +349,6 @@ mod tests {
             .find(|s| s.x == 188)
             .expect("a block of the first column");
         assert_eq!(left.mirror, SpriteMirror::Horizontal);
-        assert_eq!(left.part.map(|p| p.x), Some(0x120 - BLOCK));
+        assert_eq!(left.part.map(|p| p.x), Some(288 - BLOCK));
     }
 }

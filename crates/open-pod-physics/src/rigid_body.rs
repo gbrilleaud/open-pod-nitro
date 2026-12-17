@@ -5,31 +5,31 @@ use crate::car::{Car, PARTS, WHEELS};
 use crate::input::Input;
 
 /// Share of the yaw torque removed.
-const YAW_TORQUE_REMOVED: Fixed = Fixed::from_raw(0xF000);
+const YAW_TORQUE_REMOVED: Fixed = Fixed::from_raw(61_440);
 /// Largest angular speed per axis.
-const MAX_OMEGA: Fixed = Fixed::from_raw(0x2_49F0);
+const MAX_OMEGA: Fixed = Fixed::from_raw(150_000);
 /// Limit of each velocity component for the kinematic yaw.
-const KINEMATIC_SPEED: Fixed = Fixed::from_raw(0xA_0000);
+const KINEMATIC_SPEED: Fixed = Fixed::from_int(10);
 /// Wall normals this flat count for the kinematic yaw.
-const FLAT_WALL: i32 = 0x8000;
+const FLAT_WALL: i32 = 32_768;
 /// Air time before the air handling starts, in ticks.
 const AIR_DAMPING_AFTER: i32 = 2;
 /// Air time before the nose follows the flight path, in ticks.
 const AIR_NOSE_AFTER: i32 = 4;
 /// Angular damping in the air.
-const AIR_DAMPING: Fixed = Fixed::from_raw(0xFFFC_8000_u32 as i32);
+const AIR_DAMPING: Fixed = Fixed::from_raw(-229_376);
 /// How fast the nose turns into the flight path.
-const AIR_NOSE_RATE: Fixed = Fixed::from_raw(0xFFFE_F852_u32 as i32);
+const AIR_NOSE_RATE: Fixed = Fixed::from_raw(-67_502);
 /// Speed (sum of components) for the nose to follow.
-const AIR_NOSE_SPEED: i32 = 0x5_0000;
+const AIR_NOSE_SPEED: i32 = 327_680;
 /// Speed (sum of components) for air steering.
-const AIR_STEER_SPEED: i32 = 0x1E_0000;
+const AIR_STEER_SPEED: i32 = 1_966_080;
 /// Strength of air steering.
-const AIR_STEER: Fixed = Fixed::from_raw(0x5A_0000);
+const AIR_STEER: Fixed = Fixed::from_int(90);
 /// Beyond this the axes are made orthogonal again.
-const ORTHOGONAL_LIMIT: Fixed = Fixed::from_raw(0x64);
+const ORTHOGONAL_LIMIT: Fixed = Fixed::from_raw(100);
 /// Air time when no part has been on the ground: a large start value.
-const AIR_TIME_START: i32 = 0xF_4240;
+const AIR_TIME_START: i32 = 1_000_000;
 
 fn manhattan(v: FixedVec3) -> i32 {
     v.x.raw()

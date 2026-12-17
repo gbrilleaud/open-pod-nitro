@@ -7,13 +7,14 @@
 //! countdown → elements by id → time panel → wrong way
 //! ```
 
+use open_pod_formats::car::{Gear, Zone};
 use open_pod_formats::hud::{ElementClass, Layout, LayoutRecord};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::fonts::{FontId, HudFonts, TextSize};
 use crate::map::{LineDraw, MapPlayer, TrackMap};
 use crate::message::{self, Tick, TimedMessage};
-use crate::state::{Countdown, DamageMark, DrivingLines, HudState, Players, REVERSE, Racer, Run};
+use crate::state::{Countdown, DamageMark, DrivingLines, HudState, Players, Racer, Run};
 
 mod attack;
 mod debug;
@@ -97,22 +98,22 @@ pub struct ModeWord(pub u32);
 
 impl ModeWord {
     /// A single race.
-    pub const SINGLE_RACE: Self = Self(0x1 | 0x8);
+    pub const SINGLE_RACE: Self = Self(1 | 8);
     /// Time Attack over laps, with the own-ghost bits GO sets.
-    pub const THREE_LAPS: Self = Self(0xA014);
+    pub const THREE_LAPS: Self = Self(40_980);
     /// Free practice, with the same bits.
-    pub const FREE_PRACTICE: Self = Self(0xA214);
+    pub const FREE_PRACTICE: Self = Self(41_492);
     /// Ghosts, the own ghost's first run.
-    pub const OWN_GHOST_FIRST: Self = Self(0xA104);
-    /// Ghosts, the own ghost raced: its load sets `0x4000`.
-    pub const OWN_GHOST: Self = Self(0xC104);
+    pub const OWN_GHOST_FIRST: Self = Self(41_220);
+    /// Ghosts, the own ghost raced.
+    pub const OWN_GHOST: Self = Self(49_412);
     /// Ghosts, the Top 5.
-    pub const TOP_5: Self = Self(0x4104);
+    pub const TOP_5: Self = Self(16_644);
 }
 
 /// Speed factors: m/s to mph and to km/h, 16.16.
-const MPH: i64 = 0x2_4001;
-const KMH: i64 = 0x3_999A;
+const MPH: i64 = 147_457;
+const KMH: i64 = 235_930;
 /// The speed string: two spaces, then the digits; drawn from its last three characters.
 const SPEED_PADDING: &str = "  ";
 
@@ -120,7 +121,7 @@ const SPEED_PADDING: &str = "  ";
 const LAP_ROWS: usize = 5;
 /// The radar's headings: cos 22.5°, cos 67.5°, −cos 67.5°, −cos 22.5°; an arrow index past each the
 /// cosine is not above.
-const RADAR_COSINES: [i32; 4] = [0xEC83, 0x61F7, -0x61F7, -0xEC83];
+const RADAR_COSINES: [i32; 4] = [60_547, 25_079, -25_079, -60_547];
 /// Arrows to the right count back from here.
 const RADAR_ARROWS: usize = 8;
 /// The panel measures its font with this.
@@ -155,7 +156,7 @@ pub struct TextDraw {
 
 /// Solid.
 pub const OPAQUE: u8 = u8::MAX;
-/// A toggled element fades in or out over this long (past `0xFFFF`).
+/// A toggled element fades in or out over this long (past `65_535`).
 const FADE_TIME: Fixed = Fixed::ONE;
 
 /// An element fading after its key.
@@ -275,13 +276,10 @@ pub struct HudFrame {
     pub lines: Vec<LineDraw>,
 }
 
-/// The damage glyphs' columns in `/sd` by zone group, and the zones that start a group: rear below
-/// 3, sides below 9, front the rest.
+/// The damage glyphs' columns in `/sd` by zone group.
 const REAR_COLUMN: usize = 0;
 const SIDE_COLUMN: usize = 3;
 const FRONT_COLUMN: usize = 6;
-const SIDE_ZONES: u8 = 3;
-const FRONT_ZONES: u8 = 9;
 /// Marks of this level take the first damage font.
 const LIGHT_DAMAGE: u8 = 1;
 
@@ -381,18 +379,17 @@ pub struct Hud {
     race_over: Option<TimedMessage>,
     /// A network race's notice: who left (`PQUIT1`, `PQUIT2`), who arrived (`PRANKED`).
     notice: Option<TimedMessage>,
-    /// A new lap record's holder, blinking where the record's time stands (view flag
-    /// `0x800`).
+    /// A new lap record's holder, blinking where the record's time stands.
     lap_record_holder: Option<TimedMessage>,
-    /// Blinking in place of their times: the total record's new holder (flag `0x1000`), the
-    /// player at a new best of the session (`0x400`), a sector record's new holder (`0x2000`).
+    /// Blinking in place of their times: the total record's new holder, the
+    /// player at a new best of the session, a sector record's new holder.
     total_record_holder: Option<TimedMessage>,
     session_best_holder: Option<TimedMessage>,
     sector_record_holder: Option<TimedMessage>,
     /// The last lap's splits after the line.
     splits_flash: SplitsFlash,
     /// The gap messages, to the car ahead and to the car behind, and whether the race asked for
-    /// them (view flags `0x20`, `0x10`).
+    /// them.
     gap_ahead: GapMessage,
     gap_behind: GapMessage,
     /// The track map, if the track has a graph.
@@ -810,10 +807,10 @@ impl Hud {
         match e.class {
             ElementClass::Decor => out.extend(text(e.glyphs.clone())),
             ElementClass::Gear => {
-                let gear = if car.gear == REVERSE {
-                    b'R'
-                } else {
-                    b'0' + car.gear
+                let gear = match car.gear {
+                    Gear::Neutral => b'0',
+                    Gear::Forward(n) => b'0' + n,
+                    Gear::Reverse => b'R',
                 };
                 out.extend(text(vec![gear]));
             }
@@ -929,7 +926,7 @@ impl Hud {
         };
         let x_axis = flat(race.heading);
         let (own_w, own_h) = self.fonts.get(font).measure(&[own_glyph], size);
-        let (x0, y0) = (left + cx + (own_w >> 1), top + cy - (own_h >> 1));
+        let (x0, y0) = (left + cx + (own_w / 2), top + cy - (own_h / 2));
         for other in &race.others {
             let Some((font, glyphs, size)) = style(other.number) else {
                 continue;
@@ -950,7 +947,7 @@ impl Hud {
             }
             let glyph = glyphs.get(arrow).copied().unwrap_or(b' ');
             let (width, height) = self.fonts.get(font).measure(&[glyph], size);
-            let (half_w, half_h) = (width >> 1, height >> 1);
+            let (half_w, half_h) = (width / 2, height / 2);
             let across = x0 - local.y.to_int();
             let down = y0 - local.x.to_int();
             if across - half_w < left
@@ -1133,7 +1130,7 @@ fn own(race: &crate::state::RaceState) -> Option<&Racer> {
     race.ranking.get(usize::from(race.rank.max(1)) - 1)
 }
 
-/// A racer's colour: `(number − 1) mod fonts` (`0x47A1xx`); team-mates share one.
+/// A racer's colour: `(number − 1) mod fonts`; team-mates share one.
 fn racer_font(racer: &Racer, fonts: usize) -> usize {
     usize::from(racer.number.max(1) - 1) % fonts.max(1)
 }
@@ -1142,13 +1139,11 @@ fn racer_font(racer: &Racer, fonts: usize) -> usize {
 fn mark_look(e: &Element, mark: DamageMark) -> Option<(u8, (i32, i32))> {
     let places = e.parameters.points(tag::MARK_PLACES);
     let glyphs = e.parameters.quoted(tag::MARK_GLYPHS);
-    let place = *places.get(mark.zone.trailing_zeros() as usize)?;
-    let column = if mark.zone < SIDE_ZONES {
-        REAR_COLUMN
-    } else if mark.zone < FRONT_ZONES {
-        SIDE_COLUMN
-    } else {
-        FRONT_COLUMN
+    let place = *places.get(mark.zone.index())?;
+    let column = match mark.zone {
+        Zone::RearRight | Zone::RearLeft => REAR_COLUMN,
+        Zone::RightSide | Zone::LeftSide => SIDE_COLUMN,
+        Zone::FrontRight | Zone::FrontLeft => FRONT_COLUMN,
     };
     let glyph = *glyphs.first()?.get(column + usize::from(mark.level))?;
     Some((glyph, place))
@@ -1158,8 +1153,7 @@ fn mark_look(e: &Element, mark: DamageMark) -> Option<(u8, (i32, i32))> {
 mod tests {
     use super::*;
 
-    /// 1/60 s.
-    const FRAME: Fixed = Fixed::from_raw(0x444);
+    const FRAME: Fixed = open_pod_physics::TICK_DT;
 
     fn element() -> Element {
         Element {
@@ -1180,7 +1174,7 @@ mod tests {
     #[test]
     fn a_fade_goes_from_clear_to_solid_and_back() {
         assert_eq!(Fade::In(Fixed::ZERO).opacity(), 0);
-        assert_eq!(Fade::In(Fixed::from_raw(0x8000)).opacity(), 127);
+        assert_eq!(Fade::In(Fixed::from_raw(32_768)).opacity(), 127);
         assert_eq!(Fade::Out(Fixed::ZERO).opacity(), OPAQUE);
     }
 
@@ -1193,7 +1187,7 @@ mod tests {
             fade(&mut e, FRAME);
             frames += 1;
         }
-        // 60 frames of 0x444 reach 0xFFF0, the 61st passes 0xFFFF.
+        // 60 frames of 1092 reach 65_520, the 61st passes 65_535.
         assert_eq!(frames, 61);
         assert_eq!(e.fade, None);
     }

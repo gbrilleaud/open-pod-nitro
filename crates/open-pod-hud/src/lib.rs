@@ -19,6 +19,6 @@ pub use hud::{
 };
 pub use map::{LineDraw, MapPlayer, TrackMap};
 pub use state::{
-    CarState, Countdown, DamageMark, DrivingLines, HudState, OtherRacer, Players, REVERSE,
-    RaceState, Racer, RacerGap, Run,
+    CarState, Countdown, DamageMark, DrivingLines, HudState, OtherRacer, Players, RaceState, Racer,
+    RacerGap, Run,
 };

@@ -397,7 +397,7 @@ pub struct Gap {
 }
 
 impl Progress {
-    /// The time slot of a lap (`+0x18`): its time, and for lap 0 when the line was first
+    /// The time slot of a lap: its time, and for lap 0 when the line was first
     /// crossed, which the lap starts since add up to.
     fn slot(&self, lap: u8) -> Fixed {
         if lap == 0 {
@@ -412,7 +412,7 @@ impl Progress {
         }
     }
 
-    /// A sector's time in a lap (`+0x2C`).
+    /// A sector's time in a lap.
     fn split(&self, lap: u8, sector: usize) -> Fixed {
         usize::from(lap)
             .checked_sub(1)
@@ -708,7 +708,7 @@ mod tests {
     use super::*;
     use crate::beacons::{BeaconCrossing, CrossingDirection};
 
-    const TICK: Fixed = Fixed::from_raw(0x444);
+    const TICK: Fixed = Fixed::from_raw(1092);
     const LINE: usize = 35;
     /// The beacons that end sectors 0 to 2, in order.
     const CHECKPOINTS: [usize; 3] = [40, 32, 0];

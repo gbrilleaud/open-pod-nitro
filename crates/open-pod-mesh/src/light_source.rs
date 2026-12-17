@@ -2,8 +2,8 @@
 //! Track light sources (`.lum` lists) and their contribution to a light index.
 //!
 //! The game sums the evaluators of all lights in a list. At load each light gets the evaluator
-//! for its shape and diffusion, with `1/r²` (+0x20), `tan²θ` (+0x28) and
-//! `1/(r²·tan²θ)` (+0x30). The formulas below were transcribed from the nine evaluators.
+//! for its shape and diffusion, with `1/r²`, `tan²θ` and
+//! `1/(r²·tan²θ)`. The formulas below were transcribed from the nine evaluators.
 //!
 //! In light-local terms, with `d = p − position` and the light's rows as axes: `x = row0·d`,
 //! `y = row1·d`, `a = row2·d` (the beam axis), `I` = raw 16.16 intensity:

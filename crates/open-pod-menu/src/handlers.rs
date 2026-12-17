@@ -4,7 +4,7 @@
 //! the front end keeps to single races and the options.
 
 use open_pod_formats::car::CarSettings;
-use open_pod_formats::menu::{NO_IMAGE, OptionKind};
+use open_pod_formats::menu::{NO_IMAGE, OptionKind, OptionState};
 use open_pod_formats::track::TrackDirection;
 use open_pod_frame::TextDraw;
 use open_pod_hud::{FontId, Players, TextSize};
@@ -13,15 +13,13 @@ use open_pod_physics::{DamageMode, Difficulty, Gearbox, RunKind, Views};
 
 use crate::choice::{GhostChoice, Outcome, RaceChoice, RaceTrack, SecondCar};
 use crate::edit::{self, Edit, Ending, Filter, Purpose};
-use crate::front_end::{FrontEnd, Quit, TOP_MENU};
+use crate::front_end::{FrontEnd, Quit};
+use crate::function::Function;
 use crate::menu_codes::DamageFloor;
+use crate::menu_id::MenuId;
 use crate::setups::SlotMode;
-use crate::time_attack::{self, AttackRun, GameMode, TIME_ATTACK};
+use crate::time_attack::{self, AttackRun, GameMode};
 use crate::turns::PlayerCar;
-
-/// A function id of the file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Function(pub(crate) u16);
 
 /// What a function leaves to the generic code.
 pub(crate) enum Flow {
@@ -33,65 +31,8 @@ pub(crate) enum Flow {
     Outcome(Outcome),
 }
 
-// The functions taken over.
-const RIEN: u16 = 0;
-const SORTIE: u16 = 1;
-const REPRISE_DU_JEU: u16 = 3;
-const SOUS_MENU: u16 = 4;
-const BACK_TO_MAIN_MENU: u16 = 12;
-const MENU_PREC: u16 = 5;
-const CHOIX_COURSE_SIMPLE: u16 = 13;
-const DIFFICULTE_FACILE: u16 = 16;
-const DIFFICULTE_MEDIUM: u16 = 17;
-const DIFFICULTE_DIFFICILE: u16 = 18;
-const INSTALLE_CONFIRMATION_SORTIE: u16 = 25;
-pub(crate) const CHOIX_1_JOUEUR: u16 = 36;
-const INSTALLE_INIT_CHOIX_VOITURES: u16 = 42;
-const INIT_MENU_0: u16 = 43;
-/// Ubi Online's browser.
-const BROWSER_GENERAL: u16 = 127;
 /// *Port:* where Ubi Online leads, as long as there is no online service of its own.
 pub(crate) const UBI_ONLINE_PAGE: &str = "https://www.ubisoft.com/games/pod-gold-edition";
-const LANCEMENT_COURSE: u16 = 49;
-const CHOIX_VOITURE_SUIVANTE: u16 = 56;
-const CHOIX_VOITURE_PRECEDENTE: u16 = 57;
-const MENU20_MENU_PREC: u16 = 64;
-const CHOIX_CIRCUIT_POUR_SINGLE_RACE: u16 = 65;
-const MIRROR_TRACK: u16 = 66;
-/// Named the other way round in the file: it takes an opponent away.
-const INC_CONC: u16 = 67;
-const CONDUITE_MANUAUTO: u16 = 73;
-const INACTIVE_RESUME_GAME_DS_PAUSE_LINK: u16 = 78;
-const INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT: u16 = 76;
-const CHOIX_SELECTION_CAR_OU_TYPE: u16 = 159;
-const INIT_ADVANCED_SETTINGS: u16 = 178;
-const AS_GERE_EDIT_BOX: u16 = 179;
-const AS_GERE_UP: u16 = 180;
-const AS_GERE_DOWN: u16 = 181;
-const AS_MODELE_DEFAUT: u16 = 182;
-const AS_PARAM_LOAD: u16 = 183;
-const AS_PARAM_SAVE: u16 = 184;
-const AS_TEST_TRACK: u16 = 185;
-const AS_SPECIAL_SPLIT: u16 = 255;
-const AS_FILE_MANAGE: u16 = 186;
-const CHOIX_CIRCUIT: u16 = 189;
-const INIT_MENU_OPTIONS: u16 = 199;
-const OP_DIFFICULTY_LEVEL: u16 = 200;
-const OP_DAMAGE_LEVEL: u16 = 201;
-/// Adds an opponent.
-const DEC_CONC: u16 = 206;
-const OP_PLAYER_1: u16 = 212;
-const OP_PLAYER_2: u16 = 213;
-const OP_MENU_PREC: u16 = 216;
-const VIEW_CREDITS: u16 = 251;
-const CHOIX_CIRCUITS_SUIVANTS: u16 = 252;
-const CHOIX_CIRCUITS_PRECEDENTS: u16 = 253;
-const INSTALLE_CHOIX_MODE_COURSE: u16 = 257;
-const FC_INIT_SINGLERACE: u16 = 146;
-const PA_DEMANDE_CONFIRMATION: u16 = 160;
-const PA_YOU_SAY_YES: u16 = 161;
-const PA_YOU_SAY_NO: u16 = 162;
-const FC_SINGLERACE_OK: u16 = 150;
 
 /// Functions that only return 0 in the game.
 const STUBS: [u16; 17] = [
@@ -99,44 +40,34 @@ const STUBS: [u16; 17] = [
 ];
 
 /// The menus of a single race, Time Attack and the options.
-const PORTED_MENUS: [i32; 26] = [
-    TOP_MENU,
-    crate::sessions::SESSIONS,
-    crate::graphics::GRAPHICS,
-    crate::multi_player::CONNECTION,
-    crate::lobby::LOBBY,
-    crate::controls::CONTROLS,
-    crate::championship::START,
-    crate::championship_files::SAVE_MENU,
-    crate::championship::FIRST_TRACK,
-    crate::championship::NEXT_TRACK,
-    crate::championship::STANDINGS,
-    crate::records_screen::RECORDS_SCREEN,
-    EXIT_MENU,
-    OPTIONS,
-    RACE_MODE,
-    TRACKS,
-    TIME_ATTACK,
-    CARS,
-    crate::car_swap::CAR_SWAP,
-    SETUP,
-    RESULTS,
-    time_attack::FREE_RESULTS,
-    time_attack::GHOST_RESULTS,
-    time_attack::THREE_LAPS_RESULTS,
-    time_attack::THREE_LAPS_MORE,
-    PAUSE,
+const PORTED_MENUS: [MenuId; 26] = [
+    MenuId::Main,
+    MenuId::Sessions,
+    MenuId::Graphics,
+    MenuId::Connection,
+    MenuId::Lobby,
+    MenuId::Controls,
+    MenuId::ChampionshipStart,
+    MenuId::ChampionshipSave,
+    MenuId::FirstTrack,
+    MenuId::NextTrack,
+    MenuId::Standings,
+    MenuId::Records,
+    MenuId::Exit,
+    MenuId::Options,
+    MenuId::RaceMode,
+    MenuId::Tracks,
+    MenuId::TimeAttack,
+    MenuId::Cars,
+    MenuId::CarSwap,
+    MenuId::Setup,
+    MenuId::Results,
+    MenuId::FreeResults,
+    MenuId::GhostResults,
+    MenuId::ThreeLapsResults,
+    MenuId::ThreeLapsMore,
+    MenuId::Pause,
 ];
-const EXIT_MENU: i32 = 1;
-pub(crate) const OPTIONS: i32 = 10;
-pub(crate) const RACE_MODE: i32 = 16;
-pub(crate) const TRACKS: i32 = 17;
-pub(crate) const CARS: i32 = 24;
-pub(crate) const SETUP: i32 = 26;
-/// The pause (`BETAMNU.BIN`'s pause menu).
-const PAUSE: i32 = 32;
-/// The single race's results (`FC_SINGLE`).
-pub(crate) const RESULTS: i32 = 4;
 /// The results' OK button (`PV_MENU4_OK`): 0 on page 1, 10 on page 2.
 pub(crate) const RESULTS_PAGE_VARIABLE: usize = 35;
 const SECOND_PAGE: i32 = 10;
@@ -159,15 +90,8 @@ pub(crate) const MIRROR_VARIABLE: usize = 48;
 pub(crate) const MIRROR_AVAILABLE: i32 = 0;
 const MIRROR_LOCKED: i32 = 10;
 
-/// Option states.
-pub(crate) const HIDDEN: i32 = -1;
-pub(crate) const SHOWN: i32 = -2;
-pub(crate) const DISABLED: i32 = 0;
-pub(crate) const SELECTABLE: i32 = 1;
-/// Selectable and checked or pressed (image types).
-pub(crate) const CHECKED: i32 = 2;
 /// A track box that can be chosen.
-pub(crate) const TRACK_BOX: i32 = 2;
+pub(crate) const TRACK_BOX: OptionState = OptionState::Checked;
 
 /// The setup budget.
 const MOST_PER_VALUE: i32 = 100;
@@ -197,7 +121,7 @@ pub(crate) mod tracks {
         237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 267, 268, 269, 270,
     ];
     /// An empty box.
-    pub(crate) const EMPTY_BOX: [i32; 2] = [0x10F, 0x110];
+    pub(crate) const EMPTY_BOX: [i32; 2] = [271, 272];
     pub(crate) const PREVIOUS_PAGE: usize = 24;
     pub(crate) const NEXT_PAGE: usize = 25;
     pub(crate) const DELETE: usize = 26;
@@ -209,16 +133,18 @@ pub(crate) mod tracks {
     /// Plates over the championship's buttons.
     pub(crate) const COVERS: [usize; 3] = [44, 45, 46];
     pub(crate) const MIRROR: usize = 59;
-    /// A track's preview: its file's first picture, at `0x273 + 3·track`.
-    pub(crate) const PREVIEW_BASE: i32 = 0x273;
+    /// A track's preview: its file's first picture, at `627 + 3·track`.
+    pub(crate) const PREVIEW_BASE: i32 = 627;
     pub(crate) const PREVIEW_STRIDE: i32 = 3;
 }
 
 /// The car menu (24).
 pub(crate) mod cars {
-    pub(super) const GO: usize = 0;
+    pub(crate) const GO: usize = 0;
+    pub(crate) const NEXT: usize = 4;
+    pub(crate) const PREVIOUS: usize = 5;
     /// The setup screen's button, and the next and previous car: off with a random car.
-    pub(super) const CHOOSING: [usize; 3] = [1, 4, 5];
+    pub(crate) const CHOOSING: [usize; 3] = [1, NEXT, PREVIOUS];
     /// The hot-seat timer, hidden with one player.
     pub(super) const TIMER: usize = 8;
     pub(crate) const PICTURE: usize = 6;
@@ -280,84 +206,84 @@ mod pause {
     /// "Really quit to main menu?", "… to championship?", "… to Time Attack?".
     pub(super) const WARNINGS: [usize; 3] = [8, 9, 10];
     /// The quit to Time Attack's pictures.
-    pub(super) const TIME_ATTACK_QUIT: [i32; 3] = [0xE, 0xE, 0xF];
+    pub(super) const TIME_ATTACK_QUIT: [i32; 3] = [14, 14, 15];
     /// The quit to the championship's pictures.
     pub(super) const CHAMPIONSHIP_QUIT: [i32; 3] = [3, 3, 4];
 }
 
 /// The menus the port opens.
-pub(crate) fn ported_menu(id: i32) -> bool {
+pub(crate) fn ported_menu(id: MenuId) -> bool {
     PORTED_MENUS.contains(&id)
 }
 
 /// The functions [`FrontEnd::run`] runs itself.
-const OWN_FUNCTIONS: [u16; 35] = [
-    RIEN,
-    SORTIE,
-    SOUS_MENU,
-    MENU_PREC,
-    CHOIX_COURSE_SIMPLE,
-    DIFFICULTE_FACILE,
-    DIFFICULTE_MEDIUM,
-    DIFFICULTE_DIFFICILE,
-    INSTALLE_CONFIRMATION_SORTIE,
-    CHOIX_1_JOUEUR,
-    INSTALLE_INIT_CHOIX_VOITURES,
-    INIT_MENU_0,
-    BROWSER_GENERAL,
-    LANCEMENT_COURSE,
-    CHOIX_VOITURE_SUIVANTE,
-    CHOIX_VOITURE_PRECEDENTE,
-    MENU20_MENU_PREC,
-    CHOIX_CIRCUIT_POUR_SINGLE_RACE,
-    MIRROR_TRACK,
-    INC_CONC,
-    CONDUITE_MANUAUTO,
-    INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT,
-    CHOIX_SELECTION_CAR_OU_TYPE,
-    OP_PLAYER_1,
-    OP_PLAYER_2,
-    CHOIX_CIRCUIT,
-    INIT_MENU_OPTIONS,
-    OP_DIFFICULTY_LEVEL,
-    OP_DAMAGE_LEVEL,
-    DEC_CONC,
-    OP_MENU_PREC,
-    VIEW_CREDITS,
-    CHOIX_CIRCUITS_SUIVANTS,
-    CHOIX_CIRCUITS_PRECEDENTS,
-    INSTALLE_CHOIX_MODE_COURSE,
+const OWN_FUNCTIONS: [Function; 35] = [
+    Function::Nothing,
+    Function::Quit,
+    Function::SubMenu,
+    Function::Back,
+    Function::SingleRace,
+    Function::DifficultyEasy,
+    Function::DifficultyNormal,
+    Function::DifficultyHard,
+    Function::OpenQuitConfirmation,
+    Function::OnePlayer,
+    Function::OpenCarChoice,
+    Function::InitMainMenu,
+    Function::UbiOnline,
+    Function::StartRace,
+    Function::NextCar,
+    Function::PreviousCar,
+    Function::CarsBack,
+    Function::ChooseSingleRaceTrack,
+    Function::MirrorTrack,
+    Function::RemoveOpponent,
+    Function::Gearbox,
+    Function::OpenTrackPreview,
+    Function::TrackChosen,
+    Function::OptionsPlayer1,
+    Function::OptionsPlayer2,
+    Function::ChooseTrack,
+    Function::InitOptions,
+    Function::OptionsDifficulty,
+    Function::OptionsDamage,
+    Function::AddOpponent,
+    Function::OptionsBack,
+    Function::Credits,
+    Function::NextTracks,
+    Function::PreviousTracks,
+    Function::OpenRaceMode,
 ];
 
 /// The setup screen's functions (menu 26).
-const SETUP_FUNCTIONS: [u16; 10] = [
-    INIT_ADVANCED_SETTINGS,
-    AS_GERE_EDIT_BOX,
-    AS_GERE_UP,
-    AS_GERE_DOWN,
-    AS_MODELE_DEFAUT,
-    AS_PARAM_LOAD,
-    AS_PARAM_SAVE,
-    AS_TEST_TRACK,
-    AS_SPECIAL_SPLIT,
-    AS_FILE_MANAGE,
+const SETUP_FUNCTIONS: [Function; 10] = [
+    Function::InitSetup,
+    Function::SetupEditBox,
+    Function::SetupUp,
+    Function::SetupDown,
+    Function::SetupDefault,
+    Function::SetupLoad,
+    Function::SetupSave,
+    Function::SetupTestTrack,
+    Function::SetupSplit,
+    Function::SetupFiles,
 ];
 
 /// The pause's and the results' functions.
-const RACE_SCREEN_FUNCTIONS: [u16; 8] = [
-    FC_INIT_SINGLERACE,
-    FC_SINGLERACE_OK,
-    REPRISE_DU_JEU,
-    BACK_TO_MAIN_MENU,
-    INACTIVE_RESUME_GAME_DS_PAUSE_LINK,
-    PA_DEMANDE_CONFIRMATION,
-    PA_YOU_SAY_YES,
-    PA_YOU_SAY_NO,
+const RACE_SCREEN_FUNCTIONS: [Function; 8] = [
+    Function::InitRaceResults,
+    Function::RaceResultsOk,
+    Function::Resume,
+    Function::BackToMainMenu,
+    Function::PauseWithoutResume,
+    Function::PauseAskConfirmation,
+    Function::PauseYes,
+    Function::PauseNo,
 ];
 
 /// A screen's functions and what runs them: `None` for a function it leaves to the next.
 struct Screen {
-    functions: &'static [u16],
+    functions: &'static [Function],
     run: fn(&mut FrontEnd, Function) -> Option<Flow>,
 }
 
@@ -366,7 +292,7 @@ struct Screen {
 const SCREENS: [Screen; 15] = [
     Screen {
         functions: &crate::track_list::FUNCTIONS,
-        run: |f, function| f.run_track_list(function.0),
+        run: |f, function| f.run_track_list(function),
     },
     Screen {
         functions: &RACE_SCREEN_FUNCTIONS,
@@ -382,66 +308,68 @@ const SCREENS: [Screen; 15] = [
     },
     Screen {
         functions: &crate::records_screen::FUNCTIONS,
-        run: |f, function| f.run_records_screen(function.0),
+        run: |f, function| f.run_records_screen(function),
     },
     Screen {
         functions: &crate::turns::FUNCTIONS,
-        run: |f, function| f.run_turns(function.0),
+        run: |f, function| f.run_turns(function),
     },
     Screen {
         functions: &crate::championship::FUNCTIONS,
-        run: |f, function| f.run_championship(function.0),
+        run: |f, function| f.run_championship(function),
     },
     Screen {
         functions: &crate::championship_files::FUNCTIONS,
-        run: |f, function| f.run_championship_files(function.0),
+        run: |f, function| f.run_championship_files(function),
     },
     Screen {
         functions: &crate::sound_options::FUNCTIONS,
-        run: |f, function| f.run_sound_options(function.0),
+        run: |f, function| f.run_sound_options(function),
     },
     Screen {
         functions: &crate::controls::FUNCTIONS,
-        run: |f, function| f.run_controls(function.0),
+        run: |f, function| f.run_controls(function),
     },
     Screen {
         functions: &crate::car_swap::FUNCTIONS,
-        run: |f, function| f.run_car_swap(function.0),
+        run: |f, function| f.run_car_swap(function),
     },
     Screen {
         functions: &crate::lobby::FUNCTIONS,
-        run: |f, function| f.run_lobby(function.0),
+        run: |f, function| f.run_lobby(function),
     },
     Screen {
         functions: &crate::multi_player::FUNCTIONS,
-        run: |f, function| f.run_multi_player(function.0),
+        run: |f, function| f.run_multi_player(function),
     },
     Screen {
         functions: &crate::sessions::FUNCTIONS,
-        run: |f, function| f.run_sessions(function.0),
+        run: |f, function| f.run_sessions(function),
     },
     Screen {
         functions: &crate::graphics::FUNCTIONS,
-        run: |f, function| f.run_graphics(function.0),
+        run: |f, function| f.run_graphics(function),
     },
 ];
 
 /// The functions the port runs, stubs included.
-pub(crate) fn ported_function(id: u16) -> bool {
-    STUBS.contains(&id)
-        || OWN_FUNCTIONS.contains(&id)
-        || SCREENS.iter().any(|screen| screen.functions.contains(&id))
+pub(crate) fn ported_function(function: Function) -> bool {
+    STUBS.contains(&function.id())
+        || OWN_FUNCTIONS.contains(&function)
+        || SCREENS
+            .iter()
+            .any(|screen| screen.functions.contains(&function))
 }
 
 /// The option focused when a menu opens: the first whose state is exactly 1, or the first; the
 /// track menu then its OK.
-pub(crate) fn first_focus(menu: i32, states: impl Iterator<Item = i32>) -> usize {
-    if menu == TRACKS {
+pub(crate) fn first_focus(menu: MenuId, states: impl Iterator<Item = OptionState>) -> usize {
+    if menu == MenuId::Tracks {
         return tracks::OK;
     }
     states
         .enumerate()
-        .find(|&(_, state)| state == SELECTABLE || state == CHECKED)
+        .find(|&(_, state)| state.is_selectable())
         .map_or(0, |(at, _)| at)
 }
 
@@ -466,88 +394,88 @@ impl FrontEnd {
         if let Some(flow) = self.run_screens(function) {
             return flow;
         }
-        match function.0 {
-            SORTIE => return Flow::Outcome(Outcome::Quit),
-            BROWSER_GENERAL => return self.open_online(),
-            SOUS_MENU => {
+        match function {
+            Function::Quit => return Flow::Outcome(Outcome::Quit),
+            Function::UbiOnline => return self.open_online(),
+            Function::SubMenu => {
                 if let OptionKind::SubMenu { menu } = self.option(self.focus).kind {
-                    self.enter(menu);
+                    self.enter(MenuId::from(menu));
                 }
                 return Flow::Handled;
             }
-            MENU_PREC | MENU20_MENU_PREC | OP_MENU_PREC => {
+            Function::Back | Function::CarsBack | Function::OptionsBack => {
                 self.back();
                 return Flow::Handled;
             }
-            CHOIX_COURSE_SIMPLE => {
+            Function::SingleRace => {
                 // Single race: the car menu returns to the tracks, the tracks to this menu.
                 self.mode = GameMode::SingleRace;
                 self.one_player();
-                self.menu_mut(CARS).previous = TRACKS;
-                self.menu_mut(TRACKS).previous = RACE_MODE;
+                self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
+                self.menu_mut(MenuId::Tracks).previous = MenuId::RaceMode.id();
             }
-            DIFFICULTE_FACILE | DIFFICULTE_MEDIUM | DIFFICULTE_DIFFICILE => {
-                self.settings.difficulty = match function.0 {
-                    DIFFICULTE_FACILE => Difficulty::Easy,
-                    DIFFICULTE_MEDIUM => Difficulty::Normal,
+            Function::DifficultyEasy | Function::DifficultyNormal | Function::DifficultyHard => {
+                self.settings.difficulty = match function {
+                    Function::DifficultyEasy => Difficulty::Easy,
+                    Function::DifficultyNormal => Difficulty::Normal,
                     _ => Difficulty::Hard,
                 };
                 self.back();
                 return Flow::Handled;
             }
-            INSTALLE_CONFIRMATION_SORTIE => {
-                self.set_state(0, SELECTABLE);
-                self.set_state(1, SELECTABLE);
+            Function::OpenQuitConfirmation => {
+                self.set_state(0, OptionState::Selectable);
+                self.set_state(1, OptionState::Selectable);
             }
-            INIT_MENU_0 => {
+            Function::InitMainMenu => {
                 self.end_dural();
                 self.init_main_menu();
             }
-            INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT => self.init_tracks(),
-            CHOIX_CIRCUIT | CHOIX_CIRCUIT_POUR_SINGLE_RACE => self.choose_track(),
-            MIRROR_TRACK => self.mirror_track(),
-            CHOIX_CIRCUITS_SUIVANTS => self.next_page(),
-            CHOIX_CIRCUITS_PRECEDENTS => self.previous_page(),
-            CHOIX_SELECTION_CAR_OU_TYPE => {
+            Function::OpenTrackPreview => self.init_tracks(),
+            Function::ChooseTrack | Function::ChooseSingleRaceTrack => self.choose_track(),
+            Function::MirrorTrack => self.mirror_track(),
+            Function::NextTracks => self.next_page(),
+            Function::PreviousTracks => self.previous_page(),
+            Function::TrackChosen => {
                 // OK: the car menu, returning here, or Time Attack's menu; the track is kept for
                 // the next start.
                 self.settings.track = Some(self.catalog.tracks[self.track].file.clone());
                 if let GameMode::TimeAttack(_) = self.mode {
                     self.start_time_attack();
-                    self.enter(TIME_ATTACK);
+                    self.enter(MenuId::TimeAttack);
                 } else {
                     self.open_cars();
                 }
                 return Flow::Handled;
             }
-            INSTALLE_INIT_CHOIX_VOITURES => self.init_cars(),
-            CHOIX_VOITURE_SUIVANTE => self.switch_car(1),
-            CHOIX_VOITURE_PRECEDENTE => self.switch_car(-1),
-            CONDUITE_MANUAUTO => {
+            Function::OpenCarChoice => self.init_cars(),
+            Function::NextCar => self.switch_car(1),
+            Function::PreviousCar => self.switch_car(-1),
+            Function::Gearbox => {
                 self.gearbox = match self.gearbox {
                     Gearbox::Automatic => Gearbox::Manual,
                     Gearbox::Manual => Gearbox::Automatic,
                 };
                 self.show_gearbox();
             }
-            LANCEMENT_COURSE => {
+            Function::StartRace => {
                 return self.launch().map_or(Flow::Handled, |choice| {
                     Flow::Outcome(Outcome::Race(Box::new(choice)))
                 });
             }
-            OP_PLAYER_1 | OP_PLAYER_2 => {
-                self.type_name(usize::from(function.0 == OP_PLAYER_2));
+            Function::OptionsPlayer1 | Function::OptionsPlayer2 => {
+                self.type_name(usize::from(function == Function::OptionsPlayer2));
                 return Flow::Handled;
             }
-            INIT_MENU_OPTIONS => self.init_options(),
-            VIEW_CREDITS => self.requests.showing = Some(crate::choice::Showing::Credits),
-            OP_DIFFICULTY_LEVEL => {
+            Function::InitOptions => self.init_options(),
+            Function::Credits => self.requests.showing = Some(crate::choice::Showing::Credits),
+            Function::OptionsDifficulty => {
                 (self.settings.difficulty, self.settings.damage) =
                     next_difficulty(self.settings.difficulty);
                 self.show_levels();
             }
-            OP_DAMAGE_LEVEL => self.step_damage(),
-            INC_CONC => {
+            Function::OptionsDamage => self.step_damage(),
+            Function::RemoveOpponent => {
                 self.settings.opponents = self
                     .settings
                     .opponents
@@ -555,7 +483,7 @@ impl FrontEnd {
                     .unwrap_or(MOST_OPPONENTS);
                 self.show_opponents();
             }
-            DEC_CONC => {
+            Function::AddOpponent => {
                 self.settings.opponents = if self.settings.opponents >= MOST_OPPONENTS {
                     0
                 } else {
@@ -570,28 +498,30 @@ impl FrontEnd {
 
     /// The setup screen's functions (menu 26); `None` for others.
     fn run_setup(&mut self, function: Function) -> Option<Flow> {
-        match function.0 {
+        match function {
             // With Load's slots open, back closes them.
-            MENU_PREC if self.menu_id() == SETUP && self.slots_open => self.close_slots(),
-            INIT_ADVANCED_SETTINGS => {
+            Function::Back if self.menu_id() == MenuId::Setup && self.slots_open => {
+                self.close_slots();
+            }
+            Function::InitSetup => {
                 self.init_setup();
                 return Some(Flow::Continue);
             }
-            AS_PARAM_LOAD => self.open_slots(SlotMode::Load),
-            AS_PARAM_SAVE => self.open_slots(SlotMode::Save),
-            AS_FILE_MANAGE => self.choose_slot(),
-            AS_TEST_TRACK => return Some(Flow::Outcome(self.test_drive())),
+            Function::SetupLoad => self.open_slots(SlotMode::Load),
+            Function::SetupSave => self.open_slots(SlotMode::Save),
+            Function::SetupFiles => self.choose_slot(),
+            Function::SetupTestTrack => return Some(Flow::Outcome(self.test_drive())),
             // The other player's car.
-            AS_SPECIAL_SPLIT => {
+            Function::SetupSplit => {
                 self.keep_chosen_car();
                 self.choose_for(self.turns.chooser.other());
                 self.init_setup();
             }
-            AS_GERE_EDIT_BOX => self.type_value(),
-            AS_GERE_UP | AS_GERE_DOWN | AS_MODELE_DEFAUT => {
-                match function.0 {
-                    AS_GERE_UP => self.raise_value(),
-                    AS_GERE_DOWN => self.lower_value(),
+            Function::SetupEditBox => self.type_value(),
+            Function::SetupUp | Function::SetupDown | Function::SetupDefault => {
+                match function {
+                    Function::SetupUp => self.raise_value(),
+                    Function::SetupDown => self.lower_value(),
                     _ => {
                         self.default_setup();
                         self.show_setup();
@@ -604,34 +534,34 @@ impl FrontEnd {
         Some(Flow::Handled)
     }
 
-    pub(crate) fn set_state(&mut self, option: usize, state: i32) {
+    pub(crate) fn set_state(&mut self, option: usize, state: OptionState) {
         self.option_mut(option).state = state;
     }
 
     /// The functions of the screens around a race: the pause and the results; `None` for
     /// the others.
     fn run_race_screens(&mut self, function: Function) -> Option<Flow> {
-        Some(match function.0 {
-            FC_INIT_SINGLERACE => {
+        Some(match function {
+            Function::InitRaceResults => {
                 self.init_results();
                 Flow::Continue
             }
-            FC_SINGLERACE_OK => {
+            Function::RaceResultsOk => {
                 self.turn_results();
                 Flow::Handled
             }
-            REPRISE_DU_JEU if self.paused() => Flow::Outcome(self.resume()),
-            BACK_TO_MAIN_MENU => Flow::Outcome(self.end_race(TOP_MENU)),
-            INACTIVE_RESUME_GAME_DS_PAUSE_LINK => {
+            Function::Resume if self.paused() => Flow::Outcome(self.resume()),
+            Function::BackToMainMenu => Flow::Outcome(self.end_race(MenuId::Main)),
+            Function::PauseWithoutResume => {
                 self.init_pause();
                 Flow::Continue
             }
-            PA_DEMANDE_CONFIRMATION => {
+            Function::PauseAskConfirmation => {
                 self.ask();
                 Flow::Handled
             }
-            PA_YOU_SAY_YES => self.answer_yes(),
-            PA_YOU_SAY_NO => {
+            Function::PauseYes => self.answer_yes(),
+            Function::PauseNo => {
                 self.answer_no();
                 Flow::Handled
             }
@@ -653,28 +583,28 @@ impl FrontEnd {
     /// `INACTIVE_RESUME_GAME_DS_PAUSE_LINK`, one player: the panel, Resume, the two quits, and in
     /// Time Attack the quit to its menu (pictures 14/15); no question.
     fn init_pause(&mut self) {
-        self.set_state(pause::PANEL, DISABLED);
-        self.set_state(pause::RESUME, SELECTABLE);
+        self.set_state(pause::PANEL, OptionState::Disabled);
+        self.set_state(pause::RESUME, OptionState::Selectable);
         let quit_pictures = match self.mode {
             GameMode::TimeAttack(_) => Some(pause::TIME_ATTACK_QUIT),
             GameMode::Championship => Some(pause::CHAMPIONSHIP_QUIT),
             GameMode::SingleRace => None,
         };
         if let Some(pictures) = quit_pictures {
-            self.set_state(pause::QUIT_MODE, SELECTABLE);
+            self.set_state(pause::QUIT_MODE, OptionState::Selectable);
             if let OptionKind::Image { images } = &mut self.option_mut(pause::QUIT_MODE).kind {
                 *images = pictures;
             }
         } else {
-            self.set_state(pause::QUIT_MODE, HIDDEN);
+            self.set_state(pause::QUIT_MODE, OptionState::Hidden);
         }
-        self.set_state(pause::QUIT_MAIN_MENU, SELECTABLE);
-        self.set_state(pause::QUIT_GAME, SELECTABLE);
+        self.set_state(pause::QUIT_MAIN_MENU, OptionState::Selectable);
+        self.set_state(pause::QUIT_GAME, OptionState::Selectable);
         for option in [pause::QUESTION, pause::YES, pause::NO]
             .into_iter()
             .chain(pause::WARNINGS)
         {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
     }
 
@@ -687,11 +617,11 @@ impl FrontEnd {
             _ => Quit::MainMenu,
         };
         for option in pause::PANEL..=pause::QUIT_GAME {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
-        self.set_state(pause::QUESTION, DISABLED);
-        self.set_state(pause::YES, SELECTABLE);
-        self.set_state(pause::NO, SELECTABLE);
+        self.set_state(pause::QUESTION, OptionState::Disabled);
+        self.set_state(pause::YES, OptionState::Selectable);
+        self.set_state(pause::NO, OptionState::Selectable);
         let warning = match self.quitting {
             Quit::MainMenu => Some(pause::WARNINGS[0]),
             Quit::Mode if self.mode == GameMode::Championship => Some(pause::WARNINGS[1]),
@@ -700,9 +630,9 @@ impl FrontEnd {
         };
         for option in pause::WARNINGS {
             let state = if Some(option) == warning {
-                DISABLED
+                OptionState::Disabled
             } else {
-                HIDDEN
+                OptionState::Hidden
             };
             self.set_state(option, state);
         }
@@ -712,7 +642,7 @@ impl FrontEnd {
     /// `PA_YOU_SAY_YES`: to the main menu, or out of the game.
     fn answer_yes(&mut self) -> Flow {
         match self.quitting {
-            Quit::MainMenu => Flow::Outcome(self.end_race(TOP_MENU)),
+            Quit::MainMenu => Flow::Outcome(self.end_race(MenuId::Main)),
             Quit::Game => Flow::Outcome(Outcome::Quit),
             // Loop mode 7: the race ends without results, for Time Attack's menu or the
             // championship's track.
@@ -720,14 +650,14 @@ impl FrontEnd {
                 let menu = self.championship_preview();
                 Flow::Outcome(self.end_race(menu))
             }
-            Quit::Mode => Flow::Outcome(self.end_race(TIME_ATTACK)),
+            Quit::Mode => Flow::Outcome(self.end_race(MenuId::TimeAttack)),
         }
     }
 
     /// `FC_INIT_SINGLERACE`: page 1, no hot-seat timer.
     fn init_results(&mut self) {
         self.poly[RESULTS_PAGE_VARIABLE] = 0;
-        self.set_state(RESULTS_TIMER, HIDDEN);
+        self.set_state(RESULTS_TIMER, OptionState::Hidden);
     }
 
     /// `FC_SINGLERACE_OK`: page 2, then out to the main menu; a session's to its lobby (*port:* the
@@ -738,9 +668,9 @@ impl FrontEnd {
         } else {
             self.poly[RESULTS_PAGE_VARIABLE] = 0;
             let menu = if self.networked() {
-                crate::lobby::LOBBY
+                MenuId::Lobby
             } else {
-                TOP_MENU
+                MenuId::Main
             };
             self.enter(menu);
         }
@@ -756,15 +686,15 @@ impl FrontEnd {
     /// `Configuration`, is on: *port:* it opens POD's page.
     fn init_main_menu(&mut self) {
         for option in main_menu::SELECTABLE {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
-        self.set_state(main_menu::PLATE, HIDDEN);
+        self.set_state(main_menu::PLATE, OptionState::Hidden);
         self.poly[DIFFICULTY_VARIABLE] = difficulty_index(self.settings.difficulty) as i32;
     }
 
     /// The links every track menu init patches.
     pub(crate) fn patch_track_links(&mut self) {
-        self.option_mut(tracks::NEXT_PAGE).links.left = 0x3A;
+        self.option_mut(tracks::NEXT_PAGE).links.left = 58;
         self.option_mut(tracks::BOXES[12]).links.up = tracks::NEXT_PAGE as i16;
         self.option_mut(tracks::BOXES[0]).links.up = tracks::PREVIOUS_PAGE as i16;
         self.option_mut(tracks::PREVIOUS_PAGE).links.down = 0;
@@ -787,12 +717,12 @@ impl FrontEnd {
 
         // A single race has no list: its row and buttons go, plates cover them.
         for option in tracks::CHAMPIONSHIP_BOXES {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
-        self.set_state(tracks::DELETE, HIDDEN);
-        self.set_state(tracks::ADD, HIDDEN);
+        self.set_state(tracks::DELETE, OptionState::Hidden);
+        self.set_state(tracks::ADD, OptionState::Hidden);
         for option in tracks::COVERS {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
         }
         for option in tracks::BOXES.into_iter().chain(tracks::CHAMPIONSHIP_BOXES) {
             if let OptionKind::CheckBox { checked, .. } = &mut self.option_mut(option).kind {
@@ -800,8 +730,8 @@ impl FrontEnd {
             }
         }
         self.checked = None;
-        self.set_state(tracks::BACK, SELECTABLE);
-        self.set_state(tracks::OK, SELECTABLE);
+        self.set_state(tracks::BACK, OptionState::Selectable);
+        self.set_state(tracks::OK, OptionState::Selectable);
         self.option_mut(tracks::TITLE).label.text = " ".into();
         // The squeeze draws the preview (`squeeze.rs`).
         self.option_mut(tracks::PREVIEW).kind = OptionKind::Image {
@@ -822,9 +752,19 @@ impl FrontEnd {
     /// lead to it; locked it is blank, and they lead to each other.
     pub(crate) fn show_mirror_button(&mut self) {
         let (picture, state, add_right, back_left) = if self.mirrors_unlocked() {
-            (MIRROR_AVAILABLE, SELECTABLE, tracks::MIRROR, tracks::MIRROR)
+            (
+                MIRROR_AVAILABLE,
+                OptionState::Selectable,
+                tracks::MIRROR,
+                tracks::MIRROR,
+            )
         } else {
-            (MIRROR_LOCKED, DISABLED, tracks::BACK, tracks::ADD)
+            (
+                MIRROR_LOCKED,
+                OptionState::Disabled,
+                tracks::BACK,
+                tracks::ADD,
+            )
         };
         self.poly[MIRROR_VARIABLE] = picture;
         self.set_state(tracks::MIRROR, state);
@@ -869,10 +809,10 @@ impl FrontEnd {
 
     /// The track menu's title: the chosen track's name, reversed when mirrored, centred between x
     /// 50 and 235, standing on y 60 plus half its height, in font 0.
-    pub(crate) fn track_menu_title(&self, menu: i32) -> Option<TextDraw> {
-        const CENTRE: (i32, i32) = ((50 + 235) >> 1, (40 + 80) >> 1);
+    pub(crate) fn track_menu_title(&self, menu: MenuId) -> Option<TextDraw> {
+        const CENTRE: (i32, i32) = (i32::midpoint(50, 235), i32::midpoint(40, 80));
         const FONT: FontId = FontId(0);
-        if menu != TRACKS {
+        if menu != MenuId::Tracks {
             return None;
         }
         let text = self.track_title();
@@ -883,8 +823,8 @@ impl FrontEnd {
         Some(TextDraw {
             font: FONT,
             size: TextSize::Full,
-            x: CENTRE.0 - (width >> 1),
-            y: CENTRE.1 + (height >> 1),
+            x: CENTRE.0 - width / 2,
+            y: CENTRE.1 + height / 2,
             text,
         })
     }
@@ -947,9 +887,14 @@ impl FrontEnd {
             let (name_state, name, box_state, images) = if slot < shown {
                 let name = self.catalog.tracks[self.page + slot].name.clone();
                 let images = [tracks::BOX_IMAGES[slot]; 2];
-                (SELECTABLE, name, TRACK_BOX, images)
+                (OptionState::Selectable, name, TRACK_BOX, images)
             } else {
-                (SHOWN, String::new(), SHOWN, tracks::EMPTY_BOX)
+                (
+                    OptionState::Shown,
+                    String::new(),
+                    OptionState::Shown,
+                    tracks::EMPTY_BOX,
+                )
             };
             let label = self.option_mut(tracks::NAMES[slot]);
             label.label.text = name;
@@ -975,12 +920,16 @@ impl FrontEnd {
         {
             *checked = true;
         }
-        let previous = if self.page == 0 { SHOWN } else { SELECTABLE };
+        let previous = if self.page == 0 {
+            OptionState::Shown
+        } else {
+            OptionState::Selectable
+        };
         self.set_state(tracks::PREVIOUS_PAGE, previous);
         let next = if self.page + tracks::PER_PAGE < count {
-            SELECTABLE
+            OptionState::Selectable
         } else {
-            SHOWN
+            OptionState::Shown
         };
         self.set_state(tracks::NEXT_PAGE, next);
     }
@@ -990,17 +939,17 @@ impl FrontEnd {
         if self.views == Views::Split {
             self.first_turn();
         }
-        self.menu_mut(CARS).previous = TRACKS;
-        self.enter(CARS);
+        self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
+        self.enter(MenuId::Cars);
     }
 
     /// `INSTALLE_INIT_CHOIX_VOITURES_2JOUEURS` with one player.
     fn init_cars(&mut self) {
-        self.menu_mut(SETUP).previous = CARS;
+        self.menu_mut(MenuId::Setup).previous = MenuId::Cars.id();
         self.split_setup = SplitSetup::Closed;
         // One player: no hot-seat timers.
-        self.set_state(cars::TIMER, HIDDEN);
-        self.menu_mut(SETUP).options[setup::TIMER].state = HIDDEN;
+        self.set_state(cars::TIMER, OptionState::Hidden);
+        self.menu_mut(MenuId::Setup).options[setup::TIMER].state = OptionState::Hidden;
         self.show_timer();
         // A session checks the setup: no code's budget, no setup past it.
         if self.networked() {
@@ -1021,12 +970,19 @@ impl FrontEnd {
             }
         }
         for option in cars::CHOOSING {
-            self.set_state(option, if random_car { DISABLED } else { SELECTABLE });
+            self.set_state(
+                option,
+                if random_car {
+                    OptionState::Disabled
+                } else {
+                    OptionState::Selectable
+                },
+            );
         }
         self.show_chooser();
         // The car swap, which the game shows only with `Configuration`.
-        self.set_state(cars::SWAP, SELECTABLE);
-        self.set_state(cars::GO, SELECTABLE);
+        self.set_state(cars::SWAP, OptionState::Selectable);
+        self.set_state(cars::GO, OptionState::Selectable);
     }
 
     /// The chooser's car, gearbox and GO: with two players player 1's GO hands the menu on, player
@@ -1081,7 +1037,7 @@ impl FrontEnd {
         // A championship shows one human its first track first; two race at once, on one machine or
         // more.
         if self.mode == GameMode::Championship && self.session_humans() == 1 {
-            self.enter(crate::championship::FIRST_TRACK);
+            self.enter(MenuId::FirstTrack);
             return None;
         }
         self.arm_timer();
@@ -1125,7 +1081,7 @@ impl FrontEnd {
                 && self.championship.kind == crate::championship::ChampionshipKind::Simple);
         let opponents = if every { ALL_OPPONENTS } else { opponents };
         let mut options = self.settings.clone();
-        // A duel or team play loads no computer drivers (mode `& 0x34`).
+        // A duel or team play loads no computer drivers.
         options.opponents = match (self.duel, self.session_teams()) {
             (crate::lobby::Duel::Off, None) => opponents,
             _ => 0,
@@ -1172,14 +1128,10 @@ impl FrontEnd {
         // `DURAL` ends, and may act again.
         self.end_dural();
         for option in (1..=3).chain(setup::RAISE..setup::BUDGET) {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         let previous = self.menus[self.current].previous;
-        let from_track = [
-            crate::championship::FIRST_TRACK,
-            crate::championship::NEXT_TRACK,
-        ]
-        .contains(&previous);
+        let from_track = [MenuId::FirstTrack, MenuId::NextTrack].contains(&MenuId::from(previous));
         let up = if self.views == Views::Split && from_track {
             if self.split_setup == SplitSetup::Closed {
                 self.keep_chosen_car();
@@ -1188,23 +1140,23 @@ impl FrontEnd {
             }
             let name = self.settings.players[self.turns.chooser.index()].clone();
             self.option_mut(setup::SPLIT).label.text = name;
-            self.set_state(setup::TEST, DISABLED);
-            self.set_state(setup::SPLIT, SELECTABLE);
+            self.set_state(setup::TEST, OptionState::Disabled);
+            self.set_state(setup::SPLIT, OptionState::Selectable);
             setup::SPLIT
         } else {
-            self.set_state(setup::TEST, SELECTABLE);
-            self.set_state(setup::SPLIT, HIDDEN);
+            self.set_state(setup::TEST, OptionState::Selectable);
+            self.set_state(setup::SPLIT, OptionState::Hidden);
             setup::TEST
         };
         // Default and Save lead up to it.
         for option in setup::UP_TO_SPLIT {
             self.option_mut(option).links.up = up as i16;
         }
-        self.set_state(setup::BUDGET, DISABLED);
-        self.set_state(setup::LEFT, DISABLED);
-        self.set_state(setup::GRAPH, HIDDEN);
+        self.set_state(setup::BUDGET, OptionState::Disabled);
+        self.set_state(setup::LEFT, OptionState::Disabled);
+        self.set_state(setup::GRAPH, OptionState::Hidden);
         for option in setup::SLOTS {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
         }
         self.slots_open = false;
         self.show_setup();
@@ -1361,14 +1313,14 @@ impl FrontEnd {
     fn init_options(&mut self) {
         self.show_levels();
         for option in options::SELECTABLE {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         self.init_sound_options();
-        self.set_state(options::COVER, HIDDEN);
-        self.set_state(options::MORE, SELECTABLE);
-        self.set_state(options::FEWER, SELECTABLE);
-        self.set_state(options::OPPONENTS, DISABLED);
-        self.set_state(options::GRAPHICS, SELECTABLE);
+        self.set_state(options::COVER, OptionState::Hidden);
+        self.set_state(options::MORE, OptionState::Selectable);
+        self.set_state(options::FEWER, OptionState::Selectable);
+        self.set_state(options::OPPONENTS, OptionState::Disabled);
+        self.set_state(options::GRAPHICS, OptionState::Selectable);
         self.show_opponents();
         self.show_names();
     }
@@ -1403,9 +1355,9 @@ impl FrontEnd {
             self.set_state(
                 option,
                 if index == difficulty {
-                    DISABLED
+                    OptionState::Disabled
                 } else {
-                    HIDDEN
+                    OptionState::Hidden
                 },
             );
         }
@@ -1415,7 +1367,14 @@ impl FrontEnd {
             DamageMode::Local => 2,
         };
         for (index, option) in options::DAMAGE.into_iter().enumerate() {
-            self.set_state(option, if index == damage { DISABLED } else { HIDDEN });
+            self.set_state(
+                option,
+                if index == damage {
+                    OptionState::Disabled
+                } else {
+                    OptionState::Hidden
+                },
+            );
         }
     }
 
@@ -1461,8 +1420,8 @@ mod tests {
     #[test]
     fn stubs_run_nowhere() {
         let handled = SCREENS.iter().flat_map(|screen| screen.functions);
-        for id in handled.chain(&OWN_FUNCTIONS) {
-            assert!(!STUBS.contains(id), "{id}");
+        for function in handled.chain(&OWN_FUNCTIONS) {
+            assert!(!STUBS.contains(&function.id()), "{function:?}");
         }
     }
 
@@ -1472,11 +1431,11 @@ mod tests {
         let Some(mut fe) = crate::navigation::tests::front_end() else {
             return;
         };
-        assert_eq!(fe.option(main_menu::ONLINE).state, SELECTABLE);
+        assert_eq!(fe.option(main_menu::ONLINE).state, OptionState::Selectable);
         crate::navigation::tests::click(&mut fe, main_menu::ONLINE);
         assert_eq!(fe.take_link(), Some(UBI_ONLINE_PAGE));
         assert_eq!(fe.take_link(), None);
-        assert_eq!(fe.menu_id(), 0);
+        assert_eq!(fe.menu_id(), MenuId::Main);
     }
 
     #[test]
@@ -1499,16 +1458,16 @@ mod tests {
             return;
         };
         fe.settings.mirrors = crate::MirrorUnlocks::NONE;
-        fe.enter(TRACKS);
+        fe.enter(MenuId::Tracks);
         assert_eq!(fe.poly[MIRROR_VARIABLE], MIRROR_LOCKED);
-        assert_eq!(fe.option(tracks::MIRROR).state, DISABLED);
+        assert_eq!(fe.option(tracks::MIRROR).state, OptionState::Disabled);
         assert_eq!(fe.option(tracks::ADD).links.right, tracks::BACK as i16);
         assert_eq!(fe.option(tracks::BACK).links.left, tracks::ADD as i16);
         assert_eq!(fe.listed_tracks(), fe.catalog.tracks.len());
 
         fe.settings.mirrors = crate::MirrorUnlocks::NONE.with(fe.settings.difficulty);
-        fe.enter(TRACKS);
-        assert_eq!(fe.option(tracks::MIRROR).state, SELECTABLE);
+        fe.enter(MenuId::Tracks);
+        assert_eq!(fe.option(tracks::MIRROR).state, OptionState::Selectable);
         assert_eq!(fe.listed_tracks(), 2 * fe.catalog.tracks.len());
     }
 
@@ -1533,11 +1492,27 @@ mod tests {
     #[test]
     fn the_first_focus_may_be_checked() {
         assert_eq!(
-            first_focus(RACE_MODE, [HIDDEN, 2, SELECTABLE].into_iter()),
+            first_focus(
+                MenuId::RaceMode,
+                [
+                    OptionState::Hidden,
+                    OptionState::Checked,
+                    OptionState::Selectable
+                ]
+                .into_iter()
+            ),
             1
         );
         assert_eq!(
-            first_focus(RACE_MODE, [DISABLED, SHOWN, SELECTABLE].into_iter()),
+            first_focus(
+                MenuId::RaceMode,
+                [
+                    OptionState::Disabled,
+                    OptionState::Shown,
+                    OptionState::Selectable
+                ]
+                .into_iter()
+            ),
             2
         );
     }

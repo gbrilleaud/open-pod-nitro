@@ -5,8 +5,8 @@ use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey, Reader};
 
 use crate::{FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0xEA1E);
-const BLOCK_SIZE: usize = 0x200;
+const KEY: PbdfKey = PbdfKey(59_934);
+const BLOCK_SIZE: usize = 512;
 const NAME_SIZE: usize = 8;
 const DEFAULT_TEXT_SIZE: usize = 64;
 /// Pointers the loader fills in.

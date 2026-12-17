@@ -13,8 +13,8 @@ pub fn rgb565(value: u16) -> Rgba {
 
 /// Decodes the colour of a `FLAT` / `GOURAUD` face: 8-bit components, `0x00RRGGBB`.
 ///
-/// *(Inferred from the data.)* Shipped car colours such as `0x392931` exceed 5 bits per
-/// component, and the dark values (`0x181818` on tyres and shadows) fit the models. The
+/// *(Inferred from the data.)* Shipped car colours such as RGB (57, 41, 49) exceed 5 bits per
+/// component, and the dark values ((24, 24, 24) on tyres and shadows) fit the models. The
 /// material name (`G_200_200_200_*`) is not the colour. The red/blue order is an assumption.
 pub fn face_color(raw: u32) -> Rgba {
     let [b, g, r, _] = raw.to_le_bytes();

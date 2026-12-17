@@ -22,8 +22,8 @@ use open_pod_math::FixedVec3;
 
 use crate::{PartKind, TextureAtlas, VehicleScene, coords};
 
-/// Vertices nearer than this on every axis count as one (raw `0x40`).
-const SAME_PLACE: i32 = 0x40;
+/// Vertices nearer than this on every axis count as one (raw `64`).
+const SAME_PLACE: i32 = 64;
 
 /// The page's middle and reach, in its 256 texel space.
 const MIDDLE: f32 = 128.0;
@@ -263,8 +263,8 @@ mod tests {
     /// normal; one a little off keeps its own; a taken vertex hands nothing on.
     #[test]
     fn later_vertices_take_the_first_normal_at_their_place() {
-        let mut a = mesh(&[(0, 0), (0x1000, 0), (0x3F, 0)], &[1, 2, 3]);
-        let mut b = mesh(&[(0x20, -0x20), (0x1000, 0x40), (0x1000, 0)], &[4, 5, 6]);
+        let mut a = mesh(&[(0, 0), (4096, 0), (63, 0)], &[1, 2, 3]);
+        let mut b = mesh(&[(32, -32), (4096, 64), (4096, 0)], &[4, 5, 6]);
         melt(vec![&mut a, &mut b]);
         let normals = |m: &Mesh| {
             m.vertex_normals

@@ -66,7 +66,7 @@ const FLARE_PAGE_BYTES: usize = FLARE_PAGE_SIZE * FLARE_PAGE_SIZE * 2;
 /// The sky plane (main-section item 13).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sky {
-    /// 0 = no sky; bit `0x10` selects the fixed mapping and enables the sun.
+    /// 0 = no sky; bit `16` selects the fixed mapping and enables the sun.
     pub kind: i32,
     /// Height of the sky plane.
     pub height: Fixed,
@@ -124,7 +124,7 @@ impl Sky {
         self.kind != 0
     }
 
-    /// Bit `0x10`: the texture is centred above the camera and the sun is shown.
+    /// Bit `16`: the texture is centred above the camera and the sun is shown.
     pub fn has_sun(&self) -> bool {
         self.kind & 0x10 != 0
     }

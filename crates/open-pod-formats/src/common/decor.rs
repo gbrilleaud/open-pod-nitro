@@ -52,7 +52,7 @@ impl Parse for Decor {
         let inertia = r.vec3()?;
         let resistance = r.i32()?;
         let friction = r.i32()?;
-        let count = r.count(0x40)?;
+        let count = r.count(64)?;
         let contacts = (0..count)
             .map(|_| {
                 let radius = r.fixed()?;

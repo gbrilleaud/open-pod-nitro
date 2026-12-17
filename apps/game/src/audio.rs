@@ -491,7 +491,7 @@ mod tests {
             eprintln!("no game data: skipped");
             return;
         };
-        if let Ok(path) = std::env::var("POD_AUDIO_DUMP") {
+        if let Ok(path) = std::env::var("OPEN_POD_AUDIO_DUMP") {
             let bytes: Vec<u8> = rendered
                 .left
                 .iter()

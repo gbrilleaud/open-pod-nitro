@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use open_pod_formats::car::Gear;
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::{CHASSIS, Car, FaceRef, PARTS, WHEELS};
-use crate::gearbox::{Driver, REVERSE};
+use crate::gearbox::Driver;
 use crate::graph::Graph;
 use crate::input::{AnalogControls, Axis, Input};
 use crate::skid::Rolling;
@@ -25,7 +26,7 @@ const FULL_GRIP_AGE: i32 = 16;
 /// `age << this` is the grip share as 16.16.
 const GRIP_SHARE_SHIFT: u32 = 12;
 /// Stuck-timer value that puts the car back, 2.5 s.
-const STUCK_LIMIT: i32 = 0x2_8000;
+const STUCK_LIMIT: i32 = 163_840;
 /// The stuck timer packs two 16-bit halves: the low one counts in 1/16 units toward
 /// [`STUCK_LIMIT`], the high one carries what a tick adds.
 const STUCK_HALF_BITS: u32 = 16;
@@ -33,16 +34,16 @@ const STUCK_LOW: i32 = 0xFFFF;
 /// The timer's units: 16 to the 16.16 second.
 const STUCK_UNIT_SHIFT: u32 = 4;
 /// What a stuck tick adds to the low half before the units shift, and to the high half.
-const STUCK_RISE: i32 = 0x9999;
-const STUCK_HIGH_RISE: i32 = 0x999_0000;
+const STUCK_RISE: i32 = 39_321;
+const STUCK_HIGH_RISE: i32 = 161_021_952;
 /// A car this upside down counts as stuck.
-const UPSIDE_DOWN: Fixed = Fixed::from_raw(-0x8000);
+const UPSIDE_DOWN: Fixed = Fixed::from_raw(-32_768);
 /// Height a placed car starts above its grid position.
 const PLACE_HEIGHT: Fixed = Fixed::ONE;
 /// Segments the wrong-way check holds the move against.
 const SEGMENTS_TESTED: usize = 4;
 /// Third of a triangle's corner sum.
-const THIRD: Fixed = Fixed::from_raw(0x5555);
+const THIRD: Fixed = Fixed::from_raw(21_845);
 
 impl Car {
     /// Puts the car at a position, heading along `forward`.
@@ -142,13 +143,13 @@ impl Car {
 
         let mut input = input;
         if self.held_at_start {
-            input.0 |= Input::BRAKE;
+            input.insert(Input::BRAKE);
         }
         if self.gearbox == crate::Gearbox::Automatic {
             self.auto_shift(&mut input);
         }
         if input.has(Input::BRAKE_REQUEST) {
-            input.0 |= Input::BRAKE;
+            input.insert(Input::BRAKE);
         }
         if !self.held_at_start {
             self.shift(input, dt);
@@ -306,7 +307,7 @@ impl Car {
         {
             self.wrong_way = 0;
             self.going_forward = true;
-        } else if self.gear != REVERSE && flat(self.rot[0], along) >= Fixed::ZERO {
+        } else if self.gear != Gear::Reverse && flat(self.rot[0], along) >= Fixed::ZERO {
             self.wrong_way = 0;
         } else {
             self.wrong_way = self.wrong_way.saturating_add(1);

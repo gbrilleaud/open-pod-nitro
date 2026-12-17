@@ -7,12 +7,11 @@ use open_pod_formats::AssetVariant;
 use open_pod_math::{Fixed, FixedVec3};
 use open_pod_physics::{
     BeaconCrossing, Camera, CameraMode, Car, CarSoundEvent, CollisionWorld, CrossingDirection,
-    DamageMode, Difficulty, Input, PARTS, Setup, SkidMarks, Trail, TyreSmoke, WHEELS, box_extents,
-    wheel_half_widths,
+    DamageMode, Difficulty, Gear, Input, PARTS, Setup, SkidMarks, TICK_DT, Trail, TyreSmoke,
+    WHEELS, box_extents, wheel_half_widths,
 };
 
-const TICK_DT: Fixed = Fixed::from_raw(0x444);
-const SLOW_TYRE: Fixed = Fixed::from_raw(0xEA60);
+const SLOW_TYRE: Fixed = Fixed::from_raw(60_000);
 /// Input byte flag: a placement comes before this tick.
 const PLACE_FLAG: u8 = 0x80;
 /// Placement vectors: the original found no face below the car.
@@ -38,7 +37,7 @@ fn snapshot(car: &Car) -> Vec<(String, i32)> {
         ("brakeTimer", car.brake_timer.raw()),
         ("steerHold", car.steer_hold.raw()),
         ("stuck", car.stuck_timer()),
-        ("gear", i32::from(car.gear)),
+        ("gear", car.gear.slot() as i32),
     ] {
         out.push((name.into(), value));
     }
@@ -161,13 +160,17 @@ fn replay_holding(mut car: Car, world: &CollisionWorld, trace: &[u8], held: usiz
             } else {
                 car.release();
             }
-            car.tick(Input(u32::from(input & !PLACE_FLAG)), world, TICK_DT);
+            car.tick(
+                Input::from_bits(u32::from(input & !PLACE_FLAG)),
+                world,
+                TICK_DT,
+            );
         }
         coverage.airborne += u32::from(car.parts[..4].iter().all(|p| !p.on_ground));
         coverage.wall_ticks += u32::from(car.parts.iter().any(|p| p.col_depth != Fixed::ZERO));
         coverage.chassis_ticks += u32::from(car.parts[4].on_ground);
-        coverage.reverse_ticks += u32::from(car.gear == 8);
-        coverage.top_gear_ticks += u32::from(car.gear == 6);
+        coverage.reverse_ticks += u32::from(car.gear == Gear::Reverse);
+        coverage.top_gear_ticks += u32::from(car.gear == Gear::Forward(6));
         for part in &car.parts {
             coverage
                 .sectors
@@ -318,7 +321,7 @@ fn camera_run_matches() {
     let mut camera = Camera::behind(&car);
     for (row, &input) in inputs.iter().enumerate() {
         if row > 0 {
-            car.tick(Input(u32::from(input)), &world, TICK_DT);
+            car.tick(Input::from_bits(u32::from(input)), &world, TICK_DT);
             match row - 1 {
                 800 | 2500 => camera.set_mode(CameraMode::Bonnet, None),
                 1600 => camera.set_mode(CameraMode::ChaseNear, None),
@@ -362,7 +365,11 @@ fn replay_shadows(trace: &[u8]) -> Option<[u32; 3]> {
             placements += 24;
         }
         if row > 0 {
-            car.tick(Input(u32::from(input & !PLACE_FLAG)), &world, TICK_DT);
+            car.tick(
+                Input::from_bits(u32::from(input & !PLACE_FLAG)),
+                &world,
+                TICK_DT,
+            );
         }
 
         let at = first_state + row * columns * 4;
@@ -420,7 +427,7 @@ fn bonnet_view_hides_the_car_when_the_original_does() {
 
     let mut camera = Camera::behind(&car);
     for (tick, &input) in inputs.iter().enumerate() {
-        car.tick(Input(u32::from(input)), &world, TICK_DT);
+        car.tick(Input::from_bits(u32::from(input)), &world, TICK_DT);
         match tick {
             800 | 2500 => camera.set_mode(CameraMode::Bonnet, None),
             1600 => camera.set_mode(CameraMode::ChaseNear, None),
@@ -460,7 +467,7 @@ fn skid_words(marks: &SkidMarks) -> Vec<u32> {
 
 /// Word-wise FNV-1a.
 fn fnv(words: &[u32]) -> u32 {
-    words.iter().fold(0x811C_9DC5, |hash, &word| {
+    words.iter().fold(2_166_136_261, |hash, &word| {
         (hash ^ word).wrapping_mul(16_777_619)
     })
 }
@@ -488,7 +495,11 @@ fn replay_skid_marks(trace: &[u8]) -> Option<usize> {
             car.place(vector(placements), vector(placements + 12), &world);
             placements += 24;
         }
-        car.tick(Input(u32::from(input & !PLACE_FLAG)), &world, TICK_DT);
+        car.tick(
+            Input::from_bits(u32::from(input & !PLACE_FLAG)),
+            &world,
+            TICK_DT,
+        );
 
         let marks = car.skid_marks.as_ref().expect("marks");
         let words = skid_words(marks);
@@ -564,7 +575,11 @@ fn replay_smoke(trace: &[u8]) -> Option<usize> {
             car.place(vector(placements), vector(placements + 12), &world);
             placements += 24;
         }
-        car.tick(Input(u32::from(input & !PLACE_FLAG)), &world, TICK_DT);
+        car.tick(
+            Input::from_bits(u32::from(input & !PLACE_FLAG)),
+            &world,
+            TICK_DT,
+        );
 
         let smoke = car.smoke.as_ref().expect("smoke");
         let words = smoke_words(smoke);
@@ -632,7 +647,11 @@ fn replay_sounds(trace: &[u8]) -> Option<[u32; SOUND_EVENTS]> {
             car.place(vector(at), vector(at + 12), &world);
             at += 24;
         }
-        car.tick(Input(u32::from(input & !PLACE_FLAG)), &world, TICK_DT);
+        car.tick(
+            Input::from_bits(u32::from(input & !PLACE_FLAG)),
+            &world,
+            TICK_DT,
+        );
 
         let mine: Vec<u8> = car.sound_events.iter().map(|&event| event as u8).collect();
         assert_eq!(mine, *row, "tick {tick}");
@@ -727,7 +746,11 @@ fn replay_crossings(trace: &[u8]) -> Option<usize> {
             car.place(vector(at), vector(at + 12), &world);
             at += 24;
         }
-        car.tick(Input(u32::from(input & !PLACE_FLAG)), &world, TICK_DT);
+        car.tick(
+            Input::from_bits(u32::from(input & !PLACE_FLAG)),
+            &world,
+            TICK_DT,
+        );
         assert_eq!(car.crossings, *row, "tick {tick}");
         total += row.len();
     }

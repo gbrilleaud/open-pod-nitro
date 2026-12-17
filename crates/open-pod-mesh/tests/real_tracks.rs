@@ -11,7 +11,7 @@ use open_pod_mesh::{LayerKind, MarkerKind, SignTiming, TrackMarkers, TrackScene}
 #[test]
 fn every_track_builds_a_plausible_scene() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -115,7 +115,7 @@ fn every_track_builds_a_plausible_scene() {
 #[test]
 fn animations_and_sky_match_the_data() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -213,7 +213,7 @@ const REEDITED_IN_BL4: [&str; 5] = ["LOON", "PLANT21", "SEWER", "SKYRACE", "SPIN
 #[test]
 fn bl3_and_bl4_differ_only_in_textures() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -254,7 +254,7 @@ fn bl3_and_bl4_differ_only_in_textures() {
 #[test]
 fn mirror_faces_leave_the_road_only_in_the_glide_profile() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -284,7 +284,7 @@ fn mirror_faces_leave_the_road_only_in_the_glide_profile() {
 #[test]
 fn road70_propeller_is_white() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -348,7 +348,7 @@ fn road70_propeller_is_white() {
 #[test]
 fn layers_belong_to_the_sector_the_game_draws_them_with() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -396,7 +396,7 @@ fn layers_belong_to_the_sector_the_game_draws_them_with() {
 #[test]
 fn every_track_has_the_wrong_way_sign() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -427,7 +427,7 @@ fn every_track_has_the_wrong_way_sign() {
 #[test]
 fn every_object_can_be_relit() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));

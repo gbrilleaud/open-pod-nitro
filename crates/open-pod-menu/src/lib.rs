@@ -28,6 +28,7 @@ mod draw;
 mod edit;
 mod focus;
 mod front_end;
+mod function;
 mod ghost_menu;
 mod graph;
 mod graphics;
@@ -38,6 +39,7 @@ mod help;
 mod loading;
 mod lobby;
 mod menu_codes;
+mod menu_id;
 mod multi_player;
 mod navigation;
 mod net_lobby;
@@ -73,6 +75,7 @@ pub use graphics_settings::{
     WindowMode, resolutions,
 };
 pub use loading::{LOADING_MS, LOADING_SCREEN, LoadingBar, loading_done, loading_frame};
+pub use menu_id::MenuId;
 pub use net_lobby::{LobbyShare, Seats, Stage};
 pub use open_pod_frame::{MenuFrame, Part, Span, Split, SpriteDraw, SpriteMirror, TextDraw, Tint};
 pub use records_screen::{

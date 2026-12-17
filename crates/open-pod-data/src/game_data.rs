@@ -64,7 +64,7 @@ const CHAMPIONSHIP_DIR: &str = "ChShip";
 const VIDEO_DIR: &str = "BINARY/VIDEO";
 const CREDIT_PAGES: &str = "CREDITS.BVB";
 /// The race music in the game folder, as GOG's `glide2x.dll` plays it for the CD's track 2: a
-/// wave file first, then an MP3 (`0x10008230`).
+/// wave file first, then an MP3.
 const MUSIC_FILES: [&str; 2] = ["Track02.wav", "Track02.mp3"];
 
 /// A language with texts on the CD.
@@ -764,8 +764,8 @@ fn setups_path(car: &str) -> String {
 struct Fnv(u64);
 
 impl Fnv {
-    const OFFSET: u64 = 0xCBF2_9CE4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01B3;
+    const OFFSET: u64 = 14_695_981_039_346_656_037;
+    const PRIME: u64 = 1_099_511_628_211;
 
     const fn new() -> Self {
         Self(Self::OFFSET)

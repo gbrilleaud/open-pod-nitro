@@ -10,7 +10,7 @@ use open_pod_mesh::{Detail, PartKind, STIPPLE_ALPHA, SceneOptions, TextureAtlas,
 #[test]
 fn every_car_builds_a_plausible_scene() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -88,12 +88,12 @@ fn every_car_builds_a_plausible_scene() {
 }
 
 /// ALIEN's wheel side faces are squares around a round tyre picture. Their corner texel is
-/// black (palette index 0 / RGB565 `0x0000`) and must stay opaque: the faces do not set the
+/// black (palette index 0 / RGB565 `0`) and must stay opaque: the faces do not set the
 /// "transparent" bit. Hitting black in BV4 also pins down its 256-texel UV space.
 #[test]
 fn wheel_cap_corners_are_opaque_black_in_both_variants() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -132,12 +132,12 @@ fn wheel_cap_corners_are_opaque_black_in_both_variants() {
 }
 
 /// PODMMX clears the colour of shadow faces, so all flat ones are stippled: every shadow of
-/// FRAZER (`0x100800` in the file), as the reference recording shows, but JAERO's Gouraud ones
+/// FRAZER (RGB 16, 8, 0 in the file), as the reference recording shows, but JAERO's Gouraud ones
 /// are not.
 #[test]
 fn flat_shadow_faces_are_stippled_whatever_their_colour() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));

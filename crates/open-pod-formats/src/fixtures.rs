@@ -77,7 +77,7 @@ fn write_mesh(w: &mut Writer, has_material: bool) {
     for uv in [[0, 0], [63, 0], [63, 63], [0, 63]] {
         w.u32(uv[0]).u32(uv[1]);
     }
-    w.i32(-1).i32(-1).i32(-1).i32(-1).u32(0x01);
+    w.i32(-1).i32(-1).i32(-1).i32(-1).u32(1);
 
     // Gouraud triangle on the road.
     if has_material {
@@ -90,11 +90,11 @@ fn write_mesh(w: &mut Writer, has_material: bool) {
         .u32(0)
         .vec3(up)
         .pstring("GOURAUD")
-        .u32(0x18_1818);
+        .u32(1_579_032);
     for _ in 0..4 {
         w.u32(0).u32(0);
     }
-    w.i32(0).u32(0x09);
+    w.i32(0).u32(9);
 
     for _ in 0..4 {
         w.vec3(up);
@@ -124,9 +124,9 @@ fn write_decor(w: &mut Writer) {
 /// A complete, encrypted car file with tiny meshes.
 pub(crate) fn car_file(variant: AssetVariant) -> Vec<u8> {
     let mut params = [0u8; CAR_PARAMS_SIZE];
-    params[0x44B] = 6;
+    params[1099] = 6;
     let radius = Fixed::from_f32(0.5).raw().to_le_bytes();
-    params[0x1B0 + 0x54..0x1B0 + 0x58].copy_from_slice(&radius);
+    params[432 + 84..432 + 88].copy_from_slice(&radius);
 
     let mut w = Writer::new();
     w.pstring("testcar").bytes(&params).i32(64);
@@ -149,7 +149,7 @@ pub(crate) fn car_file(variant: AssetVariant) -> Vec<u8> {
     }
     w.bytes(&[0; 4]);
     for _ in 0..15 {
-        w.u16(0xFFFF);
+        w.u16(65_535);
     }
     w.bytes(&[0; 2]);
     for v in [97, 36, 62, 65, 40] {

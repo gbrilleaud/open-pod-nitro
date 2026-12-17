@@ -9,8 +9,8 @@ use open_pod_math::{Fixed, FixedMat3, FixedVec3};
 use open_pod_mesh::{BodyDamage, CarPose, ShadowPose, WheelPose};
 use open_pod_physics::{
     Action, AiDriver, AiShared, AiTrack, CHASSIS, Camera, CameraEvent, CameraMode, Car,
-    CollisionWorld, Collisions, Controller, Difficulty, FrameClock, GraphPosition, Progress, Race,
-    RaceMessage, RaceView, Racer, RacerKind, RankView, Ranking, RunKind, START_PHASE, Script,
+    CollisionWorld, Collisions, Controller, Difficulty, FrameClock, Gear, GraphPosition, Progress,
+    Race, RaceMessage, RaceView, Racer, RacerKind, RankView, Ranking, RunKind, START_PHASE, Script,
     ScriptState, Scripting, Standing, TICK_DT, TrackObject, TrackObjects, TrackSound, Views,
     WHEELS, Way, collide_all,
 };
@@ -31,8 +31,6 @@ const WRONG_WAY_SHOWN: u32 = 6;
 const GO_TICKS: u32 = 60;
 /// Player 1: the first human, the first racer and car. Ghosts and the autopilot are theirs.
 pub(crate) const PLAYER: usize = 0;
-/// Reverse gear.
-const REVERSE: u8 = 8;
 /// km/h per unit/s, the game's factor for most languages.
 const KMH: f32 = 3.6;
 /// What the race start simulates of the camera before showing it: 2 s in steps of 3 ticks.
@@ -95,7 +93,7 @@ pub(crate) struct Snapshot {
     object_poses: Vec<(Option<Mat4>, Option<Mat4>)>,
     object_sectors: Vec<Option<usize>>,
     ticks: u32,
-    started: bool,
+    phase: StartMode,
     countdown: Countdown,
     go_shown: u32,
     race_time: Fixed,
@@ -141,6 +139,42 @@ fn digest(
     let text = format!("{cars:?}{objects:?}{ranking:?}{script_state:?}{race_time:?}{ticks}");
     text.hash(&mut hasher);
     hasher.finish()
+}
+
+/// Who sits in a racer's car. Racers are numbered humans first: with 2 humans, racer 3 is
+/// `Rival(1)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seat {
+    Human(usize),
+    Rival(usize),
+}
+
+impl Seat {
+    fn of(racer: usize, humans: usize) -> Self {
+        racer
+            .checked_sub(humans)
+            .map_or(Self::Human(racer), Self::Rival)
+    }
+
+    fn is_human(self) -> bool {
+        matches!(self, Self::Human(_))
+    }
+}
+
+/// A racer's race, if it has one.
+fn race_in<'a>(humans: &'a [Human], rivals: &'a [Rival], racer: usize) -> Option<&'a Race> {
+    match Seat::of(racer, humans.len()) {
+        Seat::Human(k) => humans[k].race.as_ref(),
+        Seat::Rival(k) => rivals.get(k)?.race.as_ref(),
+    }
+}
+
+/// Whether a race's times are saved to the records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecordsLock {
+    Open,
+    /// The `RACE` cheat's: nothing is saved.
+    Locked,
 }
 
 /// Which computer drivers drive this tick.
@@ -240,8 +274,8 @@ pub(crate) struct Session {
     world: CollisionWorld,
     clock: FrameClock,
     pub(crate) ticks: u32,
-    /// The race has started: the countdown is over.
-    started: bool,
+    /// Counting down, or racing once the countdown is over.
+    phase: StartMode,
     countdown: Countdown,
     /// Ticks "GO!" still shows.
     go_shown: u32,
@@ -251,8 +285,8 @@ pub(crate) struct Session {
     race_time: Fixed,
     /// The track's records for the race's difficulty, every racer's laps entered as they are run.
     pub(crate) records: Records,
-    /// Nothing is saved to the records: the `RACE` cheat's.
-    pub(crate) records_locked: bool,
+    /// Whether the race's times are saved to the records: the `RACE` cheat locks them.
+    pub(crate) records_lock: RecordsLock,
     /// The `CRASH` code's: off, no collisions and no damage, for this race.
     collisions: Collisions,
     /// The records and bests that fell since the HUD last took them.
@@ -328,13 +362,13 @@ impl Session {
             world,
             clock: FrameClock::default(),
             ticks: 0,
-            started: start == StartMode::Racing,
+            phase: start,
             countdown: Countdown::default(),
             go_shown: 0,
             audio: None,
             race_time: Fixed::ZERO,
             records: Records::default(),
-            records_locked: false,
+            records_lock: RecordsLock::Open,
             collisions: Collisions::On,
             new_bests: Vec::new(),
             ghosts: Ghosts::default(),
@@ -349,7 +383,7 @@ impl Session {
     pub(crate) fn add_human(&mut self, mut car: Car, grid: FixedVec3, forward: FixedVec3) {
         debug_assert!(self.rivals.is_empty(), "humans come first");
         car.place(grid, forward, &self.world);
-        if !self.started {
+        if self.phase == StartMode::Countdown {
             car.hold_for_countdown();
         }
         let human = self.humans.len();
@@ -413,6 +447,10 @@ impl Session {
         self.humans.len()
     }
 
+    fn seat(&self, racer: usize) -> Seat {
+        Seat::of(racer, self.humans.len())
+    }
+
     /// The humans this machine drives, by view.
     pub(crate) fn locals(&self) -> Vec<usize> {
         self.viewers.iter().filter_map(|v| v.owner).collect()
@@ -468,7 +506,7 @@ impl Session {
             object_poses: self.object_poses.clone(),
             object_sectors: self.object_sectors.clone(),
             ticks: self.ticks,
-            started: self.started,
+            phase: self.phase,
             countdown: self.countdown,
             go_shown: self.go_shown,
             race_time: self.race_time,
@@ -497,7 +535,7 @@ impl Session {
         self.object_poses = snapshot.object_poses;
         self.object_sectors = snapshot.object_sectors;
         self.ticks = snapshot.ticks;
-        self.started = snapshot.started;
+        self.phase = snapshot.phase;
         self.countdown = snapshot.countdown;
         self.go_shown = snapshot.go_shown;
         self.race_time = snapshot.race_time;
@@ -641,7 +679,7 @@ impl Session {
 
     /// A racer as the chains' conditions read it: human or not, and its lap.
     fn racer(&self, racer: usize) -> Racer {
-        let kind = if racer < self.humans.len() {
+        let kind = if self.seat(racer).is_human() {
             RacerKind::Human
         } else {
             RacerKind::Computer
@@ -785,7 +823,7 @@ impl Session {
     ) {
         for ((mut car, competitor), slot) in entries.into_iter().zip(grid) {
             car.place(slot.position, slot.forward, &self.world);
-            if !self.started {
+            if self.phase == StartMode::Countdown {
                 car.hold_for_countdown();
             }
             let driver = AiDriver::new(competitor, &car, &track, self.world.graph.as_ref());
@@ -922,7 +960,7 @@ impl Session {
         Moment {
             standings: self.standings(),
             laps: self.laps(),
-            countdown: !self.started,
+            countdown: self.phase == StartMode::Countdown,
             shortcut_reveals: self.script_state.shortcut_reveals(),
         }
     }
@@ -943,10 +981,7 @@ impl Session {
     }
 
     fn race_of(&self, racer: usize) -> Option<&Race> {
-        match racer.checked_sub(self.first_rival()) {
-            None => self.humans[racer].race.as_ref(),
-            Some(rival) => self.rivals.get(rival)?.race.as_ref(),
-        }
+        race_in(&self.humans, &self.rivals, racer)
     }
 
     /// The first racer's race, player 1's: the run's kind, laps and records.
@@ -1040,7 +1075,7 @@ impl Session {
     }
 
     fn tick_countdown(&mut self) {
-        if self.started {
+        if self.phase == StartMode::Racing {
             return;
         }
         self.clear_stuck_timers();
@@ -1059,7 +1094,7 @@ impl Session {
     /// "GO!": the cars are free, their stuck timers and the drivers' cleared, and the race clock
     /// starts.
     fn go(&mut self) {
-        self.started = true;
+        self.phase = StartMode::Racing;
         for car in &mut self.cars {
             car.go();
         }
@@ -1086,7 +1121,7 @@ impl Session {
 
     fn update_race(&mut self) {
         self.go_shown = self.go_shown.saturating_sub(1);
-        if !self.started {
+        if self.phase == StartMode::Countdown {
             return;
         }
         self.race_time += TICK_DT;
@@ -1095,12 +1130,13 @@ impl Session {
         let mut times = Vec::new();
         let mut arrived = Vec::new();
         for (racer, car) in self.cars.iter().enumerate() {
-            let (race, heard) = match racer.checked_sub(humans) {
-                None => {
-                    let human = &mut self.humans[racer];
+            let seat = Seat::of(racer, humans);
+            let (race, heard) = match seat {
+                Seat::Human(k) => {
+                    let human = &mut self.humans[k];
                     (human.race.as_mut(), Some(&mut human.announcements))
                 }
-                Some(rival) => (self.rivals[rival].race.as_mut(), None),
+                Seat::Rival(k) => (self.rivals[k].race.as_mut(), None),
             };
             let Some(race) = race else { continue };
             let before = (race.progress.lap, race.progress.sector);
@@ -1123,11 +1159,11 @@ impl Session {
                 let splits = p.splits.get(k).cloned().unwrap_or_default();
                 times.push((racer, Timed::Lap(lap, splits)));
             }
-            if racer < humans && race.best_lap != best_before {
+            if seat.is_human() && race.best_lap != best_before {
                 times.push((racer, Timed::SessionBest));
             }
             if let Some(total) = p.finish_time.filter(|_| !finished_before) {
-                if racer < humans && !owns_view(&self.viewers, racer) {
+                if seat.is_human() && !owns_view(&self.viewers, racer) {
                     arrived.push(racer);
                 }
                 times.push((
@@ -1166,24 +1202,24 @@ impl Session {
         self.update_ranks_on_the_graph();
         // Ranks change at counted crossings.
         for racer in counted {
-            let progress: Option<Vec<Progress>> = (0..self.cars.len())
-                .map(|r| self.race_of(r).map(|race| race.progress.clone()))
+            // Borrows the humans and rivals beside the ranking: no copy of every car's progress.
+            let progress: Option<Vec<&Progress>> = (0..self.cars.len())
+                .map(|r| race_in(&self.humans, &self.rivals, r).map(|race| &race.progress))
                 .collect();
             if let Some(progress) = progress {
-                let progress: Vec<&Progress> = progress.iter().collect();
                 self.ranking.counted(racer, &progress);
             }
             // The gap messages: a human's to the car ahead, and the car just behind a human's.
-            if racer < humans && self.attack_gap_due(racer) {
+            if Seat::of(racer, humans).is_human() && self.attack_gap_due(racer) {
                 let asked = &mut self.humans[racer].gap_requests;
                 (asked.ahead, asked.behind) = (true, self.ghosts.ghost_run());
             }
             let rank = usize::from(self.ranking.rank(racer));
-            if racer < humans && rank > 1 {
+            if Seat::of(racer, humans).is_human() && rank > 1 {
                 self.humans[racer].gap_requests.ahead = true;
             }
             if let Some(ahead) = rank.checked_sub(2).map(|k| self.ranking.order()[k])
-                && ahead < humans
+                && Seat::of(ahead, humans).is_human()
             {
                 self.humans[ahead].gap_requests.behind = true;
             }
@@ -1248,11 +1284,11 @@ impl Session {
                 continue;
             }
             let way = (now.place != before.place).then(|| Way::of(graph, before.place, now.place));
-            let near_human = racer < humans || {
+            let near_human = Seat::of(racer, humans).is_human() || {
                 let rank = usize::from(self.ranking.rank(racer));
                 rank > 1 && {
                     let ahead = self.ranking.order()[rank - 2];
-                    ahead < humans && !finished(self, ahead)
+                    Seat::of(ahead, humans).is_human() && !finished(self, ahead)
                 }
             };
             if way.is_none() && !near_human {
@@ -1297,9 +1333,9 @@ impl Session {
     /// looked at every tick: the car's lags behind (`Graph::follow` at the wrong-way checks).
     fn graph_seen(&self, racer: usize) -> Option<GraphSeen> {
         let car = &self.cars[racer];
-        let driver = match racer.checked_sub(self.humans.len()) {
-            Some(k) => self.rivals.get(k).map(|rival| &rival.driver),
-            None => self.humans[racer].pilot.as_ref(),
+        let driver = match self.seat(racer) {
+            Seat::Rival(k) => self.rivals.get(k).map(|rival| &rival.driver),
+            Seat::Human(k) => self.humans[k].pilot.as_ref(),
         };
         match driver {
             Some(driver) => Some(GraphSeen {
@@ -1483,7 +1519,7 @@ impl Session {
         self.viewers[view].view.1.forward.to_array()
     }
 
-    /// The sector a view's draw loop starts from (`car+0x438`): the watched car's stored one, the
+    /// The sector a view's draw loop starts from: the watched car's stored one, the
     /// rear right wheel's.
     pub(crate) fn viewed_sector(&self, view: usize) -> Option<usize> {
         self.cars[self.watched(view)].parts[1].sector
@@ -1524,9 +1560,9 @@ impl Session {
 
     /// A racer's name in the ranking.
     fn name_of(&self, racer: usize) -> &str {
-        match racer.checked_sub(self.first_rival()) {
-            None => &self.humans[racer].name,
-            Some(rival) => &self.rivals[rival].name,
+        match self.seat(racer) {
+            Seat::Human(k) => &self.humans[k].name,
+            Seat::Rival(k) => &self.rivals[k].name,
         }
     }
 
@@ -1708,7 +1744,7 @@ impl Session {
     }
 
     /// The `RACE` cheat: `racer` first, those ahead of it one down; every racer finished, a racer
-    /// still driving at the time its lap began (its progress record's +0x10); the race over and the
+    /// still driving at the time its lap began; the race over and the
     /// records locked.
     pub(crate) fn win_race(&mut self, racer: usize) {
         self.ranking.lead(racer);
@@ -1730,7 +1766,7 @@ impl Session {
                 race.over = true;
             }
         }
-        self.records_locked = true;
+        self.records_lock = RecordsLock::Locked;
     }
 
     /// The `CRASH` code: collisions and damage off, or on again.
@@ -1778,9 +1814,9 @@ impl Session {
 
     pub(crate) fn gear_name(&self) -> String {
         match self.cars[PLAYER].gear {
-            0 => "N".into(),
-            REVERSE => "R".into(),
-            gear => gear.to_string(),
+            Gear::Neutral => "N".into(),
+            Gear::Forward(n) => n.to_string(),
+            Gear::Reverse => "R".into(),
         }
     }
 }
@@ -1839,8 +1875,8 @@ impl Field {
     }
 }
 
-/// The human computer driver `k` measures its rubber band against: the first human on its machine
-/// (racer +0xD8); of two, the one of its racer number `& 1`. Alone, player 1; in split screen,
+/// The human computer driver `k` measures its rubber band against: the first human on its machine;
+/// of two, the one of its racer number `& 1`. Alone, player 1; in split screen,
 /// `k & 1`. With more humans than drivers, the human at place `humans + k − racers / 2` among the
 /// humans in `order`, the race order: e.g. two humans and one driver, the human behind. Without
 /// humans, the racer view `k & 1` watches.
@@ -1853,11 +1889,11 @@ fn reference(k: usize, field: Field, order: &[usize]) -> usize {
     } = field;
     // The demo: the view table's cars, the game's player slots.
     if humans == 0 {
-        return watched[k & 1];
+        return watched[k % 2];
     }
     if humans <= rivals {
         return match pacers {
-            2 => (humans + k) & 1,
+            2 => (humans + k) % 2,
             _ => PLAYER,
         };
     }
@@ -1937,6 +1973,7 @@ fn object_transform(object: &TrackObject) -> Mat4 {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::fixtures::FRAME;
     use open_pod_formats::car::{CAR_PARAMS_SIZE, CarParams};
     use open_pod_physics::RunKind;
 
@@ -2067,7 +2104,8 @@ pub(crate) mod tests {
         let before = s.ranking.order().to_vec();
 
         s.win_race(2);
-        assert!(s.race_over() && s.records_locked);
+        assert!(s.race_over());
+        assert_eq!(s.records_lock, RecordsLock::Locked);
         let rows = s.results().rows;
         let order: Vec<usize> = rows.iter().map(|row| row.racer).collect();
         let mut expected = before.clone();
@@ -2337,8 +2375,6 @@ pub(crate) mod tests {
     /// After the finish the player keeps the car. Let go, it rolls to a stop on its line.
     #[test]
     fn a_finished_player_keeps_the_car() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         let Some(data) = crate::fixtures::game_data() else {
             return;
         };
@@ -2446,8 +2482,6 @@ pub(crate) mod tests {
     /// track's best lap.
     #[test]
     fn the_autopilot_drives_a_lap() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const MOST_FRAMES: usize = 150 * 60;
 
         let Some(data) = crate::fixtures::game_data() else {
@@ -2491,8 +2525,6 @@ pub(crate) mod tests {
     /// throttle, and its standstill is not taken for being stuck, as for the computer drivers.
     #[test]
     fn the_autopilot_drives_off_forward_after_the_countdown() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         /// Frames after "GO!": past the stuck time and a reverse's start.
         const AFTER_GO: usize = 4 * 60;
 
@@ -2520,7 +2552,7 @@ pub(crate) mod tests {
         // How far a car goes in the countdown: it settles on its wheels, nothing more.
         let countdown_drift = |s: &mut Session| {
             let start = s.cars[PLAYER].parts[open_pod_physics::CHASSIS].pos;
-            while !s.started {
+            while s.phase == StartMode::Countdown {
                 s.frame(&[], FRAME);
             }
             (s.cars[PLAYER].parts[open_pod_physics::CHASSIS].pos - start).length()
@@ -2540,7 +2572,7 @@ pub(crate) mod tests {
         for _ in 0..AFTER_GO {
             s.frame(&[], FRAME);
             let car = &s.cars[PLAYER];
-            assert_ne!(car.gear, REVERSE, "reversing at tick {}", s.ticks);
+            assert_ne!(car.gear, Gear::Reverse, "reversing at tick {}", s.ticks);
         }
         let car = &s.cars[PLAYER];
         assert!(car.vel.dot(car.rot[0]) > Fixed::ZERO, "not driving forward");
@@ -2550,8 +2582,6 @@ pub(crate) mod tests {
     /// path from the line on, between the frames blended (§5).
     #[test]
     fn a_recorded_run_replays_as_a_ghost() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const SECONDS: usize = 12;
         // The last 0.1 s lies past the recording's last frame, where the ghost stops.
         const LAST_FRAME_TICKS: usize = 6;
@@ -2634,9 +2664,6 @@ pub(crate) mod tests {
     /// (no countdown), its clock runs, and the position is not shown.
     #[test]
     fn a_test_drive_starts_at_once_with_the_clock_running() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
-
         let Some(data) = crate::fixtures::game_data() else {
             return;
         };
@@ -2673,8 +2700,6 @@ pub(crate) mod tests {
     /// the best race's sectors.
     #[test]
     fn time_attack_gives_the_gap_at_each_checkpoint() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const MOST_FRAMES: usize = 60 * 60;
         use open_pod_data::RecordTable;
 
@@ -2788,7 +2813,7 @@ pub(crate) mod tests {
 
         s.tick_countdown();
         assert!(!s.cars[PLAYER].is_held());
-        assert!(s.started);
+        assert_eq!(s.phase, StartMode::Racing);
         assert_eq!(shown(&s), Some(open_pod_hud::Countdown::Go));
     }
 
@@ -2955,8 +2980,6 @@ pub(crate) mod tests {
     /// for tick, computer drivers, collisions and objects included.
     #[test]
     fn the_same_controls_give_the_same_race() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const TICKS: u32 = 10_000;
         let (Some((mut a, _)), Some((mut b, _))) = (two_humans(), two_humans()) else {
             eprintln!("no game data: skipped");
@@ -2967,8 +2990,8 @@ pub(crate) mod tests {
             use open_pod_physics::Input;
             let phase = (tick / 90 % 3) as usize;
             [
-                Driving::held(Input::ACCELERATE | [Input::LEFT, Input::RIGHT, 0][phase]),
-                Driving::held(Input::ACCELERATE | [Input::RIGHT, 0, Input::LEFT][phase]),
+                Driving::held(Input::ACCELERATE | [Input::LEFT, Input::RIGHT, Input::NONE][phase]),
+                Driving::held(Input::ACCELERATE | [Input::RIGHT, Input::NONE, Input::LEFT][phase]),
             ]
         };
         while a.ticks < TICKS {
@@ -2981,7 +3004,7 @@ pub(crate) mod tests {
                 assert_eq!(a.checksum(), b.checksum(), "apart at tick {}", a.ticks);
             }
         }
-        assert!(a.started, "the race started");
+        assert_eq!(a.phase, StartMode::Racing, "the race started");
 
         // A computer driver a little off: the checksum sees it.
         b.cars[2].parts[CHASSIS].pos.x += Fixed::from_raw(1);
@@ -3112,7 +3135,7 @@ pub(crate) mod tests {
     #[test]
     fn the_camera_keys_move_a_lone_view_per_tick() {
         const TICKS: i32 = 10;
-        let step = Fixed::from_raw(0xCCC);
+        let step = Fixed::from_raw(3276);
         let Some((mut s, _)) = two_humans() else {
             eprintln!("no game data: skipped");
             return;
@@ -3136,8 +3159,6 @@ pub(crate) mod tests {
     /// Each human drives with their own controls.
     #[test]
     fn each_human_drives_their_car() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         let Some((mut s, _)) = two_humans() else {
             eprintln!("no game data: skipped");
             return;
@@ -3242,8 +3263,8 @@ pub(crate) mod tests {
         assert_eq!(reference(1, Field::alone(4, 2), &order), 0);
     }
 
-    /// A network race: the drivers pace on the host's humans, as they run on its machine (racer
-    /// +0xD8): of two, the one of the driver's racer number `& 1`.
+    /// A network race: the drivers pace on the host's humans, as they run on its machine:
+    /// of two, the one of the driver's racer number `& 1`.
     #[test]
     fn computer_drivers_pace_on_the_hosts_humans() {
         let order = [0, 1, 2, 3, 4, 5, 6];
@@ -3290,7 +3311,6 @@ pub(crate) mod tests {
     /// The demo's race: computer drivers only, a view of nobody's watching one of them.
     #[test]
     fn the_countdown_holds_the_drivers_out_of_reverse() {
-        const REVERSE: u8 = 8;
         // The countdown's 5.5 s, less a little.
         const HELD_TICKS: usize = 320;
 
@@ -3320,9 +3340,13 @@ pub(crate) mod tests {
 
         for tick in 0..HELD_TICKS {
             s.step_tick(&[], &[], TickRun::First);
-            assert!(!s.started, "the countdown ended at tick {tick}");
+            assert_eq!(
+                s.phase,
+                StartMode::Countdown,
+                "the countdown ended at tick {tick}"
+            );
             assert!(
-                s.cars.iter().all(|car| car.gear != REVERSE),
+                s.cars.iter().all(|car| car.gear != Gear::Reverse),
                 "a held car reversed at tick {tick}"
             );
         }
@@ -3378,9 +3402,9 @@ pub(crate) mod tests {
     fn gears_have_their_names() {
         let mut s = session();
         assert_eq!(s.gear_name(), "N");
-        s.cars[PLAYER].gear = 3;
+        s.cars[PLAYER].gear = Gear::Forward(3);
         assert_eq!(s.gear_name(), "3");
-        s.cars[PLAYER].gear = REVERSE;
+        s.cars[PLAYER].gear = Gear::Reverse;
         assert_eq!(s.gear_name(), "R");
     }
 }

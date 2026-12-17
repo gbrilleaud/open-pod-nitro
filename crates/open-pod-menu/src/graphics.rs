@@ -18,41 +18,47 @@ use open_pod_formats::menu::{
 };
 
 use crate::front_end::FrontEnd;
+use crate::function::Function;
 use crate::graphics_settings::{
     AssetGroups, CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync, WindowMode,
     resolutions,
 };
+
 use crate::graphics_texts::{self, Words};
+use crate::menu_id::MenuId;
 use open_pod_hud::{FontId, TextSize};
 
-use crate::handlers::{Flow, HIDDEN, OPTIONS, SELECTABLE, SHOWN};
-use crate::{Part, Split, SpriteDraw, SpriteMirror, TextDraw};
+use crate::handlers::Flow;
 
-/// The screen.
-pub(crate) const GRAPHICS: i32 = 70;
+use crate::{Part, Split, SpriteDraw, SpriteMirror, TextDraw};
+use open_pod_formats::menu::OptionState;
+
 /// The menu whose screen file it draws from: the pause menu's.
-const SCREEN: i32 = 32;
+const SCREEN: i32 = MenuId::Pause.id();
 
 /// Options' graphics button.
 const OPTIONS_GRAPHICS: usize = 26;
 
-/// The port's functions.
-const GR_INIT: u16 = 300;
-const GR_LESS: u16 = 301;
-const GR_MORE: u16 = 302;
-const GR_OK: u16 = 303;
-const GR_BACK: u16 = 304;
-
 /// The functions run here.
-pub(crate) const FUNCTIONS: [u16; 5] = [GR_INIT, GR_LESS, GR_MORE, GR_OK, GR_BACK];
+pub(crate) const FUNCTIONS: [Function; 5] = [
+    Function::InitGraphics,
+    Function::GraphicsLess,
+    Function::GraphicsMore,
+    Function::GraphicsOk,
+    Function::GraphicsBack,
+];
 
 /// Pictures borrowed from other screens, as (menu, its picture, the sprite id here).
 pub const BORROWED_PICTURES: [(i32, i32, i32); 10] = [
-    (OPTIONS, OPTIONS_SCREEN, BORROWED + OPTIONS_SCREEN),
-    (OPTIONS, LESS[0], BORROWED + LESS[0]),
-    (OPTIONS, LESS[1], BORROWED + LESS[1]),
-    (OPTIONS, MORE[0], BORROWED + MORE[0]),
-    (OPTIONS, MORE[1], BORROWED + MORE[1]),
+    (
+        MenuId::Options.id(),
+        OPTIONS_SCREEN,
+        BORROWED + OPTIONS_SCREEN,
+    ),
+    (MenuId::Options.id(), LESS[0], BORROWED + LESS[0]),
+    (MenuId::Options.id(), LESS[1], BORROWED + LESS[1]),
+    (MenuId::Options.id(), MORE[0], BORROWED + MORE[0]),
+    (MenuId::Options.id(), MORE[1], BORROWED + MORE[1]),
     (CONTROLS, BACK[0], BORROWED + CONTROLS_BASE + BACK[0]),
     (CONTROLS, BACK[1], BORROWED + CONTROLS_BASE + BACK[1]),
     (CONTROLS, OK[0], BORROWED + CONTROLS_BASE + OK[0]),
@@ -76,10 +82,10 @@ pub(crate) const BORROWED_OK: [i32; 2] = [
     BORROWED + CONTROLS_BASE + OK[1],
 ];
 /// Clear of every screen's, preview's and the controls screen's borrowed ids.
-const BORROWED: i32 = 0x1100;
-const CONTROLS_BASE: i32 = 0x100;
-const SCREEN_BASE: i32 = 0x200;
-const CONTROLS: i32 = crate::controls::CONTROLS;
+const BORROWED: i32 = 4352;
+const CONTROLS_BASE: i32 = 256;
+const SCREEN_BASE: i32 = 512;
+const CONTROLS: i32 = MenuId::Controls.id();
 /// Menu 10's − and + (opponents), menu 13's BACK and OK: shown, pressed.
 const LESS: [i32; 2] = [56, 57];
 const MORE: [i32; 2] = [58, 59];
@@ -350,7 +356,7 @@ fn row_options(
             links,
             activate,
             repeats: false,
-            state: SHOWN,
+            state: OptionState::Shown,
             kind,
         };
     let still = Links {
@@ -374,7 +380,7 @@ fn row_options(
             LESS_X,
             images(LESS),
             Align::Left,
-            GR_LESS,
+            Function::GraphicsLess.id(),
             arrow(MORE_OPTION, (up[0], down[0])),
         ),
         option(VALUE_X, OptionKind::Text, Align::Centre, 0, still),
@@ -382,7 +388,7 @@ fn row_options(
             MORE_X,
             images(MORE),
             Align::Left,
-            GR_MORE,
+            Function::GraphicsMore.id(),
             arrow(LESS_OPTION, (up[1], down[1])),
         ),
     ]
@@ -415,8 +421,13 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
     }
     let last = back - PER_ROW;
     for (frame, images, activate, (side, other)) in [
-        (BACK_FRAME, BACK, GR_BACK, (LESS_OPTION, ok)),
-        (OK_FRAME, OK, GR_OK, (MORE_OPTION, back)),
+        (
+            BACK_FRAME,
+            BACK,
+            Function::GraphicsBack.id(),
+            (LESS_OPTION, ok),
+        ),
+        (OK_FRAME, OK, Function::GraphicsOk.id(), (MORE_OPTION, back)),
     ] {
         let picture = |id: i32| BORROWED + CONTROLS_BASE + id;
         options.push(MenuOption {
@@ -431,7 +442,7 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
             },
             activate,
             repeats: false,
-            state: SELECTABLE,
+            state: OptionState::Selectable,
             kind: OptionKind::Image {
                 images: [picture(images[0]), picture(images[0]), picture(images[1])],
             },
@@ -439,9 +450,9 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
     }
     Menu {
         name: String::new(),
-        id: GRAPHICS as i16,
-        init: Some(GR_INIT),
-        previous: OPTIONS,
+        id: MenuId::Graphics.id() as i16,
+        init: Some(Function::InitGraphics.id()),
+        previous: MenuId::Options.id(),
         background,
         options,
     }
@@ -449,11 +460,11 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
 
 /// Options' graphics button opens the screen, which joins the others.
 pub(crate) fn install(front_end: &mut FrontEnd) {
-    let background = front_end.menu_mut(SCREEN).background;
-    let options = front_end.menu_mut(OPTIONS);
+    let background = front_end.menu_mut(MenuId::Pause).background;
+    let options = front_end.menu_mut(MenuId::Options);
     let sound = options.options[OPTIONS_GRAPHICS].activate_sound;
     if let OptionKind::SubMenuImage { menu, .. } = &mut options.options[OPTIONS_GRAPHICS].kind {
-        *menu = GRAPHICS;
+        *menu = MenuId::Graphics.id();
     }
     front_end.add_menu(rows_menu(background, sound));
 }
@@ -465,11 +476,11 @@ const MORE_BORDER: [i32; 4] = [0, 1, 3, 5];
 pub(crate) const BACK_OK_BORDER: [i32; 4] = [7, 8, 15, 14];
 
 /// The graphics screen option's focus border.
-pub(crate) fn border(menu: i32, option: usize) -> Option<crate::focus::Border> {
+pub(crate) fn border(menu: MenuId, option: usize) -> Option<crate::focus::Border> {
     let insets = match menu {
-        GRAPHICS if option >= ROWS.len() * PER_ROW => BACK_OK_BORDER,
-        GRAPHICS if option % PER_ROW == LESS_OPTION => LESS_BORDER,
-        GRAPHICS => MORE_BORDER,
+        MenuId::Graphics if option >= ROWS.len() * PER_ROW => BACK_OK_BORDER,
+        MenuId::Graphics if option % PER_ROW == LESS_OPTION => LESS_BORDER,
+        MenuId::Graphics => MORE_BORDER,
         _ => return None,
     };
     Some(crate::focus::Border::new(
@@ -479,10 +490,10 @@ pub(crate) fn border(menu: i32, option: usize) -> Option<crate::focus::Border> {
 }
 
 /// The menu whose screen file a menu's pictures come from.
-pub(crate) const fn screen(menu: i32) -> i32 {
+pub(crate) const fn screen(menu: MenuId) -> i32 {
     match menu {
-        GRAPHICS => SCREEN,
-        _ => menu,
+        MenuId::Graphics => SCREEN,
+        _ => menu.id(),
     }
 }
 
@@ -502,16 +513,16 @@ impl FrontEnd {
         self
     }
 
-    pub(crate) fn run_graphics(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_graphics(&mut self, function: Function) -> Option<Flow> {
         match function {
-            GR_INIT => {
+            Function::InitGraphics => {
                 // Each entry starts from the settings in use.
                 self.graphics.editing = self.settings.graphics;
                 self.graphics.split = self.settings.split;
                 self.show_graphics();
             }
-            GR_LESS | GR_MORE => {
-                let step = if function == GR_LESS {
+            Function::GraphicsLess | Function::GraphicsMore => {
+                let step = if function == Function::GraphicsLess {
                     Step::Back
                 } else {
                     Step::On
@@ -521,12 +532,12 @@ impl FrontEnd {
                     self.show_graphics();
                 }
             }
-            GR_OK => {
+            Function::GraphicsOk => {
                 self.settings.graphics = self.graphics.editing;
                 self.settings.split = self.graphics.split;
                 self.back();
             }
-            GR_BACK => self.back(),
+            Function::GraphicsBack => self.back(),
             _ => return None,
         }
         Some(Flow::Handled)
@@ -607,8 +618,8 @@ impl FrontEnd {
             self.option_mut(base + VALUE_OPTION).label.text = value;
             // A fixed row has no arrows: the links pass them.
             let arrows = match change {
-                Change::Free => SELECTABLE,
-                Change::Fixed => HIDDEN,
+                Change::Free => OptionState::Selectable,
+                Change::Fixed => OptionState::Hidden,
             };
             self.set_state(base + LESS_OPTION, arrows);
             self.set_state(base + MORE_OPTION, arrows);
@@ -622,11 +633,11 @@ impl FrontEnd {
             return Vec::new();
         }
         match self.menu_id() {
-            GRAPHICS => vec![ModelView {
+            MenuId::Graphics => vec![ModelView {
                 frame: PREVIEW,
                 kind: ModelKind::StylePreview(self.graphics.editing.style),
             }],
-            crate::handlers::CARS if self.car_models() => vec![ModelView {
+            MenuId::Cars if self.car_models() => vec![ModelView {
                 frame: self.option(crate::handlers::cars::PICTURE).frame,
                 kind: ModelKind::Car(
                     self.catalog.cars[self.car].file.clone(),
@@ -643,8 +654,8 @@ impl FrontEnd {
     }
 
     /// The graphics screen's plates under its values; its title and the style's captions.
-    pub(crate) fn graphics_extras(&self, menu: i32) -> (Vec<SpriteDraw>, Vec<TextDraw>) {
-        if menu != GRAPHICS {
+    pub(crate) fn graphics_extras(&self, menu: MenuId) -> (Vec<SpriteDraw>, Vec<TextDraw>) {
+        if menu != MenuId::Graphics {
             return (Vec::new(), Vec::new());
         }
         let plates = (0..ROWS.len())
@@ -761,10 +772,10 @@ mod tests {
 
     /// Options' graphics button.
     fn open(fe: &mut FrontEnd) {
-        fe.enter(OPTIONS);
-        assert_eq!(fe.option(OPTIONS_GRAPHICS).state, SELECTABLE);
+        fe.enter(MenuId::Options);
+        assert_eq!(fe.option(OPTIONS_GRAPHICS).state, OptionState::Selectable);
         click(fe, OPTIONS_GRAPHICS);
-        assert_eq!(fe.menu_id(), GRAPHICS);
+        assert_eq!(fe.menu_id(), MenuId::Graphics);
     }
 
     fn value(fe: &FrontEnd, row: usize) -> String {
@@ -785,13 +796,13 @@ mod tests {
         click(&mut fe, MORE_OPTION);
         assert_eq!(value(&fe, 0), "Borderless");
         assert_eq!(value(&fe, 1), "1920 x 1080");
-        assert_eq!(fe.option(PER_ROW + LESS_OPTION).state, HIDDEN);
+        assert_eq!(fe.option(PER_ROW + LESS_OPTION).state, OptionState::Hidden);
         click(&mut fe, 3 * PER_ROW + LESS_OPTION);
         assert_eq!(value(&fe, 3), "Unlimited");
         click(&mut fe, 3 * PER_ROW + LESS_OPTION);
         assert_eq!(value(&fe, 3), "240 Hz");
         click(&mut fe, OK_OPTION);
-        assert_eq!(fe.menu_id(), OPTIONS);
+        assert_eq!(fe.menu_id(), MenuId::Options);
         let graphics = fe.settings().graphics;
         assert_eq!(graphics.window, WindowMode::Borderless);
         assert_eq!(graphics.frame_rate, FrameRate::Hz240);
@@ -863,7 +874,7 @@ mod tests {
         click(&mut fe, SPLIT * PER_ROW + MORE_OPTION);
         assert_eq!(value(&fe, SPLIT), "Vertical");
         click(&mut fe, BACK_OPTION);
-        assert_eq!(fe.menu_id(), OPTIONS);
+        assert_eq!(fe.menu_id(), MenuId::Options);
         assert_eq!(fe.settings().split, Split::Horizontal);
 
         click(&mut fe, OPTIONS_GRAPHICS);
@@ -872,7 +883,7 @@ mod tests {
             actions: vec![crate::Action::Escape],
             ..crate::MenuInput::default()
         });
-        assert_eq!(fe.menu_id(), OPTIONS);
+        assert_eq!(fe.menu_id(), MenuId::Options);
         assert_eq!(fe.settings().graphics.cars, CarView::default());
     }
 
@@ -889,7 +900,10 @@ mod tests {
         assert_eq!(fe.settings().graphics.style, Style::Voodoo);
         open(&mut fe);
         assert_eq!(value(&fe, STYLE), "3dfx");
-        assert_eq!(fe.option(STYLE * PER_ROW + MORE_OPTION).state, HIDDEN);
+        assert_eq!(
+            fe.option(STYLE * PER_ROW + MORE_OPTION).state,
+            OptionState::Hidden
+        );
     }
 
     /// The screen asks for its preview in the style being chosen.
@@ -921,7 +935,7 @@ mod tests {
             return;
         };
         fe.settings.graphics.cars = CarView::Model;
-        fe.enter(crate::handlers::CARS);
+        fe.enter(MenuId::Cars);
         let picture = fe.option(crate::handlers::cars::PICTURE).frame;
         let preview = fe.catalog.cars[fe.car].preview;
         let frame = fe.frame();
@@ -957,16 +971,17 @@ mod tests {
     #[test]
     fn the_focus_pulses_fitted_to_the_buttons() {
         use crate::focus::{Border, Style::Pulse, border as focus_border};
+
         assert_eq!(
-            focus_border(GRAPHICS, LESS_OPTION),
+            focus_border(MenuId::Graphics, LESS_OPTION),
             Border::new(Pulse, LESS_BORDER)
         );
         assert_eq!(
-            focus_border(GRAPHICS, SPLIT * PER_ROW + MORE_OPTION),
+            focus_border(MenuId::Graphics, SPLIT * PER_ROW + MORE_OPTION),
             Border::new(Pulse, MORE_BORDER)
         );
         assert_eq!(
-            focus_border(GRAPHICS, OK_OPTION),
+            focus_border(MenuId::Graphics, OK_OPTION),
             Border::new(Pulse, BACK_OK_BORDER)
         );
     }

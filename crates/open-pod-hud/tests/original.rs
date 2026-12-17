@@ -7,6 +7,7 @@
 //! fill the finish message the race code would.
 
 use open_pod_data::{DirSource, GameData, Language, RecordTable, locate_data_dir};
+use open_pod_formats::car::{Gear, Zone};
 use open_pod_hud::{
     CarState, Countdown, DamageMark, DrivingLines, Hud, HudFonts, HudSetup, HudState, HudTexts,
     LapMessage, MapMode, ModeWord, OtherRacer, RaceState, Racer, RacerGap, Seat, SpeedUnit,
@@ -26,8 +27,8 @@ const LANGUAGES: [Language; 5] = [
 const MAX_RPM: i32 = 9000 << 16;
 const LAPS: u8 = 3;
 const PLAYER: &str = "Player";
-/// The recording's frame time, 1/60 s.
-const FRAME: Fixed = Fixed::from_raw(0x444);
+/// The recording's frame time.
+const FRAME: Fixed = open_pod_physics::TICK_DT;
 /// The countdown's length in ms of the PC clock.
 const COUNTDOWN_MS: i32 = 5500;
 const MS_PER_SECOND: i32 = 1000;
@@ -99,7 +100,7 @@ impl Scenario {
                 .map(|mark| {
                     let (zone, level) = mark.split_once(':').expect("zone:level");
                     DamageMark {
-                        zone: zone.parse().expect("zone"),
+                        zone: Zone::from_bit(zone.parse().expect("zone")).expect("zone bit"),
                         level: level.parse().expect("level"),
                     }
                 })
@@ -138,7 +139,7 @@ impl Scenario {
                 speed: Fixed::from_raw(self.number("speed")),
                 rpm: Fixed::from_raw(self.number("rpm")),
                 max_rpm: Fixed::from_raw(MAX_RPM),
-                gear: self.number("gear") as u8,
+                gear: Gear::from_slot(self.number("gear") as usize),
             },
             race: RaceState {
                 lap: self.number("lap") as u8,

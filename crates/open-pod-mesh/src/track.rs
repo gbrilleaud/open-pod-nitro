@@ -42,7 +42,7 @@ pub struct TrackLayer {
 }
 
 /// Raw colour of the 3dfx build's flat stand-in faces.
-const WHITE: u32 = 0xFF_FFFF;
+const WHITE: u32 = 16_777_215;
 /// The route's atlas.
 const ROUTE_ATLAS: usize = 0;
 /// The animations' global list.
@@ -535,7 +535,7 @@ fn triangles_first(file: &AnimationFile) -> AnimationFile {
     file
 }
 
-/// The 3dfx build's stand-in for a part without its chapter: flat faces of colour `0xFFFFFF`.
+/// The 3dfx build's stand-in for a part without its chapter: flat white faces.
 fn flat_white(object: &Mesh) -> Mesh {
     let mut white = object.clone();
     for face in &mut white.faces {
@@ -606,7 +606,7 @@ fn build_animated_faces(
     groups
 }
 
-/// Sectors the game can draw. It draws the viewed car's sector (`car+0x438`) and that sector's
+/// Sectors the game can draw. It draws the viewed car's sector and that sector's
 /// visibility list. A sector no list contains and without a list of its own is no car sector
 /// either, so it is never drawn: hidden helper geometry, e.g. CANYON's flat green walls. A track of
 /// one sector is always drawn.

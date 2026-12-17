@@ -18,7 +18,7 @@ use open_pod_physics::{CameraMode, Views};
 
 /// How long the demo runs.
 const LENGTH: Fixed = Fixed::from_int(94);
-/// The least time between two picks: `rand` (at most 0x7FFF raw) adds under half a second.
+/// The least time between two picks: `rand` (at most 32767 raw) adds under half a second.
 const PAUSE: Fixed = Fixed::from_int(5);
 /// The cut a pick draws: `rand % CHOICES`.
 const CHOICES: usize = 4;
@@ -140,10 +140,10 @@ impl Director {
 
 #[cfg(test)]
 mod tests {
+    use open_pod_physics::TICK_DT;
+
     use super::*;
 
-    /// A 60 Hz frame.
-    const FRAME: Fixed = Fixed::from_raw(65_536 / 60);
     const RACERS: usize = 8;
 
     fn one(camera: CameraMode, racer: usize) -> [Shown; 1] {
@@ -172,7 +172,7 @@ mod tests {
                 picks.push(frame);
             }
             was_due = due;
-            director.frame(FRAME, &shown, RACERS);
+            director.frame(TICK_DT, &shown, RACERS);
         }
         assert_eq!(picks[0], 1);
         for pair in picks.windows(2) {
@@ -189,7 +189,7 @@ mod tests {
         let cuts: Vec<Cut> = (0..400)
             .filter_map(|_| {
                 director.timer = Fixed::from_int(-1);
-                match director.frame(FRAME, &shown, RACERS) {
+                match director.frame(TICK_DT, &shown, RACERS) {
                     Beat::Running(cut) => cut,
                     Beat::Over => None,
                 }
@@ -230,7 +230,7 @@ mod tests {
         let mut views = [false; 2];
         for _ in 0..400 {
             director.timer = Fixed::from_int(-1);
-            if let Beat::Running(Some(cut)) = director.frame(FRAME, &shown, RACERS) {
+            if let Beat::Running(Some(cut)) = director.frame(TICK_DT, &shown, RACERS) {
                 let (Cut::Camera { view, .. } | Cut::Racer { view, .. }) = cut;
                 views[view] = true;
                 if let Cut::Camera { mode, .. } = cut {
@@ -246,7 +246,7 @@ mod tests {
         let mut director = Director::new(Rand::seeded(1));
         let shown = one(CameraMode::ChaseFar, 0);
         let frames = (0..60 * 100)
-            .take_while(|_| director.frame(FRAME, &shown, RACERS) != Beat::Over)
+            .take_while(|_| director.frame(TICK_DT, &shown, RACERS) != Beat::Over)
             .count();
         assert_eq!(frames / 60, 94);
     }

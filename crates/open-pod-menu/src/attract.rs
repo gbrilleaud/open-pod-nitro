@@ -13,31 +13,47 @@
 use open_pod_physics::Views;
 
 use crate::choice::{DemoChoice, Outcome, Showing};
-use crate::front_end::{FrontEnd, MenuInput, TOP_MENU};
-use crate::handlers::{SELECTABLE, SHOWN};
-use crate::records_screen::{RECORDS_SCREEN, TRACKS_PER_PAGE};
+use crate::front_end::{FrontEnd, MenuInput};
+use crate::menu_id::MenuId;
+use crate::records_screen::TRACKS_PER_PAGE;
+use open_pod_formats::menu::OptionState;
 
 /// The game's time step per millisecond: 16.16 seconds, 65 a millisecond.
 const DT_PER_MS: u32 = 65;
 /// Idle time before the next step: 120 s.
-const IDLE_LIMIT: u32 = 0x78_0000;
+const IDLE_LIMIT: u32 = 7_864_320;
 /// A records page's time: 8 s.
-const PAGE_TIME: u32 = 0x8_0000;
+const PAGE_TIME: u32 = 524_288;
 /// The records screen's button turning the page.
 const NEXT_PAGE: usize = 1;
 /// The records screen's two buttons, whose states the tour keeps.
 const BUTTONS: usize = 2;
 
 /// The cycle's steps, in order: each follows the last when the idle time is up.
-mod step {
-    pub(super) const WAITING: u8 = 0;
-    pub(super) const DEMO: u8 = 1;
-    pub(super) const CREDITS: u8 = 2;
-    pub(super) const RECORDS: u8 = 3;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Step {
+    /// On the menus; after a rest, the demo follows at once.
+    #[default]
+    Waiting,
+    Demo,
+    Credits,
+    Records,
     /// Repeats until the last page.
-    pub(super) const PAGES: u8 = 4;
-    /// After the tour: once up, back to the demo at once.
-    pub(super) const RESTING: u8 = 5;
+    Pages,
+    /// After the tour.
+    Resting,
+}
+
+impl Step {
+    const fn next(self) -> Self {
+        match self {
+            Self::Waiting => Self::Demo,
+            Self::Demo => Self::Credits,
+            Self::Credits => Self::Records,
+            Self::Records | Self::Pages => Self::Pages,
+            Self::Resting => Self::Waiting,
+        }
+    }
 }
 
 /// What the front end does for the cycle.
@@ -76,7 +92,7 @@ struct Frame {
 /// The cycle's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Attract {
-    step: u8,
+    step: Step,
     /// In the game's time steps.
     idle: u32,
     limit: u32,
@@ -88,20 +104,20 @@ pub(crate) struct Attract {
     /// A key or click during the tour, waiting to be let go.
     interrupted: bool,
     /// The records screen's buttons' states before the tour.
-    kept_buttons: [i32; BUTTONS],
+    kept_buttons: [OptionState; BUTTONS],
 }
 
 impl Default for Attract {
     fn default() -> Self {
         Self {
-            step: step::WAITING,
+            step: Step::Waiting,
             idle: 0,
             limit: IDLE_LIMIT,
             last_focus: None,
             pages: 0,
             touring: false,
             interrupted: false,
-            kept_buttons: [0; BUTTONS],
+            kept_buttons: [OptionState::Disabled; BUTTONS],
         }
     }
 }
@@ -137,9 +153,7 @@ impl Attract {
             return None;
         }
 
-        if self.step != step::PAGES {
-            self.step += 1;
-        }
+        self.step = self.step.next();
         Some(self.run(frame.tracks))
     }
 
@@ -153,8 +167,8 @@ impl Attract {
         if down {
             return;
         }
-        if matches!(self.step, step::RECORDS | step::PAGES) {
-            self.step = step::PAGES;
+        if matches!(self.step, Step::Records | Step::Pages) {
+            self.step = Step::Pages;
             self.pages = frame.tracks / TRACKS_PER_PAGE + 1;
             self.idle = self.limit + 1;
         }
@@ -163,28 +177,28 @@ impl Attract {
     fn run(&mut self, tracks: usize) -> Beat {
         self.idle = 0;
         match self.step {
-            step::DEMO => Beat::Demo,
-            step::CREDITS => Beat::Credits,
-            step::RECORDS => {
+            Step::Demo => Beat::Demo,
+            Step::Credits => Beat::Credits,
+            Step::Records => {
                 self.touring = true;
                 self.limit = PAGE_TIME;
                 self.pages = 1;
                 Beat::OpenRecords
             }
-            step::PAGES if self.pages * TRACKS_PER_PAGE < tracks => {
+            Step::Pages if self.pages * TRACKS_PER_PAGE < tracks => {
                 self.limit = PAGE_TIME;
                 self.pages += 1;
                 Beat::TurnPage
             }
-            step::PAGES => {
+            Step::Pages => {
                 self.touring = false;
                 self.limit = IDLE_LIMIT;
-                self.step = step::RESTING;
+                self.step = Step::Resting;
                 Beat::EndTour
             }
-            // Past the tour: the demo follows on the next frame.
-            _ => {
-                self.step = step::WAITING;
+            // The rest is over: the demo follows on the next frame.
+            Step::Waiting | Step::Resting => {
+                self.step = Step::Waiting;
                 self.idle = self.limit + 1;
                 self.limit = IDLE_LIMIT;
                 Beat::Rest
@@ -198,7 +212,7 @@ impl FrontEnd {
     pub(crate) fn step_attract(&mut self, input: &MenuInput) -> Option<Outcome> {
         let frame = Frame {
             elapsed_ms: input.elapsed_ms,
-            on_main_menu: self.menu_id() == TOP_MENU && !self.paused(),
+            on_main_menu: self.menu_id() == MenuId::Main && !self.paused(),
             focus: (self.current, self.focus),
             hands: hands(input),
             tracks: self.catalog.tracks.len(),
@@ -207,26 +221,26 @@ impl FrontEnd {
             Beat::Demo => return Some(Outcome::Demo(self.demo_choice())),
             Beat::Credits => self.requests.showing = Some(Showing::Credits),
             Beat::OpenRecords => {
-                self.enter(RECORDS_SCREEN);
-                let options = &self.menu_mut(RECORDS_SCREEN).options;
+                self.enter(MenuId::Records);
+                let options = &self.menu_mut(MenuId::Records).options;
                 self.attract.kept_buttons = [0, NEXT_PAGE].map(|option| options[option].state);
                 self.focus = NEXT_PAGE;
             }
             // The button pressed for the player, then shown but out of reach.
             Beat::TurnPage => {
-                self.option_mut(NEXT_PAGE).state = SELECTABLE;
+                self.option_mut(NEXT_PAGE).state = OptionState::Selectable;
                 self.focus = NEXT_PAGE;
                 let outcome = self.activate();
-                self.option_mut(NEXT_PAGE).state = SHOWN;
+                self.option_mut(NEXT_PAGE).state = OptionState::Shown;
                 return outcome;
             }
             Beat::EndTour => {
                 let kept = self.attract.kept_buttons;
-                let options = &mut self.menu_mut(RECORDS_SCREEN).options;
+                let options = &mut self.menu_mut(MenuId::Records).options;
                 for (option, state) in options.iter_mut().zip(kept) {
                     option.state = state;
                 }
-                self.enter(TOP_MENU);
+                self.enter(MenuId::Main);
             }
             Beat::Rest => {}
         }
@@ -266,7 +280,7 @@ mod tests {
 
     const TRACKS: usize = 32;
     const FRAME_MS: u32 = 20;
-    /// Frames past the 120 s: 0x780000 time steps are 120 989 ms, the first frame takes the focus.
+    /// Frames past the 120 s: 7864320 time steps are 120 989 ms, the first frame takes the focus.
     const IDLE_FRAMES: u32 = 122_000 / FRAME_MS;
     const PAGE_FRAMES: u32 = 8_100 / FRAME_MS;
 
@@ -359,7 +373,7 @@ mod tests {
     #[test]
     fn a_key_ends_the_tour_once_let_go() {
         let mut attract = Attract {
-            step: step::RECORDS - 1,
+            step: Step::Credits,
             idle: IDLE_LIMIT + 1,
             last_focus: Some(still().focus),
             ..Attract::default()
@@ -392,21 +406,21 @@ mod tests {
         };
         assert!(demo.track < fe.catalog.tracks.len());
         fe.after_demo();
-        assert_eq!(fe.menu_id(), TOP_MENU);
+        assert_eq!(fe.menu_id(), MenuId::Main);
 
         assert_eq!(wait(&mut fe, IDLE_FRAMES), None);
         assert_eq!(fe.take_showing(), Some(Showing::Credits));
 
         assert_eq!(wait(&mut fe, IDLE_FRAMES), None);
-        assert_eq!(fe.menu_id(), RECORDS_SCREEN);
+        assert_eq!(fe.menu_id(), MenuId::Records);
         assert!(fe.records_wanted().is_some());
         // 20 tracks: pages from 6, 12 and 18, then the main menu.
         for _ in 0..3 {
             assert_eq!(wait(&mut fe, PAGE_FRAMES), None);
-            assert_eq!(fe.menu_id(), RECORDS_SCREEN);
+            assert_eq!(fe.menu_id(), MenuId::Records);
             assert!(fe.records_wanted().is_some());
         }
         assert_eq!(wait(&mut fe, PAGE_FRAMES), None);
-        assert_eq!(fe.menu_id(), TOP_MENU);
+        assert_eq!(fe.menu_id(), MenuId::Main);
     }
 }

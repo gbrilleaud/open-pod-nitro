@@ -10,12 +10,12 @@ pub const RIBBON_VERTICES: usize = 90;
 /// See [`RIBBON_VERTICES`].
 pub const RIBBON_QUADS: usize = 18;
 /// A quad this long is closed, the next tick opens a new one.
-const QUAD_LENGTH: Fixed = Fixed::from_raw(0x1_7530);
+const QUAD_LENGTH: Fixed = Fixed::from_raw(95_536);
 /// The mark's half width, of the wheel's.
-const WIDTH_SHARE: Fixed = Fixed::from_raw(0xB333);
+const WIDTH_SHARE: Fixed = Fixed::from_raw(45_875);
 /// Wheels narrower than this count as [`DEFAULT_WHEEL_WIDTH`].
-const NARROW_WHEEL: Fixed = Fixed::from_raw(0x3333);
-const DEFAULT_WHEEL_WIDTH: Fixed = Fixed::from_raw(0x9C40);
+const NARROW_WHEEL: Fixed = Fixed::from_raw(13_107);
+const DEFAULT_WHEEL_WIDTH: Fixed = Fixed::from_raw(40_000);
 
 /// Half the width of each wheel: of its mesh, from the first vertex to the last.
 #[must_use]
@@ -34,7 +34,7 @@ pub fn wheel_half_widths(models: &CarModels) -> [Fixed; WHEELS] {
     })
 }
 
-/// How far a ribbon has got (`+0x560`, values as in the game).
+/// How far a ribbon has got (values as in the game).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum RibbonState {
@@ -128,7 +128,7 @@ pub struct SkidMarks {
     /// One ribbon per wheel.
     pub ribbons: [Ribbon; WHEELS],
     half_widths: [Fixed; WHEELS],
-    /// The sector of the last tick (part `+0x20`).
+    /// The sector of the last tick.
     last_sector: [Option<usize>; WHEELS],
 }
 

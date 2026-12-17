@@ -17,30 +17,22 @@ use open_pod_formats::menu::OptionKind;
 
 use crate::choice::{CarChoice, CarLists};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, Flow, HIDDEN, SELECTABLE};
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{SpriteDraw, SpriteMirror};
 
-const INIT_REGLAGES_VOITURE: u16 = 44;
-const QUITTER_LOAD_VOITURES: u16 = 220;
-const SELECTION_NOUVELLE_VOITURE: u16 = 221;
-const NLC_FLECHE_GAUCHE: u16 = 222;
-const NLC_FLECHE_DROITE: u16 = 223;
-const NLC_BOUTON_REPLACE: u16 = 224;
-const NLC_BOUTON_RESET: u16 = 225;
-
 /// The functions run here.
-pub(crate) const FUNCTIONS: [u16; 7] = [
-    INIT_REGLAGES_VOITURE,
-    QUITTER_LOAD_VOITURES,
-    SELECTION_NOUVELLE_VOITURE,
-    NLC_FLECHE_GAUCHE,
-    NLC_FLECHE_DROITE,
-    NLC_BOUTON_REPLACE,
-    NLC_BOUTON_RESET,
+pub(crate) const FUNCTIONS: [Function; 7] = [
+    Function::InitCarSwap,
+    Function::CarSwapQuit,
+    Function::CarSwapSelect,
+    Function::CarSwapLeft,
+    Function::CarSwapRight,
+    Function::CarSwapReplace,
+    Function::CarSwapReset,
 ];
-
-/// The menu.
-pub(crate) const CAR_SWAP: i32 = 25;
 
 /// Menu 25's options.
 mod options {
@@ -72,20 +64,20 @@ pub(crate) struct CarSwap {
 }
 
 impl FrontEnd {
-    pub(crate) fn run_car_swap(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_car_swap(&mut self, function: Function) -> Option<Flow> {
         if !FUNCTIONS.contains(&function) {
             return None;
         }
         // Without bonus cars the screen only leaves.
         let empty = self.catalog.bonus_cars.is_empty();
         match function {
-            INIT_REGLAGES_VOITURE => self.init_car_swap(),
-            QUITTER_LOAD_VOITURES => self.leave_car_swap(),
+            Function::InitCarSwap => self.init_car_swap(),
+            Function::CarSwapQuit => self.leave_car_swap(),
             _ if empty => {}
-            SELECTION_NOUVELLE_VOITURE => self.choose_car_slot(),
-            NLC_FLECHE_GAUCHE => self.browse_bonus(-1),
-            NLC_FLECHE_DROITE => self.browse_bonus(1),
-            NLC_BOUTON_REPLACE => self.replace_car(),
+            Function::CarSwapSelect => self.choose_car_slot(),
+            Function::CarSwapLeft => self.browse_bonus(-1),
+            Function::CarSwapRight => self.browse_bonus(1),
+            Function::CarSwapReplace => self.replace_car(),
             _ => self.reset_cars(),
         }
         Some(Flow::Handled)
@@ -104,18 +96,18 @@ impl FrontEnd {
 
         if self.catalog.bonus_cars.is_empty() {
             for option in options::BUTTONS {
-                self.set_state(option, HIDDEN);
+                self.set_state(option, OptionState::Hidden);
             }
             for option in options::SLOTS {
-                self.set_state(option, DISABLED);
+                self.set_state(option, OptionState::Disabled);
             }
-            self.set_state(options::QUIT, SELECTABLE);
+            self.set_state(options::QUIT, OptionState::Selectable);
             return;
         }
         for option in options::BUTTONS.chain(options::SLOTS) {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
-        self.set_state(options::REPLACE, HIDDEN);
+        self.set_state(options::REPLACE, OptionState::Hidden);
         self.show_reset();
     }
 
@@ -131,11 +123,11 @@ impl FrontEnd {
         };
         if self.car_swap.chosen == Some(slot) {
             self.car_swap.chosen = None;
-            self.set_state(options::REPLACE, HIDDEN);
+            self.set_state(options::REPLACE, OptionState::Hidden);
             return;
         }
         self.car_swap.chosen = Some(slot);
-        self.set_state(options::REPLACE, SELECTABLE);
+        self.set_state(options::REPLACE, OptionState::Selectable);
         let preview = self.catalog.cars[slot].preview;
         self.set_slot_pictures(slot, pictures(preview, [DIM, DIM, BRIGHT]));
     }
@@ -159,8 +151,8 @@ impl FrontEnd {
         );
         let preview = self.catalog.cars[slot].preview;
         self.set_slot_pictures(slot, pictures(preview, [DIM, BRIGHT, DIM]));
-        self.set_state(options::REPLACE, HIDDEN);
-        self.set_state(options::RESET, SELECTABLE);
+        self.set_state(options::REPLACE, OptionState::Hidden);
+        self.set_state(options::RESET, OptionState::Selectable);
     }
 
     /// `NLC_BOUTON_RESET`: the shipped race cars; the bonus cars become the race cars put out, in
@@ -192,7 +184,7 @@ impl FrontEnd {
             self.set_slot_pictures(slot, images.map(|id| id - old[slot] + preview));
         }
         self.car_swap.bonus = 0;
-        self.set_state(options::RESET, HIDDEN);
+        self.set_state(options::RESET, OptionState::Hidden);
     }
 
     /// `QUITTER_LOAD_VOITURES`, also on Escape: with bonus cars, `DURAL` ends, a slot whose car
@@ -224,8 +216,8 @@ impl FrontEnd {
     }
 
     /// The bonus car's picture.
-    pub(crate) fn bonus_picture(&self, menu: i32) -> Option<SpriteDraw> {
-        let car = (menu == CAR_SWAP)
+    pub(crate) fn bonus_picture(&self, menu: MenuId) -> Option<SpriteDraw> {
+        let car = (menu == MenuId::CarSwap)
             .then(|| self.catalog.bonus_cars.get(self.car_swap.bonus))
             .flatten()?;
         let (x, y) = BONUS_PICTURE;
@@ -242,7 +234,14 @@ impl FrontEnd {
     /// Reset shows while the race cars are not the shipped ones.
     fn show_reset(&mut self) {
         let shipped = files(&self.catalog.cars) == self.catalog.factory_cars;
-        self.set_state(options::RESET, if shipped { HIDDEN } else { SELECTABLE });
+        self.set_state(
+            options::RESET,
+            if shipped {
+                OptionState::Hidden
+            } else {
+                OptionState::Selectable
+            },
+        );
     }
 
     /// The slots with a car.

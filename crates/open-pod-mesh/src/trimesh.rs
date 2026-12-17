@@ -21,7 +21,7 @@ pub struct TriMesh {
     /// the 16-bit table encoding of [`build_lit_mesh`] for lit ones.
     ///
     /// Alpha is a flag, not opacity: 0 marks corners of colour-keyed faces (property
-    /// `0x100`), whose black texels the renderer must discard. [`UNLIT_ALPHA`] and
+    /// `256`), whose black texels the renderer must discard. [`UNLIT_ALPHA`] and
     /// [`KEYED_UNLIT_ALPHA`] mark faces the fog skips, [`STIPPLE_ALPHA`] those to stipple. All
     /// other corners are 255.
     pub colors: Vec<Rgba>,
@@ -219,7 +219,7 @@ pub fn build_tinted_mesh(
 }
 
 /// The face loop of [`build_lit_mesh`] and [`build_tinted_mesh`]: `factors(corner)` gives each
-/// channel's shading factor, `0x80` plain, 4 per row of the 16-bit tables.
+/// channel's shading factor, `128` plain, 4 per row of the 16-bit tables.
 fn lit_with(
     mesh: &Mesh,
     atlas: &TextureAtlas,
@@ -517,7 +517,7 @@ mod tests {
                 FaceIndices::Quad(order),
                 v(0., 0., normal_z),
                 Shading::Flat,
-                FaceFill::Color(0xFF_0000),
+                FaceFill::Color(16_711_680),
             )],
             vertex_normals: vec![v(0., 0., 1.); 4],
             radius: Fixed::ONE,
@@ -556,11 +556,11 @@ mod tests {
 
     #[test]
     fn faces_without_the_visible_bit_are_skipped() {
-        // ALDERON sector 36: grey collision walls with property 0x60 (bit 0 clear).
+        // ALDERON sector 36: grey collision walls with property 96 (bit 0 clear).
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         let mut hidden = mesh.faces[0].clone();
-        hidden.property = FaceProperty(0x60);
+        hidden.property = FaceProperty(96);
         mesh.faces.push(hidden);
         assert_eq!(build_mesh(&mesh, &atlas).triangle_count(), 2);
     }
@@ -578,9 +578,9 @@ mod tests {
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Gouraud;
-        mesh.faces[0].property = FaceProperty(0x101);
+        mesh.faces[0].property = FaceProperty(257);
         let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |c| {
-            if c.vertex == 0 { 0x1000 } else { 0x7FFF }
+            if c.vertex == 0 { 4096 } else { 32_767 }
         });
         // Colour faces: the table colour, halved for the shader. Row 16 halves red; row 63
         // whitens it (255, 247, 247).
@@ -590,7 +590,7 @@ mod tests {
 
     #[test]
     fn textured_corners_carry_the_row_as_grey() {
-        // Row / 64: the shader doubles it, so 32 (light 0x2000) is the plain texel.
+        // Row / 64: the shader doubles it, so 32 (light 8192) is the plain texel.
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::TexturedGouraud;
@@ -598,7 +598,7 @@ mod tests {
             page: 0,
             uv: [[0, 0]; 4],
         };
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(tri.colors[0], [128, 128, 128, 255]);
     }
 
@@ -608,18 +608,18 @@ mod tests {
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Gouraud;
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x7FFF);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 32_767);
         assert_eq!(tri.colors[0], [128, 62, 62, 255]);
     }
 
     #[test]
     fn podmmx_clears_the_colour_of_shadow_faces() {
         // The loader zeroes the colour word, so any flat face is stippled (FRAZER's
-        // 0x100800 in the reference recording).
+        // (16, 8, 0) in the reference recording).
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
-        mesh.faces[0].fill = FaceFill::Color(0x10_08_00);
+        mesh.faces[0].fill = FaceFill::Color(1_050_624);
         let tri = build_shadow_mesh(&mesh, &atlas);
         assert_eq!(tri.colors[0], [0, 0, 0, STIPPLE_ALPHA]);
 
@@ -637,12 +637,12 @@ mod tests {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
         for profile in [RenderProfile::Software, RenderProfile::Glide] {
-            let tri = build_lit_mesh(&mesh, &atlas, profile, |_| 0x7FFF);
+            let tri = build_lit_mesh(&mesh, &atlas, profile, |_| 32_767);
             assert_eq!(tri.colors[0], [128, 0, 0, UNLIT_ALPHA]);
         }
 
-        mesh.faces[0].property = FaceProperty(0x101);
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x7FFF);
+        mesh.faces[0].property = FaceProperty(257);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 32_767);
         assert_eq!(tri.colors[0], [128, 0, 0, KEYED_UNLIT_ALPHA]);
     }
 
@@ -653,14 +653,14 @@ mod tests {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
         mesh.faces[0].fill = FaceFill::Color(0);
-        let mmx = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let mmx = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(mmx.colors[0], [0, 0, 0, STIPPLE_ALPHA]);
-        let glide = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x2000);
+        let glide = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 8192);
         assert_eq!(glide.colors[0], [0, 0, 0, UNLIT_ALPHA]);
 
         // A black Gouraud face is lit and solid.
         mesh.faces[0].shading = Shading::Gouraud;
-        let lit = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let lit = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(lit.colors[0][3], 255);
     }
 
@@ -674,7 +674,7 @@ mod tests {
             page: 0,
             uv: [[0, 0]; 4],
         };
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x1000);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 4096);
         assert_eq!(tri.colors[0], [128, 128, 128, UNLIT_ALPHA]);
     }
 

@@ -5,11 +5,11 @@ use crate::car::{CHASSIS, Car, PARTS, WHEELS};
 use crate::input::Input;
 
 /// Slope hold works up to this speed.
-const SLOPE_HOLD_SPEED: Fixed = Fixed::from_raw(0xA_0000);
+const SLOPE_HOLD_SPEED: Fixed = Fixed::from_int(10);
 /// Axle offsets differing from each other by this much count as asymmetric.
-const ASYMMETRY: i32 = 0x2710;
+const ASYMMETRY: i32 = 10_000;
 /// Below this upward speed the brake holds the car on a slope.
-const BRAKE_HOLD_CLIMB: Fixed = Fixed::from_raw(0x1770);
+const BRAKE_HOLD_CLIMB: Fixed = Fixed::from_raw(6000);
 
 impl Car {
     /// The force that would remove each grounded part's sideways speed in one tick; the tyres clip
@@ -66,7 +66,7 @@ impl Car {
                 let doubled = c + c;
                 let d = front_x - rear_x;
                 let lever = if i & 1 == 0 { rear_x } else { -front_x };
-                c = if (-0x20_0000..=0x20_0000).contains(&d.raw()) {
+                c = if (-2_097_152..=2_097_152).contains(&d.raw()) {
                     (doubled * lever) * Fixed::recip(d)
                 } else {
                     Fixed::from_raw(

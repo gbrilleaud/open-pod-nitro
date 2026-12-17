@@ -2,35 +2,47 @@
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::{CHASSIS, Car, FaceRef, PARTS, WHEELS};
+use crate::damage::{Zone, Zones};
 use crate::world::{BOUNDS_MARGIN, CollisionWorld, Face, FaceShape, MAX_CANDIDATES};
 
 /// `|Z·n|` below this means the part hits the face instead of standing on it.
-const STANDING: Fixed = Fixed::from_raw(0x31E0);
+const STANDING: Fixed = Fixed::from_raw(12_768);
 /// Bounce of a wheel on an unusable road face.
 const WHEEL_BOUNCE: Fixed = Fixed::ONE;
 /// Bounce of the chassis on a road face.
-const CHASSIS_BOUNCE: Fixed = Fixed::from_raw(0x4E20);
+const CHASSIS_BOUNCE: Fixed = Fixed::from_raw(20_000);
 /// Bounce of a wall.
-const WALL_BOUNCE: Fixed = Fixed::from_raw(0x1_1999);
+const WALL_BOUNCE: Fixed = Fixed::from_raw(72_089);
 /// Reach added to the car's radius when collecting walls.
 const WALL_MARGIN: Fixed = BOUNDS_MARGIN;
 /// Sinks a car this far under its sector before it is put back.
-const FALL_LIMIT: Fixed = Fixed::from_raw(0xA_0000);
+const FALL_LIMIT: Fixed = Fixed::from_int(10);
 /// What of a part's impulse counts for the sound of a hit.
 const HIT_SHARE_SHIFT: u32 = 2;
 /// The zones a part's hit damages: front right, rear right, front left, rear left wheel, and the
 /// chassis (both sides).
-const ZONE_SINGLE: [u8; 5] = [0x10, 0x01, 0x20, 0x02, 0x0C];
+const ZONE_SINGLE: [Zones; 5] = [
+    Zones::of(&[Zone::FrontRight]),
+    Zones::of(&[Zone::RearRight]),
+    Zones::of(&[Zone::FrontLeft]),
+    Zones::of(&[Zone::RearLeft]),
+    Zones::of(&[Zone::RightSide, Zone::LeftSide]),
+];
 /// A wheel's corner and its side, when the other wheel of that side is hit too.
-const ZONE_SIDE: [u8; 4] = [0x14, 0x05, 0x28, 0x0A];
+const ZONE_SIDE: [Zones; 4] = [
+    Zones::of(&[Zone::FrontRight, Zone::RightSide]),
+    Zones::of(&[Zone::RearRight, Zone::RightSide]),
+    Zones::of(&[Zone::FrontLeft, Zone::LeftSide]),
+    Zones::of(&[Zone::RearLeft, Zone::LeftSide]),
+];
 /// The other wheel on the same side.
 const NEIGHBOUR: [usize; 4] = [1, 0, 3, 2];
-/// Speed subtracted from the approach before an impact (`0x4394`).
-const IMPACT_SLACK: Fixed = Fixed::from_raw(0x4394);
-/// Wall friction (`0x4E20` over `0x2710`, Coulomb limit).
-const WALL_FRICTION: Fixed = Fixed::from_raw(10000);
+/// Speed subtracted from the approach before an impact.
+const IMPACT_SLACK: Fixed = Fixed::from_raw(17_300);
+/// Wall friction (`20_000` over `10_000`, Coulomb limit).
+const WALL_FRICTION: Fixed = Fixed::from_raw(10_000);
 /// Ticks between forced road tests of the chassis.
-const CHASSIS_TEST_PERIOD: u32 = 0x11;
+const CHASSIS_TEST_PERIOD: u32 = 17;
 /// Whether the chassis tests the road: 0 no.
 const CHASSIS_SKIPS_ROAD: u8 = 0;
 
@@ -371,7 +383,7 @@ impl Car {
     }
 
     /// A hit on the body: damage, and the wear of the wheels next to broken zones.
-    pub(crate) fn damage_hit(&mut self, zones: u8, j: Fixed) {
+    pub(crate) fn damage_hit(&mut self, zones: Zones, j: Fixed) {
         if let Some(hit) = self.damage.hit(zones, j) {
             self.wear(hit.broken);
         }

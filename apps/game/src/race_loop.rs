@@ -36,7 +36,7 @@ use crate::race_start::{
     Play, Player, RaceAssets, Run, load_audio, load_rivals, simulation_style, start_session_on,
 };
 use crate::rear_view::RearView;
-use crate::session::{PLAYER, Session, ViewSwitch};
+use crate::session::{PLAYER, RecordsLock, Session, ViewSwitch};
 use crate::speakers::{RaceSound, Speakers};
 use crate::track_audio::TrackSounds;
 use crate::{
@@ -785,7 +785,7 @@ fn end_race(
     // The records, with the race's times entered, saved whole, unless a cheat locked them; the test
     // drive has no race. Without a save folder nothing is saved, as the game without its
     // configuration.
-    if session.race().is_some() && !session.records_locked {
+    if session.race().is_some() && session.records_lock == RecordsLock::Open {
         let table = hud::record_table(setup.kind, setup.difficulty);
         if let Err(error) = data.save_records(&track.records_stem(), table, &session.records) {
             log::warn!("records of {} not saved: {error}", track.name);

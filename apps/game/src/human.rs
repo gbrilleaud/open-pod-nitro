@@ -7,7 +7,7 @@ use open_pod_hud::GapRequests;
 use open_pod_math::FixedVec3;
 use open_pod_mesh::CarPose;
 use open_pod_physics::{
-    AiDriver, AnalogControls, Car, CollisionWorld, InputLatch, Race, RaceMessage, SkidMarks,
+    AiDriver, AnalogControls, Car, CollisionWorld, Input, InputLatch, Race, RaceMessage, SkidMarks,
     TyreSmoke, WHEELS,
 };
 
@@ -19,10 +19,10 @@ const HUMAN_NAME: &str = "Player";
 /// A human's controls this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Driving {
-    /// Held driving controls, input flags.
-    pub(crate) held: u32,
-    /// Gear keys pressed this frame, input flags.
-    pub(crate) presses: u32,
+    /// Held driving controls.
+    pub(crate) held: Input,
+    /// Gear keys pressed this frame.
+    pub(crate) presses: Input,
     /// Steering and pedals by amount.
     pub(crate) analog: AnalogControls,
 }
@@ -30,10 +30,10 @@ pub(crate) struct Driving {
 impl Driving {
     /// These flags held, nothing by amount.
     #[cfg(test)]
-    pub(crate) const fn held(held: u32) -> Self {
+    pub(crate) const fn held(held: Input) -> Self {
         Self {
             held,
-            presses: 0,
+            presses: Input::NONE,
             analog: AnalogControls::DIGITAL,
         }
     }

@@ -7,8 +7,8 @@ use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey};
 use crate::common::TextureChapter;
 use crate::{AssetVariant, FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0x0DD6);
-const BLOCK_SIZE: usize = 0x4000;
+const KEY: PbdfKey = PbdfKey(3542);
+const BLOCK_SIZE: usize = 16_384;
 
 /// The chrome page's chapter: 256 texels in the `.CH3`, 128 in the `.CH4`, as a car's.
 pub fn from_file_bytes(bytes: &[u8], variant: AssetVariant) -> Result<TextureChapter> {

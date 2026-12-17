@@ -3,6 +3,7 @@
 //! original's `POD0.NS`. Needs the game data (`OPEN_POD_DATA_DIR`); skipped without it.
 
 use open_pod_data::{DirSource, GameData, locate_data_dir};
+use open_pod_formats::car::Zone;
 use open_pod_hud::{DamageMark, Hud, HudFonts, HudSetup, HudTexts, ModeWord, Seat, SpeedUnit};
 
 fn hud() -> Option<Hud> {
@@ -30,9 +31,9 @@ fn marks_look_as_the_original_saved_them() {
         return;
     };
     let look = |zone, level| hud.damage_mark_look(DamageMark { zone, level });
-    assert_eq!(look(0x01, 0), Some((b' ', (25, -1))));
-    assert_eq!(look(0x02, 0), Some((b' ', (11, -1))));
-    assert_eq!(look(0x04, 0), Some((b' ', (25, -20))));
-    assert_eq!(look(0x10, 0), Some((b' ', (25, -47))));
-    assert_eq!(look(0x20, 1), Some((b'*', (11, -47))));
+    assert_eq!(look(Zone::RearRight, 0), Some((b' ', (25, -1))));
+    assert_eq!(look(Zone::RearLeft, 0), Some((b' ', (11, -1))));
+    assert_eq!(look(Zone::RightSide, 0), Some((b' ', (25, -20))));
+    assert_eq!(look(Zone::FrontRight, 0), Some((b' ', (25, -47))));
+    assert_eq!(look(Zone::FrontLeft, 1), Some((b'*', (11, -47))));
 }

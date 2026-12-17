@@ -22,13 +22,13 @@ use open_pod_frame::{MenuFrame, Span, SpriteDraw, SpriteMirror, TextDraw};
 pub const LOADING_SCREEN: i32 = 62;
 const PICTURE: i32 = 0;
 
-/// The bar: 12 steps of `0x26` px, one after each loaded part.
-const FULL_WIDTH: u32 = 12 * 0x26;
+/// The bar: 12 steps of `38` px, one after each loaded part.
+const FULL_WIDTH: u32 = 12 * 38;
 const BAR_LEFT: i32 = 90;
 const BAR_TOP: i32 = 420;
 const BAR_ROWS: i32 = 5;
 /// Written raw to the 16-bit screen; red as RGB555.
-const BAR_COLOR: u16 = 0x7800;
+const BAR_COLOR: u16 = 30_720;
 
 /// *Port:* the time the bar takes to fill.
 pub const LOADING_MS: u32 = 750;
@@ -103,7 +103,7 @@ pub fn loading_frame(
         frame.texts.push(TextDraw {
             font: WAIT_FONT,
             size: WAIT_SIZE,
-            x: WAIT_CENTRE - (text_width >> 2) * 2,
+            x: WAIT_CENTRE - text_width / 4 * 2,
             y: WAIT_Y,
             text: text.to_owned(),
         });
@@ -143,7 +143,7 @@ mod tests {
         assert_eq!(drawn_width(&half), 228);
         assert_eq!(half.spans.len(), BAR_ROWS as usize);
         assert!(half.spans.iter().all(|span| span.left == BAR_LEFT));
-        assert_eq!(half.spans[0].color, [0xF7, 0, 0]);
+        assert_eq!(half.spans[0].color, [247, 0, 0]);
         // A pixel at a time: no jumps.
         let widths: Vec<i32> = (0..=LOADING_MS)
             .map(|ms| drawn_width(&loading_frame(ms, LoadingBar::Filling, None, &fonts)))

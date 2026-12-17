@@ -18,7 +18,7 @@ use open_pod_input::{Key, Source as InputSource};
 use open_pod_menu::{
     Action, AssetGroups, Assets, BORROWED_PICTURES, CarChoice, CarLists, Catalog, ChampionshipRace,
     ChampionshipRequest, Columns, ControlTexts, EditKey, FrontEnd, GhostLine, GhostTransfer,
-    LOADING_SCREEN, LoadingBar, MenuInput, MusicPlayer, Outcome, PLAYER_PICTURE_MENU,
+    LOADING_SCREEN, LoadingBar, MenuId, MenuInput, MusicPlayer, Outcome, PLAYER_PICTURE_MENU,
     PLAYER_PICTURES, RaceChoice, RaceResults, RaceTrack, RecordCell, RecordRow, RecordsOrigin,
     RecordsRequest, ResultTexts, Settings, SoundSettings, Start, TEST_TRACK, TrackChoice,
     TrackInfoTexts, TrackRecordsRequest, loading_done, loading_frame,
@@ -40,12 +40,12 @@ use crate::{RaceMode, RaceSetup, SecondPlayer};
 
 const SCREEN_WIDTH: f32 = 640.0;
 const SCREEN_HEIGHT: f32 = 480.0;
-/// A track's previews take sprite ids from `0x273 + 3·track`, a car's from `600 + 3·slot`; a bonus
-/// car's from here, clear of every screen's (up to 504), track's and the player pictures'
-/// (`0x1000`). The game loads one bonus car's at a time, at 624.
-const TRACK_PREVIEWS: i32 = 0x273;
+/// A track's previews take sprite ids from `627 + 3·track`, a car's from `600 + 3·slot`; a bonus
+/// car's from here, clear of every screen's (up to 504), track's and the player pictures'.
+/// The game loads one bonus car's at a time, at 624.
+const TRACK_PREVIEWS: i32 = 627;
 const CAR_PREVIEWS: i32 = 600;
-const BONUS_PREVIEWS: i32 = 0x800;
+const BONUS_PREVIEWS: i32 = 2048;
 const PREVIEW_STRIDE: i32 = 3;
 /// Player 2's place in the names.
 const SECOND_PLAYER: usize = 1;
@@ -235,7 +235,7 @@ impl Menus {
             .with_monitor(crate::display::monitor())
             .with_assets(assets);
         if let Some(menu) = cli.menu {
-            front_end.open(menu);
+            front_end.open(MenuId::from(menu));
         }
         Ok(Self {
             front_end: front_end

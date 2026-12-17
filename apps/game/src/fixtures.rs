@@ -11,6 +11,8 @@ use open_pod_formats::track::Track;
 pub(crate) const TEST_TRACK: &str = "BELTANE";
 /// The car they race in.
 pub(crate) const TEST_CAR: &str = "AV1";
+/// A 60 Hz frame, in microseconds.
+pub(crate) const FRAME: u64 = 16_667;
 
 /// The game data, or `None` with a note when there is none.
 pub(crate) fn game_data() -> Option<GameData<DirSource>> {

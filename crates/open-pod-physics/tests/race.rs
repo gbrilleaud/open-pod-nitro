@@ -103,7 +103,7 @@ impl LineDriver {
         Self { points, at: None }
     }
 
-    fn input(&mut self, car: &Car) -> u32 {
+    fn input(&mut self, car: &Car) -> Input {
         let [px, py, _] = car.pos.to_f32_array();
         let n = self.points.len();
         let distance = |k: usize| {
@@ -132,7 +132,7 @@ impl LineDriver {
         let (ahead, left) = (dx * xx + dy * xy, dx * yx + dy * yy);
         let speed = car.vel.length().to_f32();
 
-        let mut input = 0;
+        let mut input = Input::NONE;
         if left > DEAD_ZONE * ahead.abs() {
             input |= Input::LEFT;
         } else if left < -DEAD_ZONE * ahead.abs() {
@@ -169,7 +169,7 @@ fn two_laps_along_the_line_are_counted_and_timed() {
     for _ in 0..MOST_TICKS {
         let input = driver.input(&car);
 
-        car.tick(Input(input), &world, TICK_DT);
+        car.tick(input, &world, TICK_DT);
         let racer = Racer {
             kind: RacerKind::Human,
             lap: race.progress.lap,

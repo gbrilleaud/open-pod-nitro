@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Moving the focus by keys: arrows follow the options' links, Tab steps through the list.
 
-use crate::front_end::{Action, FrontEnd, TOP_MENU};
-use crate::handlers::{OPTIONS, SELECTABLE, TRACKS};
+use crate::front_end::{Action, FrontEnd};
+use crate::menu_id::MenuId;
 
 /// A link to the option focused before.
 const PREVIOUS_FOCUS: i16 = 999;
@@ -29,7 +29,7 @@ impl FrontEnd {
             return;
         }
         for _ in 1..MOST_HOPS {
-            if self.option(at).state >= SELECTABLE {
+            if self.option(at).state.is_selectable() {
                 self.focus_on(at);
                 return;
             }
@@ -65,7 +65,7 @@ impl FrontEnd {
         self.menus[self.current]
             .options
             .iter()
-            .position(|option| option.state >= SELECTABLE)
+            .position(|option| option.state.is_selectable())
     }
 
     /// Tab steps through the options in list order.
@@ -74,7 +74,7 @@ impl FrontEnd {
         let mut at = self.focus as isize;
         for _ in 0..count {
             at = (at + direction).rem_euclid(count);
-            if self.option(at as usize).state >= SELECTABLE {
+            if self.option(at as usize).state.is_selectable() {
                 self.focus_on(at as usize);
                 return;
             }
@@ -86,7 +86,7 @@ impl FrontEnd {
         if at == self.focus {
             return;
         }
-        if self.option(self.focus).state >= SELECTABLE {
+        if self.option(self.focus).state.is_selectable() {
             self.previous_focus = self.focus;
         }
         self.focus = at;
@@ -103,13 +103,13 @@ impl FrontEnd {
 /// left     p ≥ 4 → 2       p ≥ 10 → 8
 /// right    p ≥ 4 → 3
 /// ```
-fn previous_focus(menu: i32, action: Action, previous: usize) -> usize {
+fn previous_focus(menu: MenuId, action: Action, previous: usize) -> usize {
     match (menu, action) {
-        (TOP_MENU, Action::Left) if previous >= 4 => 2,
-        (TOP_MENU, _) if previous >= 4 => 3,
-        (OPTIONS, Action::Up) if previous <= 10 => 16,
-        (OPTIONS, Action::Left) if previous >= 10 => 8,
-        (TRACKS, Action::Up) if previous >= 12 => 11,
+        (MenuId::Main, Action::Left) if previous >= 4 => 2,
+        (MenuId::Main, _) if previous >= 4 => 3,
+        (MenuId::Options, Action::Up) if previous <= 10 => 16,
+        (MenuId::Options, Action::Left) if previous >= 10 => 8,
+        (MenuId::Tracks, Action::Up) if previous >= 12 => 11,
         _ => previous,
     }
 }
@@ -127,7 +127,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::choice::{CarChoice, Catalog, Intro, Settings, SoundSettings, Start, TrackChoice};
     use crate::front_end::MenuInput;
-    use crate::handlers::{CARS, Function, RACE_MODE, RESULTS, SETUP};
+    use crate::function::Function;
     use crate::setups::SlotMode;
 
     const ARROWS: [Action; 4] = [Action::Up, Action::Down, Action::Left, Action::Right];
@@ -226,7 +226,7 @@ pub(crate) mod tests {
     pub(crate) fn unreached(fe: &mut FrontEnd) -> Vec<usize> {
         let options = &fe.menus[fe.current].options;
         let selectable: Vec<usize> = (0..options.len())
-            .filter(|&k| options[k].state >= SELECTABLE)
+            .filter(|&k| options[k].state.is_selectable())
             .collect();
         let reached = reached(fe);
         selectable
@@ -244,38 +244,38 @@ pub(crate) mod tests {
             return;
         };
         let screens: [Screen; 17] = [
-            ("main", |fe| fe.enter(TOP_MENU)),
-            ("exit", |fe| fe.enter(1)),
-            ("options", |fe| fe.enter(OPTIONS)),
-            ("controls", |fe| fe.enter(crate::controls::CONTROLS)),
-            ("graphics", |fe| fe.enter(crate::graphics::GRAPHICS)),
-            ("race mode", |fe| fe.enter(RACE_MODE)),
-            ("tracks", |fe| fe.enter(TRACKS)),
+            ("main", |fe| fe.enter(MenuId::Main)),
+            ("exit", |fe| fe.enter(MenuId::Exit)),
+            ("options", |fe| fe.enter(MenuId::Options)),
+            ("controls", |fe| fe.enter(MenuId::Controls)),
+            ("graphics", |fe| fe.enter(MenuId::Graphics)),
+            ("race mode", |fe| fe.enter(MenuId::RaceMode)),
+            ("tracks", |fe| fe.enter(MenuId::Tracks)),
             ("time attack", |fe| {
                 fe.start_time_attack();
-                fe.enter(18);
+                fe.enter(MenuId::TimeAttack);
             }),
             ("time attack, a run chosen", |fe| {
                 fe.focus_on(0);
-                fe.run(Function(15));
+                fe.run(Function::TimeAttackThreeLaps);
             }),
             ("time attack, the own ghost", |fe| {
                 fe.focus_on(2);
-                fe.run(Function(77));
+                fe.run(Function::TimeAttackGhost);
             }),
             ("time attack, the top 5", |fe| {
                 fe.focus_on(5);
-                fe.run(Function(155));
+                fe.run(Function::GhostMode);
             }),
-            ("cars", |fe| fe.enter(CARS)),
-            ("setup", |fe| fe.enter(SETUP)),
+            ("cars", |fe| fe.enter(MenuId::Cars)),
+            ("setup", |fe| fe.enter(MenuId::Setup)),
             ("setup, save slots", |fe| {
-                fe.enter(SETUP);
+                fe.enter(MenuId::Setup);
                 fe.open_slots(SlotMode::Save);
             }),
-            ("championship save", |fe| fe.enter(45)),
+            ("championship save", |fe| fe.enter(MenuId::ChampionshipSave)),
             ("pause", FrontEnd::pause),
-            ("results", |fe| fe.enter(RESULTS)),
+            ("results", |fe| fe.enter(MenuId::Results)),
         ];
         let mut missing = Vec::new();
         for (name, open) in screens {
@@ -307,7 +307,7 @@ pub(crate) mod tests {
         let Some(mut fe) = front_end() else {
             return;
         };
-        fe.enter(TRACKS);
+        fe.enter(MenuId::Tracks);
         fe.focus = 2;
         press(&mut fe, Action::Activate);
         assert_eq!(fe.focus, 28);
@@ -322,7 +322,7 @@ pub(crate) mod tests {
             return;
         };
         fe.previous_focus = 7;
-        fe.enter(TOP_MENU);
+        fe.enter(MenuId::Main);
         let first = fe.focus;
         assert!(first < 4, "first focus {first}");
         fe.focus = 4;

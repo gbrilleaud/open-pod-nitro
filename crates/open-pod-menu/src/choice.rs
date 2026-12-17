@@ -228,7 +228,7 @@ pub enum RaceTrack {
     Test,
 }
 
-/// The session's own ghost (`0x2000`): none yet, so the run makes one, or kept from a run
+/// The session's own ghost: none yet, so the run makes one, or kept from a run
 /// before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnGhost {

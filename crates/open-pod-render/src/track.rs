@@ -168,8 +168,8 @@ void main() {
     if (gameView != 0) {
         light += max(fragDepth - fogStart, 0.0) * fogRate;
     }
-    int vertex = min(int(clamp(light, 0.0, MAX_LIGHT)) >> 1, 0x1FFF) & 0x7F80;
-    int grey = vertex < 0x1000 ? vertex >> 6 : ((vertex >> 6) & 0x3F) + 32;
+    int vertex = min(int(clamp(light, 0.0, MAX_LIGHT)) >> 1, 8191) & 32640;
+    int grey = vertex < 4096 ? vertex >> 6 : ((vertex >> 6) & 63) + 32;
     fragColor = vec4(vec3(float(grey) / 255.0), vertexColor.a);
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }
@@ -197,7 +197,7 @@ void main() {
 }
 ";
 
-/// Fragment shader of the wrong-way sign, PODX3DFX's pass 0xB (`open_pod_mesh::light::sign_color`):
+/// Fragment shader of the wrong-way sign, PODX3DFX's pass 11 (`open_pod_mesh::light::sign_color`):
 /// `texel·α + rgb`, blended over the view by α.
 pub(crate) const SIGN_FS: &str = r"#version 330
 centroid in vec2 fragTexCoord;
@@ -558,7 +558,7 @@ impl GpuTrack {
 
 impl GpuTrack {
     /// Draws frame `frame` of the wrong-way sign through `to_world` (`open_pod_mesh::sign_frame`) over
-    /// everything drawn before, as PODX3DFX's pass 0xB: no depth test, the parts and their faces in
+    /// everything drawn before, as PODX3DFX's pass 11: no depth test, the parts and their faces in
     /// the file's order, back faces culled, each blended by its α and relit in its pose
     /// (`open_pod_mesh::WrongWaySign::colors`).
     pub fn draw_wrong_way(
@@ -613,7 +613,7 @@ fn load_track_shader(
         draw_distance: shader.get_shader_location("drawDistance"),
     };
     shader.set_shader_value(locations.fog_start, light::FOG_START);
-    // Light index per unit → `s` per unit (`s` = 1 at the plain colour, index 0x2000).
+    // Light index per unit → `s` per unit (`s` = 1 at the plain colour, index 8192).
     let fog_rate = light::fog_rate(profile) / light::PLAIN_LIGHT;
     shader.set_shader_value(locations.fog_rate, fog_rate);
     shader.set_shader_value(locations.draw_distance, draw_distance);

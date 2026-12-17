@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! u32 version = 1
-//! u32 0x456F1E9C, u32 0xFA48EFB4, u32 count, u32 track     the game's index of the track
+//! u32 1_164_910_236, u32 4_199_083_956, u32 count, u32 track     the game's index of the track
 //! count × { fixed total, u32 size, size bytes of a .seq }
 //! ```
 
@@ -14,7 +14,7 @@ use crate::{FormatError, Result};
 
 /// The pack's version.
 const VERSION: u32 = 1;
-const MAGIC: [u32; 2] = [0x456F_1E9C, 0xFA48_EFB4];
+const MAGIC: [u32; 2] = [1_164_910_236, 4_199_083_956];
 
 /// A ghost in a pack: its run's total and its sequence file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +105,7 @@ mod tests {
     fn a_pack_reads_back() {
         let bytes = pack().to_bytes();
         assert_eq!(&bytes[..4], &1u32.to_le_bytes());
-        assert_eq!(&bytes[4..8], &0x456F_1E9Cu32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &1_164_910_236_u32.to_le_bytes());
         assert_eq!(GhostPack::parse(&bytes).unwrap(), pack());
     }
 

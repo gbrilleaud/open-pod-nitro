@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `HABI.BIN`: the HUD layout ("habillage").
 //!
-//! The file is text: NUL-separated lines, every byte combined with 0x80 by XOR, read up to `0x6400`
+//! The file is text: NUL-separated lines, every byte combined with 128 by XOR, read up to `25_600`
 //! bytes. Each record has five lines; the list ends with `Fin Habillage`.
 //!
 //! ```text
@@ -15,7 +15,7 @@
 use crate::{FormatError, Result};
 
 /// The game reads this many bytes of the file.
-const FILE_SIZE: usize = 0x6400;
+const FILE_SIZE: usize = 25_600;
 /// Every byte is combined with this by XOR.
 const XOR: u8 = 0x80;
 const END: &str = "Fin Habillage";
@@ -263,7 +263,7 @@ mod tests {
             (dial.video_mode, dial.players, dial.x, dial.y),
             (4, 1, 0, 479)
         );
-        assert_eq!(dial.off_in_modes, [0xA014, 0x2214]);
+        assert_eq!(dial.off_in_modes, [40_980, 8724]);
         assert_eq!(dial.glyphs_for(2), "«");
         assert_eq!(dial.keys, "/0 F4");
 

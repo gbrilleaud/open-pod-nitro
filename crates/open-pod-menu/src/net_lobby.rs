@@ -19,9 +19,11 @@ use serde::{Deserialize, Serialize};
 use crate::championship::{ChampionshipKind, ChampionshipTrack, Ranking};
 use crate::edit::{Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, HIDDEN, SELECTABLE};
-use crate::lobby::{Centre, Duel, LOBBY, LobbyGame, options};
-use crate::sessions::{HostKey, NetRequest, Role, SESSIONS, Transport};
+use crate::function::Function;
+use crate::lobby::{Centre, Duel, LobbyGame, options};
+use crate::menu_id::MenuId;
+use crate::sessions::{HostKey, NetRequest, Role, Transport};
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{Span, TextDraw};
 
 /// The rows, the most humans.
@@ -32,7 +34,7 @@ const COUNTDOWN: u8 = 30;
 const MOST_COUNTDOWN: u8 = 100;
 /// Drawn in font 2, centred on x 124, standing on 399 plus half its height, in network play.
 const COUNTDOWN_FONT: FontId = FontId(2);
-const COUNTDOWN_AT: (i32, i32) = (0x7C, 0x18F);
+const COUNTDOWN_AT: (i32, i32) = (124, 399);
 
 /// The team boxes' variables (19–26) and their pictures' numbers (0 none, 1–4).
 const TEAM_POLY: usize = 19;
@@ -42,9 +44,6 @@ const HOST_ROW: usize = 0;
 
 /// After a name its machine's messages go to. *Port's:* the original's mark is not traced.
 const RECIPIENT_MARK: &str = " <";
-
-/// *Port:* copies the internet host's key again.
-pub(crate) const LB_COPY_KEY: u16 = 310;
 
 /// *Port:* the internet host's key, told in the players' last three rows while they are empty:
 /// two lines centred on the rows' middle, and COPY AGAIN on the last row.
@@ -69,13 +68,33 @@ const COPY_FRAME: Frame = Frame {
     right: KEY_MIDDLE + 70,
 };
 
-/// A message to everybody (`(2 << humans) − 1`).
-const EVERYBODY: u8 = 0;
+/// Whom a message goes to: some player slots, or none for everybody.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct Recipients(u8);
+
+impl Recipients {
+    const EVERYBODY: Self = Self(0);
+
+    fn contains(self, slot: usize) -> bool {
+        self.0 & 1 << slot != 0
+    }
+
+    /// Adds the slot, or takes it out.
+    fn toggle(&mut self, slot: usize) {
+        self.0 ^= 1 << slot;
+    }
+
+    /// Whether a message reaches any of `slots`.
+    fn reach(self, slots: &[u8]) -> bool {
+        self == Self::EVERYBODY || slots.iter().any(|&slot| self.contains(usize::from(slot)))
+    }
+}
 
 /// Adds COPY AGAIN to the lobby, hidden, between the last row's name and message and what they go
 /// down to: hidden, the arrows pass it by.
 pub(crate) fn install(front_end: &mut FrontEnd) {
-    let lobby = front_end.menu_mut(LOBBY);
+    let lobby = front_end.menu_mut(MenuId::Lobby);
     debug_assert_eq!(lobby.options.len(), options::COPY_KEY);
     let activate_sound = lobby.options[options::CONTINUE].activate_sound;
     let copy = options::COPY_KEY as i16;
@@ -99,9 +118,9 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
             left: copy,
             right: copy,
         },
-        activate: LB_COPY_KEY,
+        activate: Function::CopyKey.id(),
         repeats: false,
-        state: HIDDEN,
+        state: OptionState::Hidden,
         kind: OptionKind::Image { images: [-1; 3] },
     });
 }
@@ -113,9 +132,9 @@ pub(crate) struct Seat {
     pub(crate) ready: bool,
     /// The team word: the host's to compare, never shared.
     pub(crate) word: String,
-    /// The last line typed, and its recipients: a mask of slots, [`EVERYBODY`] for none.
+    /// The last line typed, and its recipients.
     pub(crate) message: String,
-    pub(crate) to: u8,
+    pub(crate) to: Recipients,
 }
 
 /// A player's row.
@@ -146,7 +165,7 @@ pub(crate) struct Room {
     pub(crate) countdown: u8,
     pub(crate) stage: Stage,
     /// Whom this machine's messages go to.
-    to: u8,
+    to: Recipients,
     pub(crate) timer: crate::net_timer::Timer,
 }
 
@@ -157,7 +176,7 @@ impl Default for Room {
             players: Default::default(),
             countdown: COUNTDOWN,
             stage: Stage::Lobby,
-            to: EVERYBODY,
+            to: Recipients::EVERYBODY,
             timer: crate::net_timer::Timer::Off,
         }
     }
@@ -360,7 +379,7 @@ impl FrontEnd {
         self.lobby.races = share.races;
         self.settings.difficulty = share.difficulty;
         self.settings.damage = share.damage;
-        if self.menu_id() != LOBBY {
+        if self.menu_id() != MenuId::Lobby {
             return;
         }
         self.show_lobby_game();
@@ -373,7 +392,7 @@ impl FrontEnd {
     pub fn quit_session(&mut self) {
         if self.networked() {
             self.leave_session();
-            self.enter(crate::front_end::TOP_MENU);
+            self.enter(MenuId::Main);
         }
     }
 
@@ -394,7 +413,7 @@ impl FrontEnd {
     pub fn session_over(&mut self) {
         if self.networked() {
             self.net.role = Role::Alone;
-            self.enter(SESSIONS);
+            self.enter(MenuId::Sessions);
         }
     }
 
@@ -421,10 +440,10 @@ impl FrontEnd {
     /// The players' rows from the room: every player's name and ready box, its message if meant for
     /// this machine, its team; this machine's own rows to change.
     pub(crate) fn show_room(&mut self) {
-        if self.menu_id() == LOBBY {
+        if self.menu_id() == MenuId::Lobby {
             self.show_key();
         }
-        if !self.networked() || self.menu_id() != LOBBY {
+        if !self.networked() || self.menu_id() != MenuId::Lobby {
             return;
         }
         let editing = self.editing.as_ref().map(|edit| edit.option);
@@ -433,15 +452,19 @@ impl FrontEnd {
         for row in 0..options::ROWS {
             let player = room.players[row].as_ref().filter(|_| players);
             let own = room.mine.contains(&(row as u8));
-            let state = |own_state: i32| match (player, own) {
-                (None, _) => HIDDEN,
+            let state = |own_state: OptionState| match (player, own) {
+                (None, _) => OptionState::Hidden,
                 (Some(_), true) => own_state,
-                (Some(_), false) => DISABLED,
+                (Some(_), false) => OptionState::Disabled,
             };
-            self.set_state(options::READY + row, state(SELECTABLE));
-            self.set_state(options::MESSAGES + row, state(SELECTABLE));
-            self.set_state(options::TEAMS + row, state(SELECTABLE));
-            let name = if player.is_some() { SELECTABLE } else { HIDDEN };
+            self.set_state(options::READY + row, state(OptionState::Selectable));
+            self.set_state(options::MESSAGES + row, state(OptionState::Selectable));
+            self.set_state(options::TEAMS + row, state(OptionState::Selectable));
+            let name = if player.is_some() {
+                OptionState::Selectable
+            } else {
+                OptionState::Hidden
+            };
             self.set_state(options::NAMES + row, name);
             let Some(player) = player else {
                 continue;
@@ -453,16 +476,11 @@ impl FrontEnd {
             {
                 *checked = player.seat.ready;
             }
-            let chosen = room.to & (1 << row) != 0;
+            let chosen = room.to.contains(row);
             let name = self.option_mut(options::NAMES + row);
             name.label.text = player.name.clone() + if chosen { RECIPIENT_MARK } else { "" };
 
-            let shown = own
-                || player.seat.to == EVERYBODY
-                || room
-                    .mine
-                    .iter()
-                    .any(|&slot| player.seat.to & (1 << slot) != 0);
+            let shown = own || player.seat.to.reach(&room.mine);
             if editing != Some(options::MESSAGES + row)
                 && let OptionKind::EditBox(text) =
                     &mut self.option_mut(options::MESSAGES + row).kind
@@ -489,7 +507,7 @@ impl FrontEnd {
 
     /// Whether the key is told: an internet host's players' centre, its last rows empty.
     fn key_told(&self) -> bool {
-        self.menu_id() == LOBBY
+        self.menu_id() == MenuId::Lobby
             && self.net.role == Role::Host
             && self.net.transport == Transport::Internet
             && self.lobby.centre == Centre::Players
@@ -499,17 +517,18 @@ impl FrontEnd {
     /// COPY AGAIN, once the key is copied.
     fn show_key(&mut self) {
         let state = if self.key_told() && self.net.key == HostKey::Copied {
-            SELECTABLE
+            OptionState::Selectable
         } else {
-            HIDDEN
+            OptionState::Hidden
         };
         self.set_state(options::COPY_KEY, state);
     }
 
     /// COPY AGAIN's outline, while it shows.
-    pub(crate) fn key_spans(&self, menu: i32) -> Vec<Span> {
+    pub(crate) fn key_spans(&self, menu: MenuId) -> Vec<Span> {
         let mut spans = Vec::new();
-        if menu == LOBBY && self.option(options::COPY_KEY).state == SELECTABLE {
+        if menu == MenuId::Lobby && self.option(options::COPY_KEY).state == OptionState::Selectable
+        {
             let Frame {
                 top,
                 bottom,
@@ -529,8 +548,8 @@ impl FrontEnd {
     }
 
     /// The key's lines, in the names' font, centred on their lines.
-    pub(crate) fn key_texts(&self, menu: i32) -> Vec<TextDraw> {
-        if menu != LOBBY || !self.key_told() {
+    pub(crate) fn key_texts(&self, menu: MenuId) -> Vec<TextDraw> {
+        if menu != MenuId::Lobby || !self.key_told() {
             return Vec::new();
         }
         let words = crate::sessions::words(self.settings.language);
@@ -581,8 +600,8 @@ impl FrontEnd {
             .chain(options::BOXES..options::BOXES + options::PER_PAGE)
             .chain(options::RACES..options::RACES + options::PER_PAGE)
         {
-            if self.option(option).state != HIDDEN {
-                self.set_state(option, DISABLED);
+            if self.option(option).state != OptionState::Hidden {
+                self.set_state(option, OptionState::Disabled);
             }
         }
     }
@@ -609,7 +628,7 @@ impl FrontEnd {
                 self.focus_on(options::READY + HOST_ROW);
             }
             (_, _, true) => {}
-            (_, _, false) => self.net.room.to ^= 1 << row,
+            (_, _, false) => self.net.room.to.toggle(row),
         }
         self.show_room();
     }
@@ -682,8 +701,8 @@ impl FrontEnd {
     }
 
     /// The countdown's seconds, centred under − and +.
-    pub(crate) fn countdown_text(&self, menu: i32) -> Option<TextDraw> {
-        if menu != LOBBY || !self.networked() {
+    pub(crate) fn countdown_text(&self, menu: MenuId) -> Option<TextDraw> {
+        if menu != MenuId::Lobby || !self.networked() {
             return None;
         }
         let text = self.net.room.countdown.to_string();
@@ -694,8 +713,8 @@ impl FrontEnd {
         Some(TextDraw {
             font: COUNTDOWN_FONT,
             size: TextSize::Full,
-            x: COUNTDOWN_AT.0 - (width >> 1),
-            y: COUNTDOWN_AT.1 + (height >> 1),
+            x: COUNTDOWN_AT.0 - width / 2,
+            y: COUNTDOWN_AT.1 + height / 2,
             text,
         })
     }
@@ -732,7 +751,7 @@ pub(crate) mod tests {
         client.set_sessions(vec![row(1, "Sunday")]);
         click(&mut client, 0);
         client.joined(vec![CLIENT]);
-        assert_eq!(client.menu_id(), LOBBY);
+        assert_eq!(client.menu_id(), MenuId::Lobby);
 
         let roster = [(HOST, "Ann"), (CLIENT, "Bob"), (THIRD, "Cid")];
         let roster: Vec<(u8, String)> = roster.iter().map(|&(k, n)| (k, n.into())).collect();
@@ -750,7 +769,10 @@ pub(crate) mod tests {
 
     /// The lobby's texts.
     fn texts(fe: &FrontEnd) -> Vec<String> {
-        fe.lobby_texts(LOBBY).into_iter().map(|t| t.text).collect()
+        fe.lobby_texts(MenuId::Lobby)
+            .into_iter()
+            .map(|t| t.text)
+            .collect()
     }
 
     /// *Port:* an internet host is told of its key: fetched, then copied, with a button to copy
@@ -760,7 +782,7 @@ pub(crate) mod tests {
         let Some((lan, _)) = session() else {
             return;
         };
-        assert_eq!(state(&lan, options::COPY_KEY), HIDDEN);
+        assert_eq!(state(&lan, options::COPY_KEY), OptionState::Hidden);
 
         let Some(mut host) = internet_sessions() else {
             return;
@@ -770,7 +792,7 @@ pub(crate) mod tests {
         host.take_net_requests();
         let words = crate::sessions::words(open_pod_data::Language::English);
         assert!(texts(&host).contains(&words.getting_key.to_owned()));
-        assert_eq!(state(&host, options::COPY_KEY), HIDDEN);
+        assert_eq!(state(&host, options::COPY_KEY), OptionState::Hidden);
         // Hidden, it is passed by: OFF chosen, GLOBAL, as without it.
         assert_eq!(down_from_message(&mut host), options::DAMAGE[1]);
 
@@ -779,7 +801,7 @@ pub(crate) mod tests {
         for text in [words.key_copied, words.send_key, words.copy_again] {
             assert!(shown.contains(&text.to_owned()), "{text}");
         }
-        assert_eq!(state(&host, options::COPY_KEY), SELECTABLE);
+        assert_eq!(state(&host, options::COPY_KEY), OptionState::Selectable);
         assert_eq!(unreached(&mut host), [] as [usize; 0]);
         assert_eq!(down_from_message(&mut host), options::COPY_KEY);
         host.step(Action::Up);
@@ -841,7 +863,7 @@ pub(crate) mod tests {
         client.set_lobby(host.lobby_share());
     }
 
-    fn state(fe: &FrontEnd, option: usize) -> i32 {
+    fn state(fe: &FrontEnd, option: usize) -> OptionState {
         fe.option(option).state
     }
 
@@ -865,11 +887,15 @@ pub(crate) mod tests {
         assert_eq!(client.lobby.races, host.lobby.races);
         assert_eq!(client.option(options::NAMES).label.text, "Ann");
         for option in [options::CHAMPIONSHIP, options::CONTINUE, options::BOXES] {
-            assert_eq!(state(&client, option), DISABLED, "option {option}");
+            assert_eq!(
+                state(&client, option),
+                OptionState::Disabled,
+                "option {option}"
+            );
         }
-        assert_eq!(state(&client, options::READY), DISABLED);
-        assert_eq!(state(&client, options::READY + 1), SELECTABLE);
-        assert_eq!(state(&client, options::READY + 3), HIDDEN);
+        assert_eq!(state(&client, options::READY), OptionState::Disabled);
+        assert_eq!(state(&client, options::READY + 1), OptionState::Selectable);
+        assert_eq!(state(&client, options::READY + 3), OptionState::Hidden);
 
         click(&mut client, options::SINGLE);
         assert_eq!(client.lobby.game, LobbyGame::Championship);
@@ -882,22 +908,26 @@ pub(crate) mod tests {
             return;
         };
         click(&mut host, options::CHAMPIONSHIP);
-        assert_eq!(state(&host, options::CONTINUE), DISABLED);
+        assert_eq!(state(&host, options::CONTINUE), OptionState::Disabled);
 
         click(&mut client, options::READY + usize::from(CLIENT));
         sync(&mut host, &mut client);
-        assert_eq!(state(&host, options::CONTINUE), DISABLED, "Cid is not");
+        assert_eq!(
+            state(&host, options::CONTINUE),
+            OptionState::Disabled,
+            "Cid is not"
+        );
         host.set_roster(&[(HOST, "Ann".into()), (CLIENT, "Bob".into())]);
-        assert_eq!(state(&host, options::CONTINUE), SELECTABLE);
+        assert_eq!(state(&host, options::CONTINUE), OptionState::Selectable);
         assert!(matches!(
             host.option(options::READY + 1).kind,
             OptionKind::CheckBox { checked: true, .. }
         ));
 
         click(&mut host, options::CONTINUE);
-        assert_eq!(host.menu_id(), crate::handlers::CARS);
+        assert_eq!(host.menu_id(), MenuId::Cars);
         client.set_lobby(host.lobby_share());
-        assert_eq!(client.menu_id(), crate::handlers::CARS);
+        assert_eq!(client.menu_id(), MenuId::Cars);
     }
 
     /// A line goes to everybody, or to the names chosen; others see an empty box.
@@ -1008,13 +1038,13 @@ pub(crate) mod tests {
         let Some((mut host, mut client)) = session() else {
             return;
         };
-        assert_eq!(state(&host, options::STEPS[1]), SELECTABLE);
+        assert_eq!(state(&host, options::STEPS[1]), OptionState::Selectable);
         click(&mut host, options::STEPS[1]);
         click(&mut host, options::STEPS[1]);
         sync(&mut host, &mut client);
-        let text = client.countdown_text(LOBBY).map(|t| t.text);
+        let text = client.countdown_text(MenuId::Lobby).map(|t| t.text);
         assert_eq!(text.as_deref(), Some("32"));
-        assert_eq!(state(&client, options::STEPS[0]), DISABLED);
+        assert_eq!(state(&client, options::STEPS[0]), OptionState::Disabled);
         for _ in 0..40 {
             click(&mut host, options::STEPS[0]);
         }
@@ -1037,16 +1067,16 @@ pub(crate) mod tests {
             host.lobby_share()
         };
         client.set_lobby(stale.clone());
-        assert_eq!(client.menu_id(), crate::handlers::CARS);
+        assert_eq!(client.menu_id(), MenuId::Cars);
 
-        client.enter(LOBBY);
+        client.enter(MenuId::Lobby);
         client.set_lobby(stale);
-        assert_eq!(client.menu_id(), LOBBY, "the race before's");
+        assert_eq!(client.menu_id(), MenuId::Lobby, "the race before's");
         host.race_over();
         client.set_lobby(host.lobby_share());
         host.net.room.stage = Stage::Cars;
         client.set_lobby(host.lobby_share());
-        assert_eq!(client.menu_id(), crate::handlers::CARS);
+        assert_eq!(client.menu_id(), MenuId::Cars);
     }
 
     /// A machine that leaves its race leaves the session, for the main menu.
@@ -1060,7 +1090,7 @@ pub(crate) mod tests {
         assert_eq!(client.take_net_requests(), [NetRequest::Leave]);
         assert_eq!(
             (client.menu_id(), client.role()),
-            (crate::front_end::TOP_MENU, Role::Alone)
+            (MenuId::Main, Role::Alone)
         );
     }
 
@@ -1071,6 +1101,9 @@ pub(crate) mod tests {
             return;
         };
         client.session_over();
-        assert_eq!((client.menu_id(), client.role()), (SESSIONS, Role::Alone));
+        assert_eq!(
+            (client.menu_id(), client.role()),
+            (MenuId::Sessions, Role::Alone)
+        );
     }
 }

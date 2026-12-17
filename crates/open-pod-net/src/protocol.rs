@@ -174,9 +174,9 @@ mod tests {
                 run: vec![
                     TickInput::NEUTRAL,
                     TickInput {
-                        flags: 0x21,
-                        steer: Some(-0x8000),
-                        throttle: Some(0x1_0000),
+                        flags: 33,
+                        steer: Some(-32_768),
+                        throttle: Some(65_536),
                         brake: None,
                     },
                 ],
@@ -214,7 +214,7 @@ mod tests {
     fn packed_values_come_back() {
         let value = (vec![Some("Ann".to_owned()), None], 30_u8);
         assert_eq!(unpack(&pack(&value)), Ok(value));
-        assert!(unpack::<String>(&[0xFF]).is_err());
+        assert!(unpack::<String>(&[255]).is_err());
     }
 
     #[test]

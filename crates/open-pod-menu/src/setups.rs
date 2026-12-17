@@ -15,7 +15,7 @@ use open_pod_physics::DamageMode;
 use crate::choice::{Outcome, RaceTrack};
 use crate::edit::{Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, HIDDEN, SELECTABLE};
+use open_pod_formats::menu::OptionState;
 
 /// The setup screen's options.
 pub(crate) mod options {
@@ -76,24 +76,31 @@ impl FrontEnd {
         self.slot_mode = mode;
         self.slots_open = mode == SlotMode::Load;
         for option in options::DEFAULT..=options::OK {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
         // Test stays shown, disabled, if it was usable.
-        let test = if self.option(options::TEST).state == DISABLED {
-            DISABLED
+        let test = if self.option(options::TEST).state == OptionState::Disabled {
+            OptionState::Disabled
         } else {
-            HIDDEN
+            OptionState::Hidden
         };
         self.set_state(options::TEST, test);
         for option in options::BUTTONS {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
         for option in options::VALUES {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
         }
         for (option, used) in options::SLOTS.zip(used) {
             let open = mode == SlotMode::Save || used;
-            self.set_state(option, if open { SELECTABLE } else { DISABLED });
+            self.set_state(
+                option,
+                if open {
+                    OptionState::Selectable
+                } else {
+                    OptionState::Disabled
+                },
+            );
         }
         self.focus_on(options::FIRST_SLOT + first);
     }
@@ -147,17 +154,17 @@ impl FrontEnd {
     /// The panel again, OK focused.
     pub(crate) fn close_slots(&mut self) {
         for option in options::DEFAULT..options::BUTTONS.end {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
-        self.set_state(options::TEST, SELECTABLE);
+        self.set_state(options::TEST, OptionState::Selectable);
         for option in options::VALUES {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         for option in [options::BUDGET, options::LEFT, options::GRAPH] {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
         }
         for option in options::SLOTS {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
         }
         self.slots_open = false;
         self.focus_on(options::OK);

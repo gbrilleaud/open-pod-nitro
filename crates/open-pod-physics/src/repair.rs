@@ -6,11 +6,11 @@ use open_pod_formats::track::RepairZone;
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::Car;
-use crate::damage::{self, Damage, PIECE_HIT_POINTS, ZONES};
+use crate::damage::{self, Damage, PIECE_HIT_POINTS, ZONES, Zones};
 use crate::world::CollisionWorld;
 
 /// The repair time when the track gives none: 10 s.
-pub const DEFAULT_REPAIR_TIME: Fixed = Fixed::from_raw(0xA_0000);
+pub const DEFAULT_REPAIR_TIME: Fixed = Fixed::from_int(10);
 /// The rate when the track's time gives none that fits.
 const FALLBACK_RATE: i32 = 1000;
 /// The hit points of all 18 piece states, which a full repair restores.
@@ -33,7 +33,7 @@ pub fn repair_rate(repair_time: Fixed) -> i32 {
 }
 
 /// The pulse turns at this: 0.5 s.
-const PULSE_TOP: Fixed = Fixed::from_raw(0x8000);
+const PULSE_TOP: Fixed = Fixed::from_raw(32_768);
 /// The pulse's level is its time in eighths of a second (`>> 13`).
 const PULSE_LEVEL_SHIFT: u32 = 13;
 
@@ -111,7 +111,7 @@ impl Car {
         let mut k = 0;
         while k < self.damage.marks.len() {
             let mark = self.damage.marks[k];
-            let piece = &mut self.damage.pieces[mark.zone.trailing_zeros() as usize];
+            let piece = &mut self.damage.pieces[mark.zone.index()];
             piece.hit_points = piece.hit_points.wrapping_add(gain);
             if piece.hit_points <= PIECE_HIT_POINTS {
                 k += 1;
@@ -167,13 +167,13 @@ impl Car {
         let marks = self.damage.marks.clone();
         for mark in marks {
             for _ in 0..mark.level {
-                self.wear(mark.zone);
+                self.wear(mark.zone.into());
             }
         }
     }
 
     /// What a broken zone does to its wheels.
-    pub(crate) fn wear(&mut self, zones: u8) {
+    pub(crate) fn wear(&mut self, zones: Zones) {
         for (wheel, grip, drag) in damage::wear(zones) {
             let part = &mut self.parts[wheel];
             let scaled = FixedVec3::new(part.grip_x, part.grip_y, Fixed::ZERO).scale(grip);
@@ -190,7 +190,7 @@ mod tests {
     /// Steps of 1/16 s: up to 0.5 s in 8, the 9th turns at the top, down to 0 in 8 more.
     #[test]
     fn the_pulse_swings_and_tops_once_a_second() {
-        let sixteenth = Fixed::from_raw(0x1000);
+        let sixteenth = Fixed::from_raw(4096);
         let mut pulse = RepairPulse::default();
         let mut levels = Vec::new();
         let mut tops = Vec::new();

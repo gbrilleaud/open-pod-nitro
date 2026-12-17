@@ -9,11 +9,10 @@ use open_pod_formats::AssetVariant;
 use open_pod_math::{Fixed, FixedVec3};
 use open_pod_physics::{
     Action, BeaconCrossing, CHASSIS, Camera, Car, CollisionWorld, CrossingDirection, Difficulty,
-    Input, Racer, RacerKind, Script, ScriptState, Scripting, Setup, TICK_DT, TunnelEvent, WHEELS,
-    box_extents,
+    Gear, Input, Racer, RacerKind, Script, ScriptState, Scripting, Setup, TICK_DT, TunnelEvent,
+    WHEELS, box_extents,
 };
 
-const REVERSE: u8 = 8;
 const KMH: f32 = 3.6;
 /// Ticks for the car to come to rest after the drop onto the grid.
 const SETTLE: u32 = 240;
@@ -47,9 +46,9 @@ fn start_at(difficulty: Difficulty) -> Option<(Car, CollisionWorld)> {
     Some((car, world))
 }
 
-fn run(car: &mut Car, world: &CollisionWorld, input: u32, ticks: u32) {
+fn run(car: &mut Car, world: &CollisionWorld, input: Input, ticks: u32) {
     for _ in 0..ticks {
-        car.tick(Input(input), world, TICK_DT);
+        car.tick(input, world, TICK_DT);
     }
 }
 
@@ -67,7 +66,7 @@ fn the_car_settles_on_the_grid() {
     run(&mut car, &world, Input::BRAKE, SETTLE);
     assert!(car.parts[..WHEELS].iter().all(|p| p.on_ground));
     assert!(!car.parts[CHASSIS].on_ground);
-    assert!(car.vel.length() < Fixed::from_raw(0x4000), "{:?}", car.vel);
+    assert!(car.vel.length() < Fixed::from_raw(16_384), "{:?}", car.vel);
     assert!(car.pos.z < dropped_from);
     for part in &car.parts[..WHEELS] {
         println!(
@@ -90,7 +89,10 @@ fn full_throttle_runs_through_the_gears() {
         seen.insert(car.gear);
         top = top.max(forward_speed(&car) * KMH);
     }
-    assert!((1..=6).all(|gear| seen.contains(&gear)), "{seen:?}");
+    assert!(
+        (1..=6).all(|n| seen.contains(&Gear::Forward(n))),
+        "{seen:?}"
+    );
     assert!(top > 250.0, "top speed {top} km/h");
 }
 
@@ -107,16 +109,16 @@ fn the_brake_stops_the_car_and_the_gear_key_reverses_it() {
     assert!(forward_speed(&car).abs() < 1.0, "{}", forward_speed(&car));
 
     // Neutral first (the automatic drops there when stopped), then down into reverse.
-    while car.gear != REVERSE {
+    while car.gear != Gear::Reverse {
         run(&mut car, &world, Input::GEAR_DOWN, 1);
-        run(&mut car, &world, 0, 20);
+        run(&mut car, &world, Input::NONE, 20);
     }
     run(&mut car, &world, Input::ACCELERATE, 120);
     assert!(forward_speed(&car) < -1.0, "{}", forward_speed(&car));
 }
 
 /// Turns are measured as heading change: POD's Y axis points left.
-fn heading_change(input: u32) -> f32 {
+fn heading_change(input: Input) -> f32 {
     let Some((mut car, world)) = start() else {
         return f32::NAN;
     };
@@ -164,7 +166,9 @@ fn the_overpass_carries_a_slow_car() {
     for x in [-280, -300, -400, -470] {
         for y in [25, 45, 65, 85] {
             for heading in [-1, 1] {
-                for (throttle_period, steering) in [(1, 0), (2, Input::LEFT), (4, Input::RIGHT)] {
+                for (throttle_period, steering) in
+                    [(1, Input::NONE), (2, Input::LEFT), (4, Input::RIGHT)]
+                {
                     let z = if x == -400 { 49 } else { 55 };
                     let mut car = fresh.clone();
                     car.place(
@@ -176,9 +180,9 @@ fn the_overpass_carries_a_slow_car() {
                         let throttle = if tick % throttle_period == 0 {
                             Input::ACCELERATE
                         } else {
-                            0
+                            Input::NONE
                         };
-                        let turn = if tick % 40 < 6 { steering } else { 0 };
+                        let turn = if tick % 40 < 6 { steering } else { Input::NONE };
                         run(&mut car, &world, throttle | turn, 1);
                         let (px, py, pz) =
                             (car.pos.x.to_f32(), car.pos.y.to_f32(), car.pos.z.to_f32());
@@ -547,7 +551,7 @@ fn driving_against_the_track_is_the_wrong_way() {
 /// test clears its radius, which the pulse and the flash read.
 #[test]
 fn a_mended_car_stops_flashing_in_the_zone() {
-    use open_pod_physics::damage::{Mark, PIECE_HIT_POINTS};
+    use open_pod_physics::damage::{Mark, PIECE_HIT_POINTS, Zone};
     let Some((mut car, world)) = start() else {
         return;
     };
@@ -558,7 +562,10 @@ fn a_mended_car_stops_flashing_in_the_zone() {
             Fixed::ZERO,
             Fixed::from_raw(zone.height.raw() / 2),
         );
-    car.damage.marks.push(Mark { zone: 1, level: 0 });
+    car.damage.marks.push(Mark {
+        zone: Zone::RearRight,
+        level: 0,
+    });
     car.damage.pieces[0].hit_points = PIECE_HIT_POINTS - 1000;
 
     assert!(car.repair(&world, TICK_DT), "not repairing in the zone");

@@ -14,10 +14,10 @@
 
 use open_pod_formats::menu::OptionKind;
 
-use crate::championship::{NEXT_TRACK, STANDINGS};
 use crate::choice::Outcome;
 use crate::front_end::FrontEnd;
-use crate::handlers::{CARS, DISABLED, SETUP};
+use crate::menu_id::MenuId;
+use open_pod_formats::menu::OptionState;
 
 /// The timer's options: the car menu's text, the setup's, menu 20's and menu 60's boxes.
 const CARS_TIMER: usize = 8;
@@ -38,7 +38,7 @@ pub(crate) enum Timer {
     Running {
         left_ms: u32,
         /// The menu it started in, which decides what 0 does.
-        from: i32,
+        from: MenuId,
     },
 }
 
@@ -59,8 +59,8 @@ impl FrontEnd {
         let from = self.menu_id();
         let countdown_ms = u32::from(self.net.room.countdown) * SECOND_MS;
         let left_ms = match from {
-            STANDINGS if self.championship.last_race() => return,
-            STANDINGS => countdown_ms + STANDINGS_EXTRA_MS,
+            MenuId::Standings if self.championship.last_race() => return,
+            MenuId::Standings => countdown_ms + STANDINGS_EXTRA_MS,
             _ => countdown_ms,
         };
         if self.net.room.timer == Timer::Armed {
@@ -76,7 +76,14 @@ impl FrontEnd {
             return None;
         };
         let menu = self.menu_id();
-        if ![CARS, SETUP, NEXT_TRACK, STANDINGS].contains(&menu) {
+        if ![
+            MenuId::Cars,
+            MenuId::Setup,
+            MenuId::NextTrack,
+            MenuId::Standings,
+        ]
+        .contains(&menu)
+        {
             return None;
         }
         let left_ms = left_ms.saturating_sub(elapsed_ms);
@@ -87,14 +94,14 @@ impl FrontEnd {
         }
         self.net.room.timer = Timer::Off;
         self.editing = None;
-        if from == STANDINGS {
-            if menu == STANDINGS {
+        if from == MenuId::Standings {
+            if menu == MenuId::Standings {
                 self.next_race();
             }
             return Some(self.see_track());
         }
-        if menu == SETUP {
-            self.enter(CARS);
+        if menu == MenuId::Setup {
+            self.enter(MenuId::Cars);
         }
         self.launch().map(|choice| Outcome::Race(Box::new(choice)))
     }
@@ -106,14 +113,14 @@ impl FrontEnd {
         };
         let seconds = left_ms.div_ceil(SECOND_MS).to_string();
         let option = match self.menu_id() {
-            CARS => CARS_TIMER,
-            SETUP => SETUP_TIMER,
-            NEXT_TRACK => NEXT_TRACK_TIMER,
-            STANDINGS => STANDINGS_TIMER,
+            MenuId::Cars => CARS_TIMER,
+            MenuId::Setup => SETUP_TIMER,
+            MenuId::NextTrack => NEXT_TRACK_TIMER,
+            MenuId::Standings => STANDINGS_TIMER,
             _ => return,
         };
         let option = self.option_mut(option);
-        option.state = DISABLED;
+        option.state = OptionState::Disabled;
         option.label.text.clone_from(&seconds);
         if let OptionKind::EditBox(text) = &mut option.kind {
             text.text = seconds;
@@ -151,9 +158,9 @@ mod tests {
         click(&mut host, options::ADD);
         host.cheats.budget = 400;
         click(&mut host, options::CONTINUE);
-        assert_eq!(host.menu_id(), CARS);
+        assert_eq!(host.menu_id(), MenuId::Cars);
         assert_eq!(host.cheats.budget, crate::menu_codes::BUDGET);
-        assert_eq!(host.option(CARS_TIMER).state, DISABLED);
+        assert_eq!(host.option(CARS_TIMER).state, OptionState::Disabled);
         assert_eq!(timer(&host), "30");
 
         assert!(wait(&mut host, 29_500).is_none());

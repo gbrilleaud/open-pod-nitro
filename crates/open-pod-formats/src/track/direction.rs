@@ -2,13 +2,14 @@
 use open_pod_math::{Fixed, FixedVec3};
 use open_pod_pbdf::Reader;
 
+use super::constraint::Constraint;
 use super::graph::TrackGraph;
 
 use super::events::{Phases, parse_event_list};
 use super::is_present;
 use crate::{FormatError, Result};
 
-/// Reference times of a direction (`.tim`, 0x38 bytes).
+/// Reference times of a direction (`.tim`, 56 bytes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LapTimes {
     /// Best possible lap, if the track has lap times.
@@ -141,8 +142,8 @@ pub struct Trail {
     pub start: usize,
     /// Number of positions.
     pub count: usize,
-    /// Constraint word (type, graph, shortcut, disabled, duration, parameter).
-    pub constraint: u32,
+    /// What the line asks of its driver.
+    pub constraint: Constraint,
 }
 
 /// AI driving lines of one difficulty (`.rso`).
@@ -154,7 +155,7 @@ pub struct DrivingLines {
     pub sections: Vec<Vec<Trail>>,
     /// `(beacon, constraint)`: the constraint of the first "Contrainte" event of the beacon's
     /// forward chain.
-    pub constraints: Vec<(i32, u32)>,
+    pub constraints: Vec<(i32, Constraint)>,
 }
 
 impl DrivingLines {
@@ -177,7 +178,7 @@ impl DrivingLines {
             for _ in 0..n {
                 let beacon = r.i32()?;
                 let _guide = r.i32()?;
-                constraints.push((beacon, r.u32()?));
+                constraints.push((beacon, Constraint::from_word(r.u32()?)));
             }
         }
         Ok(Self {
@@ -197,7 +198,7 @@ fn parse_trail(r: &mut Reader<'_>, positions: usize) -> Result<Trail> {
     let level = r.i32()?;
     let count = r.i32()?;
     let start = r.i32()?;
-    let constraint = r.u32()?;
+    let constraint = Constraint::from_word(r.u32()?);
     let range = usize::try_from(start)
         .ok()
         .zip(usize::try_from(count).ok())

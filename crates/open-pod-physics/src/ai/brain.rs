@@ -7,37 +7,83 @@
 //!   the handler: aims somewhere (target) and may ask for throttle (+2, +1) or brakes (−2)
 //! ```
 
+use std::ops::{BitOr, BitOrAssign};
+
 use open_pod_formats::track::Attack;
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::Car;
 
-/// Relation bits of another car.
-pub(crate) const AHEAD: u8 = 0x01;
-pub(crate) const LEFT: u8 = 0x02;
-pub(crate) const RIGHT: u8 = 0x04;
-pub(crate) const BEHIND: u8 = 0x08;
-pub(crate) const SAME_LANE: u8 = 0x10;
-pub(crate) const TOUCHING: u8 = 0x20;
-/// The bits an attack's context leaves out.
-const NEAR_BITS: u8 = SAME_LANE | TOUCHING;
+/// Where other cars are and how near: one car's, or all cars' together as a context, which picks
+/// an attack. Stored as the attack lists' context byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Relations(u8);
+
+impl Relations {
+    pub(crate) const NONE: Self = Self(0);
+    pub(crate) const AHEAD: Self = Self(0x01);
+    pub(crate) const LEFT: Self = Self(0x02);
+    pub(crate) const RIGHT: Self = Self(0x04);
+    pub(crate) const BEHIND: Self = Self(0x08);
+    pub(crate) const SAME_LANE: Self = Self(0x10);
+    pub(crate) const TOUCHING: Self = Self(0x20);
+    /// What an attack's context leaves out.
+    const NEAR: Self = Self(Self::SAME_LANE.0 | Self::TOUCHING.0);
+
+    pub(crate) const fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// Whether any of `other` holds.
+    pub(crate) const fn has(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    pub(crate) const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The context an attack is listed for.
+    pub(crate) const fn without_near(self) -> Self {
+        Self(self.0 & !Self::NEAR.0)
+    }
+}
+
+impl BitOr for Relations {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl BitOrAssign for Relations {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
 
 /// Relations: the box looked in, the distances that count.
-const REACH_XY: i32 = 0x19_0000;
-const REACH_Z: i32 = 0x5_0000;
-const SAME_PLACE: i32 = 0x400;
-const TOUCH_AHEAD: i32 = 0xC_0000;
-const TOUCH_SIDE: i32 = 0x7_0000;
-const LANE_END: i32 = 0x14_0000;
-const SIDE_REACH: i32 = 0x11_0000;
-const BEHIND_REACH: i32 = 0xC_0000;
+const REACH_XY: i32 = 1_638_400;
+const REACH_Z: i32 = 327_680;
+const SAME_PLACE: i32 = 1024;
+const TOUCH_AHEAD: i32 = 786_432;
+const TOUCH_SIDE: i32 = 458_752;
+const LANE_END: i32 = 1_310_720;
+const SIDE_REACH: i32 = 1_114_112;
+const BEHIND_REACH: i32 = 786_432;
 /// cos 60°, sin 20°, −cos 20° as 16.16.
-const AHEAD_COS: i32 = 0x8000;
-const SIDE_SIN: i32 = 0x578F;
-const BEHIND_COS: i32 = -0xF090;
+const AHEAD_COS: i32 = 32_768;
+const SIDE_SIN: i32 = 22_415;
+const BEHIND_COS: i32 = -61_584;
 /// Targets more than 33° off the driving line are refused, as are headings further apart than this
 /// for the tail and overtaking handlers.
-const ALIGNED: Fixed = Fixed::from_raw(0xD6D8);
+const ALIGNED: Fixed = Fixed::from_raw(55_000);
 /// Pass a car this far ahead of it and to its side: `X << 4`, `Y << 3`.
 const PASS_AHEAD_SHIFT: u32 = 4;
 const PASS_SIDE_SHIFT: u32 = 3;
@@ -109,7 +155,7 @@ impl Handler {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Choice {
     pub handler: Handler,
-    pub context: u8,
+    pub context: Relations,
     pub percent: u8,
 }
 
@@ -117,7 +163,7 @@ impl Choice {
     pub(crate) fn of(attack: &Attack) -> Self {
         Self {
             handler: Handler::of(attack.kind),
-            context: attack.context as u8,
+            context: Relations::from_bits(attack.context as u8),
             percent: attack.percent as u8,
         }
     }
@@ -127,7 +173,7 @@ impl Choice {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Seen {
     pub car: usize,
-    pub bits: u8,
+    pub relations: Relations,
 }
 
 /// What another car is to the driver.
@@ -140,53 +186,53 @@ pub(crate) enum Other {
 }
 
 /// Where another car is.
-pub(crate) fn relation(other: FixedVec3, me: &Car, kind: Other) -> u8 {
+pub(crate) fn relation(other: FixedVec3, me: &Car, kind: Other) -> Relations {
     let d = other - me.pos;
     if d.x.raw().wrapping_abs() > REACH_XY || d.y.raw().wrapping_abs() > REACH_XY {
-        return 0;
+        return Relations::NONE;
     }
     if d.z.raw() > REACH_Z || d.z.raw() < -REACH_Z {
-        return 0;
+        return Relations::NONE;
     }
     let dist = d.length();
     if dist.raw() < SAME_PLACE {
-        return TOUCHING;
+        return Relations::TOUCHING;
     }
     let f = me.rot[0].dot(d);
     let l = me.rot[1].dot(d);
-    let mut bits = 0;
+    let mut bits = Relations::NONE;
     if kind == Other::Rival {
         let (fa, la) = (f.raw().wrapping_abs(), l.raw().wrapping_abs());
         if fa < TOUCH_AHEAD && la < TOUCH_SIDE {
-            bits = TOUCHING;
+            bits = Relations::TOUCHING;
         } else if f.raw() < LANE_END && la < TOUCH_SIDE && f.raw() > TOUCH_AHEAD {
-            bits |= SAME_LANE;
+            bits |= Relations::SAME_LANE;
         }
     }
     let ahead = f.div_or_zero(dist).raw();
     let side = l.div_or_zero(dist).raw();
     if ahead > AHEAD_COS {
-        return bits | AHEAD;
+        return bits | Relations::AHEAD;
     }
     if dist.raw() > SIDE_REACH {
         return bits;
     }
     if side > SIDE_SIN {
-        return bits | LEFT;
+        return bits | Relations::LEFT;
     }
     if side < -SIDE_SIN {
-        return bits | RIGHT;
+        return bits | Relations::RIGHT;
     }
     if dist.raw() > BEHIND_REACH || ahead >= BEHIND_COS {
         return bits;
     }
-    bits | BEHIND
+    bits | Relations::BEHIND
 }
 
 /// The other cars that relate to the driver, in car order, and all their bits.
-pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<Seen>, u8) {
+pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<Seen>, Relations) {
     let mut seen = Vec::new();
-    let mut all = 0;
+    let mut all = Relations::NONE;
     for (i, car) in cars.iter().enumerate() {
         if i == me {
             continue;
@@ -196,20 +242,20 @@ pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<
         } else {
             Other::Rival
         };
-        let bits = relation(car.pos, &cars[me], kind);
-        if bits != 0 {
-            seen.push(Seen { car: i, bits });
-            all |= bits;
+        let relations = relation(car.pos, &cars[me], kind);
+        if !relations.is_empty() {
+            seen.push(Seen { car: i, relations });
+            all |= relations;
         }
     }
     (seen, all)
 }
 
-/// A car with any of `mask`: the attacked one if it has, else the last.
-fn find(seen: &[Seen], mask: u8, attacked: Option<usize>) -> Option<usize> {
+/// A car with any of `wanted`: the attacked one if it has, else the last.
+fn find(seen: &[Seen], wanted: Relations, attacked: Option<usize>) -> Option<usize> {
     let mut found = None;
     for s in seen {
-        if s.bits & mask != 0 {
+        if s.relations.has(wanted) {
             found = Some(s.car);
             if found == attacked {
                 break;
@@ -224,14 +270,14 @@ pub(crate) struct Mind<'a> {
     pub me: usize,
     pub cars: &'a [Car],
     pub seen: &'a [Seen],
-    pub context: u8,
+    pub context: Relations,
     /// The line's next segment, for the 33° test.
     pub line: (FixedVec3, FixedVec3),
     /// The driver's state, read and written.
     pub target: &'a mut FixedVec3,
     pub attacked: &'a mut Option<usize>,
     pub handler: &'a mut Handler,
-    pub handler_context: &'a mut u8,
+    pub handler_context: &'a mut Relations,
     pub mode: i32,
 }
 
@@ -256,21 +302,21 @@ impl Mind<'_> {
         match *self.handler {
             Handler::Follow | Handler::FollowReset => self.follow(next_point),
             Handler::Detach => self.detach(),
-            Handler::PassRight => self.pass(RIGHT),
-            Handler::PassLeft => self.pass(LEFT),
-            Handler::TailRight => self.tail(RIGHT),
-            Handler::TailLeft => self.tail(LEFT),
+            Handler::PassRight => self.pass(Relations::RIGHT),
+            Handler::PassLeft => self.pass(Relations::LEFT),
+            Handler::TailRight => self.tail(Relations::RIGHT),
+            Handler::TailLeft => self.tail(Relations::LEFT),
             Handler::Zigzag => self.zigzag(),
-            Handler::HitFront => self.hit(AHEAD),
-            Handler::HitRight => self.hit(RIGHT),
-            Handler::HitLeft => self.hit(LEFT),
+            Handler::HitFront => self.hit(Relations::AHEAD),
+            Handler::HitRight => self.hit(Relations::RIGHT),
+            Handler::HitLeft => self.hit(Relations::LEFT),
             Handler::Accelerate => self.mode = MODE_ACCELERATE,
             Handler::Brake => self.mode = MODE_BRAKE,
             Handler::Idle => {}
             Handler::Pit => {
-                if self.context & TOUCHING != 0 {
+                if self.context.has(Relations::TOUCHING) {
                     self.avoid();
-                } else if self.context & SAME_LANE != 0 {
+                } else if self.context.has(Relations::SAME_LANE) {
                     self.overtake();
                 }
             }
@@ -280,9 +326,9 @@ impl Mind<'_> {
     /// `FOLLOW` and `FOLLOW_RESET`: avoid a touching car, overtake one in the lane, else aim at
     /// the line.
     fn follow(&mut self, next_point: FixedVec3) {
-        if self.context & TOUCHING != 0 {
+        if self.context.has(Relations::TOUCHING) {
             self.avoid();
-        } else if self.context & SAME_LANE != 0 {
+        } else if self.context.has(Relations::SAME_LANE) {
             self.overtake();
         } else {
             if *self.handler == Handler::FollowReset {
@@ -299,18 +345,18 @@ impl Mind<'_> {
         let bits = self
             .seen
             .iter()
-            .filter(|s| s.bits & TOUCHING != 0)
-            .fold(0, |all, s| all | s.bits);
-        if bits & RIGHT != 0 && bits & LEFT != 0 {
+            .filter(|s| s.relations.has(Relations::TOUCHING))
+            .fold(Relations::NONE, |all, s| all | s.relations);
+        if bits.has(Relations::RIGHT) && bits.has(Relations::LEFT) {
             return;
         }
-        if bits & AHEAD != 0 {
+        if bits.has(Relations::AHEAD) {
             self.mode = MODE_BRAKE;
-        } else if bits & RIGHT != 0 {
-            self.pass(RIGHT);
-        } else if bits & LEFT != 0 {
-            self.pass(LEFT);
-        } else if bits & BEHIND != 0 {
+        } else if bits.has(Relations::RIGHT) {
+            self.pass(Relations::RIGHT);
+        } else if bits.has(Relations::LEFT) {
+            self.pass(Relations::LEFT);
+        } else if bits.has(Relations::BEHIND) {
             self.mode = MODE_COAST;
         }
     }
@@ -330,7 +376,7 @@ impl Mind<'_> {
     }
 
     fn overtake(&mut self) {
-        let Some(other) = find(self.seen, SAME_LANE, *self.attacked) else {
+        let Some(other) = find(self.seen, Relations::SAME_LANE, *self.attacked) else {
             return;
         };
         let (offset, side) = self.beside(other);
@@ -343,14 +389,14 @@ impl Mind<'_> {
     }
 
     fn detach(&mut self) {
-        let Some(other) = find(self.seen, AHEAD, *self.attacked) else {
+        let Some(other) = find(self.seen, Relations::AHEAD, *self.attacked) else {
             return;
         };
         let (offset, side) = self.beside(other);
         let them = self.cars[other].pos;
-        let target = if side > Fixed::ZERO && self.context & RIGHT == 0 {
+        let target = if side > Fixed::ZERO && !self.context.has(Relations::RIGHT) {
             them - offset
-        } else if self.context & LEFT != 0 {
+        } else if self.context.has(Relations::LEFT) {
             return;
         } else {
             them + offset
@@ -360,7 +406,7 @@ impl Mind<'_> {
     }
 
     /// Past the car on that side: 16 ahead of it, 8 out to its side.
-    fn pass(&mut self, side: u8) {
+    fn pass(&mut self, side: Relations) {
         let Some(other) = find(self.seen, side, *self.attacked) else {
             return;
         };
@@ -375,7 +421,7 @@ impl Mind<'_> {
             them.rot[1].y.shl(PASS_SIDE_SHIFT),
             them.rot[1].z.shl(PASS_SIDE_SHIFT),
         );
-        let target = if side == RIGHT {
+        let target = if side == Relations::RIGHT {
             ahead + them.pos + out
         } else {
             ahead + them.pos - out
@@ -385,7 +431,7 @@ impl Mind<'_> {
     }
 
     /// Edges one unit towards a car on that side heading as we do.
-    fn tail(&mut self, side: u8) {
+    fn tail(&mut self, side: Relations) {
         let Some(other) = find(self.seen, side, *self.attacked) else {
             return;
         };
@@ -393,7 +439,7 @@ impl Mind<'_> {
         if me.rot[0].dot(self.cars[other].rot[0]) <= ALIGNED {
             return;
         }
-        let target = if side == RIGHT {
+        let target = if side == Relations::RIGHT {
             *self.target - me.rot[1]
         } else {
             *self.target + me.rot[1]
@@ -404,7 +450,7 @@ impl Mind<'_> {
 
     /// Edges one unit towards the side of the car behind.
     fn zigzag(&mut self) {
-        let Some(other) = find(self.seen, BEHIND, *self.attacked) else {
+        let Some(other) = find(self.seen, Relations::BEHIND, *self.attacked) else {
             return;
         };
         let me = self.car();
@@ -422,7 +468,7 @@ impl Mind<'_> {
     }
 
     /// Full throttle at the car.
-    fn hit(&mut self, side: u8) {
+    fn hit(&mut self, side: Relations) {
         let Some(other) = find(self.seen, side, *self.attacked) else {
             return;
         };
@@ -437,14 +483,14 @@ impl Mind<'_> {
 pub(crate) fn select(
     clock: &mut i32,
     dt: Fixed,
-    context: u8,
+    context: Relations,
     choices: &[Choice],
     handler: &mut Handler,
-    handler_context: &mut u8,
+    handler_context: &mut Relations,
 ) {
     *clock = clock.wrapping_add(dt.raw());
     let mut roll = (*clock % PERCENT) as u8;
-    let key = context & !NEAR_BITS;
+    let key = context.without_near();
     let mut hit = false;
     for choice in choices {
         if choice.context != key {
@@ -465,6 +511,6 @@ pub(crate) fn select(
 }
 
 /// The context a handler was picked for, as compared.
-pub(crate) fn key(context: u8) -> u8 {
-    context & !NEAR_BITS
+pub(crate) fn key(context: Relations) -> Relations {
+    context.without_near()
 }

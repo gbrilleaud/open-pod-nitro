@@ -35,7 +35,7 @@ mod tests {
 
     #[test]
     fn a_field_keeps_its_nul() {
-        let mut field = [0xFF; 6];
+        let mut field = [255; 6];
         put_c_string(&mut field, "Café€ long");
         assert_eq!(&field, b"Caf\xE9?\0");
     }

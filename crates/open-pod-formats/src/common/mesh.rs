@@ -89,14 +89,14 @@ pub struct FaceProperty(pub u32);
 
 impl FaceProperty {
     /// The face is drawn; the face routines skip it otherwise. Hidden faces still collide, e.g.
-    /// ALDERON's grey walls (`0x60`).
+    /// ALDERON's grey walls (`96`).
     pub const fn is_visible(self) -> bool {
-        self.0 & 0x01 != 0
+        self.0 & 1 != 0
     }
 
     /// Wheels can stand on the face.
     pub const fn is_road(self) -> bool {
-        self.0 & 0x08 != 0
+        self.0 & 8 != 0
     }
 
     /// The face collides with car parts.
@@ -106,7 +106,7 @@ impl FaceProperty {
 
     /// Black texels are keyed out (colour key on in the 3dfx polygon routine).
     pub const fn is_transparent(self) -> bool {
-        self.0 & 0x100 != 0
+        self.0 & 0x0100 != 0
     }
 
     /// Surface type index into the terrain table (0 road … 6 ice).
@@ -279,7 +279,7 @@ mod tests {
 
         let tri = &mesh.faces[1];
         assert_eq!(tri.indices, FaceIndices::Tri([0, 1, 2]));
-        assert_eq!(tri.fill, FaceFill::Color(0x18_1818));
+        assert_eq!(tri.fill, FaceFill::Color(1_579_032));
         assert!(tri.property.is_road());
     }
 
@@ -301,11 +301,11 @@ mod tests {
 
     #[test]
     fn face_property_bits() {
-        let p = FaceProperty(0x0006_0029);
+        let p = FaceProperty(393_257);
         assert!(p.is_road());
         assert!(p.is_wall());
         assert!(!p.is_transparent());
-        assert!(FaceProperty(0x0101).is_transparent());
+        assert!(FaceProperty(257).is_transparent());
         assert_eq!(p.terrain(), 6);
     }
 }

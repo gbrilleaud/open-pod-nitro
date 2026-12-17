@@ -57,7 +57,7 @@ impl Peers {
     /// A new remote machine's address.
     fn stand_in(&mut self) -> SocketAddr {
         self.next += 1;
-        SocketAddr::from((Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, self.next), 1))
+        SocketAddr::from((Ipv6Addr::new(64_768, 0, 0, 0, 0, 0, 0, self.next), 1))
     }
 }
 

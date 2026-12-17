@@ -5,7 +5,7 @@
 //! int32 count, dataSize, paletteCount
 //! image[count]                16 bytes: u16 width, height, id, _; int32 offset; u16 palette, _
 //! u16 palettes[paletteCount][256]   RGB555
-//! u8  pixels[dataSize]        8-bit indices, or RGB555 where palette = 0xFFFF
+//! u8  pixels[dataSize]        8-bit indices, or RGB555 where palette = 65_535
 //! ```
 
 use open_pod_pbdf::Reader;
@@ -13,7 +13,7 @@ use open_pod_pbdf::Reader;
 use crate::{FormatError, Result};
 
 /// The palette number of 16-bit pictures.
-const DIRECT: u16 = 0xFFFF;
+const DIRECT: u16 = 65_535;
 const PALETTE_SIZE: usize = 256;
 const IMAGE_SIZE: usize = 16;
 
@@ -114,11 +114,11 @@ mod tests {
         w.u16(2).u16(1).u16(6).u16(0).i32(0).u16(0).u16(0);
         w.u16(1).u16(1).u16(281).u16(0).i32(2).u16(DIRECT).u16(0);
         let mut palette = vec![0u16; PALETTE_SIZE];
-        palette[1] = 0x7C00; // red
+        palette[1] = 31_744; // red
         for color in palette {
             w.u16(color);
         }
-        w.bytes(&[1, 0]).u16(0x03E0); // red, black; green
+        w.bytes(&[1, 0]).u16(992); // red, black; green
 
         let pictures = parse(&w.into_bytes()).unwrap();
         assert_eq!(pictures[0].id, 6);

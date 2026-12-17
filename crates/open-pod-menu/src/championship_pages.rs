@@ -30,30 +30,30 @@ use crate::results::{Band, Finish, Page, RaceResults, ResultTexts, TITLE_LINE, W
 use open_pod_frame::TextDraw;
 
 /// The columns' middles.
-const RANK: i32 = 0x38;
-const NAME_TITLE: i32 = 0x8C;
-const TIME: i32 = 0x132;
-const BEST: i32 = 0x1B4;
-const POINTS: i32 = 0x226;
+const RANK: i32 = 56;
+const NAME_TITLE: i32 = 140;
+const TIME: i32 = 306;
+const BEST: i32 = 436;
+const POINTS: i32 = 550;
 /// The team pages' columns: the racer's rank, the time, the best lap.
-const PILOT_RANK: i32 = 0xEE;
-const TEAM_TIME: i32 = 0x13C;
-const TEAM_BEST: i32 = 0x1BE;
+const PILOT_RANK: i32 = 238;
+const TEAM_TIME: i32 = 316;
+const TEAM_BEST: i32 = 446;
 /// A team's rows end this far above the next team's.
 const TEAM_GAP: i32 = 5;
 /// The names start here.
-const NAME: i32 = 0x58;
+const NAME: i32 = 88;
 /// The footer's labels start here.
-const FOOTER: i32 = 0x32;
+const FOOTER: i32 = 50;
 /// The rows begin this far below the titles' line plus a line.
 const ROWS_GAP: i32 = 10;
 /// The rows at most.
 const MOST_ROWS: usize = 8;
 /// The track menus' list of the tracks done: from (30, 100), 20 apart; the next one's name at (320,
 /// 80).
-const DONE_AT: (i32, i32) = (0x1E, 0x64);
-const DONE_STEP: i32 = 0x14;
-const NEXT_AT: (i32, i32) = (320, 0x50);
+const DONE_AT: (i32, i32) = (30, 100);
+const DONE_STEP: i32 = 20;
+const NEXT_AT: (i32, i32) = (320, 80);
 
 /// The titles over the columns: each centred on its column.
 fn titles(w: &mut Writer, columns: &[(&str, i32)], y: i32) {
@@ -232,7 +232,7 @@ fn team_head(
     let right = match ranking {
         Ranking::Points => {
             columns.push((&c.points, POINTS));
-            3 * cw + 0x203
+            3 * cw + 515
         }
         Ranking::Time => 4 * cw + TEAM_BEST,
     };

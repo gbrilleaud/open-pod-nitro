@@ -351,7 +351,7 @@ pub enum CrossFadePass {
 }
 
 /// Fragment shader of ghosts: mode 6 combines `texel·α + grey` with the ghost's α, then blends with
-/// it. Car vertices carry `+0x2000` (16-bit light, object type 2), which the face routine's
+/// it. Car vertices carry `+8192` (16-bit light, object type 2), which the face routine's
 /// repeating bands ignore but mode 6 does not: dark light adds a flat 64 instead of darkening,
 /// bright light 64 + 8 per row of 1/32. So a ghost is pale.
 pub(crate) const GHOST_FS: &str = r"#version 330

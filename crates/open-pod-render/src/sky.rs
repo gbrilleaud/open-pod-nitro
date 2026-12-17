@@ -53,10 +53,10 @@ out vec4 finalColor;
 const float RIM = 126.0;
 const float RIM_BLUR = 2.0;
 const float AVERAGE_LOD = 16.0;
-// Tinted rows 0xC0 + k, k = (light >> 7) − 0xC0, factor 0x80 ± 4k
+// Tinted rows 192 + k, k = (light >> 7) − 192, factor 128 ± 4k
 // (open_pod_mesh::sky::SkyShading::shade).
-const float BASE_LIGHT = 24704.0; // 0x6080
-const float FIRST_ROW = 192.0;    // 0xC0
+const float BASE_LIGHT = 24704.0;
+const float FIRST_ROW = 192.0;
 const float TINT_PER_STEP = 4.0 / 128.0;
 // Glide: 8 per step, added or taken from the alpha.
 const float GLIDE_PER_STEP = 8.0 / 255.0;
@@ -124,7 +124,7 @@ void main() {
 }
 ";
 
-/// The background panorama (`open_pod_mesh::sky::Panorama::texel`), in its own colours (light 0xE000).
+/// The background panorama (`open_pod_mesh::sky::Panorama::texel`), in its own colours (light 57344).
 const PANORAMA_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;

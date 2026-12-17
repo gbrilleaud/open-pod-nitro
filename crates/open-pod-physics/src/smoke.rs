@@ -11,10 +11,10 @@ pub const PLUME_QUADS: usize = 50;
 
 /// Velocity of a ring's vertices, in the car's axes. Only the last one shines.
 const EMISSION: [FixedVec3; RING_VERTICES] = [
-    FixedVec3::from_raw(-2000, 0x5FD8, 0),
-    FixedVec3::from_raw(-2000, -0x5FD8, 0),
-    FixedVec3::from_raw(-2000, 0, 0xD8F0),
-    FixedVec3::from_raw(-2000, 0, 0x2710),
+    FixedVec3::from_raw(-2000, 24_536, 0),
+    FixedVec3::from_raw(-2000, -24_536, 0),
+    FixedVec3::from_raw(-2000, 0, 55_536),
+    FixedVec3::from_raw(-2000, 0, 10_000),
 ];
 const RING_VERTICES: usize = 4;
 /// How much of a ring's brightness each vertex gets.
@@ -22,19 +22,19 @@ const WEIGHTS: [Fixed; RING_VERTICES] = [
     Fixed::ZERO,
     Fixed::ZERO,
     Fixed::ZERO,
-    Fixed::from_raw(0xEC78),
+    Fixed::from_raw(60_536),
 ];
 /// The quads from a new ring back to the last, as steps back from the newest vertex: a fan of
 /// three.
 const LINKS: [[usize; 4]; 3] = [[0, 4, 5, 1], [0, 4, 6, 2], [0, 4, 7, 3]];
 
 /// A new ring comes when the wheel is this far from the last.
-const RING_SPACING: Fixed = Fixed::from_raw(0x2_7124);
+const RING_SPACING: Fixed = Fixed::from_raw(160_036);
 /// Light that shows nothing: its alpha is 0.
-const DARK: Fixed = Fixed::from_raw(0x2000);
+const DARK: Fixed = Fixed::from_raw(8192);
 /// What a tick leaves of the speed and of the light above [`DARK`].
-const SPEED_KEPT: Fixed = Fixed::from_raw(0xCF08);
-const LIGHT_KEPT: Fixed = Fixed::from_raw(0xEC54);
+const SPEED_KEPT: Fixed = Fixed::from_raw(53_000);
+const LIGHT_KEPT: Fixed = Fixed::from_raw(60_500);
 /// Light to alpha.
 const ALPHA_SHIFT: u32 = 5;
 
@@ -42,12 +42,12 @@ const ALPHA_SHIFT: u32 = 5;
 const RANDOM_SEED: u32 = 1000;
 /// Ring brightnesses: this many, `rand % RANGE + LOWEST`.
 const BRIGHTNESSES: usize = 255;
-const BRIGHTNESS_RANGE: i32 = 0x17CA;
+const BRIGHTNESS_RANGE: i32 = 6090;
 const LOWEST_BRIGHTNESS: i32 = 2000;
 /// Draws the game then spends on a table nothing here reads.
 const UNUSED_DRAWS: usize = 32;
 
-/// How far a plume has got (`+0x560`, values as in the game).
+/// How far a plume has got (values as in the game).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum PlumeState {
@@ -121,7 +121,7 @@ pub struct TyreSmoke {
     pub plumes: [Plume; WHEELS],
     brightnesses: Vec<i32>,
     random: Rand,
-    /// The sector of the last tick (part `+0x20`).
+    /// The sector of the last tick.
     last_sector: [Option<usize>; WHEELS],
 }
 

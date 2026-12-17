@@ -9,10 +9,12 @@ use open_pod_physics::Views;
 use crate::codes::{Code, Context, Key, Typed};
 use crate::edit::EditKey;
 use crate::front_end::FrontEnd;
-use crate::handlers::{MIRROR_AVAILABLE, MIRROR_VARIABLE, OPTIONS, SELECTABLE, SETUP, TRACKS};
-use crate::lobby::LOBBY;
+use crate::handlers::{MIRROR_AVAILABLE, MIRROR_VARIABLE};
+use crate::menu_id::MenuId;
 use crate::time_attack::{AttackRun, GameMode};
+
 use crate::{CarFinish, MirrorUnlocks};
+use open_pod_formats::menu::OptionState;
 
 /// The setup's budget, and `ROCKET`'s.
 pub(crate) const BUDGET: i32 = CarSettings::MAX_TOTAL;
@@ -93,9 +95,9 @@ impl FrontEnd {
     fn run_code(&mut self, code: Code) {
         let menu = self.menu_id();
         match code {
-            Code::Rocket if menu == SETUP => self.cheats.budget = ROCKET_BUDGET,
-            Code::Save if menu == crate::championship::STANDINGS => {
-                self.set_state(crate::championship::SAVE_OPTION, SELECTABLE);
+            Code::Rocket if menu == MenuId::Setup => self.cheats.budget = ROCKET_BUDGET,
+            Code::Save if menu == MenuId::Standings => {
+                self.set_state(crate::championship::SAVE_OPTION, OptionState::Selectable);
             }
             // *Port:* the original sets the button's picture only, so it can be chosen from the
             // screen's next visit; here the track menu's mirror button and the lobby's REVERSE
@@ -104,12 +106,12 @@ impl FrontEnd {
                 let difficulty = self.settings.difficulty;
                 self.cheats.mirrors = self.cheats.mirrors.with(difficulty);
                 match menu {
-                    TRACKS => self.show_mirror_button(),
-                    LOBBY => self.show_reverse(),
+                    MenuId::Tracks => self.show_mirror_button(),
+                    MenuId::Lobby => self.show_reverse(),
                     _ => self.poly[MIRROR_VARIABLE] = MIRROR_AVAILABLE,
                 }
             }
-            Code::Dural if menu == SETUP && self.may_dural() => {
+            Code::Dural if menu == MenuId::Setup && self.may_dural() => {
                 self.cheats.dural = Dural::Used {
                     player: self.turns.chooser,
                     car: self.car,
@@ -117,7 +119,7 @@ impl FrontEnd {
                 self.setups[self.turns.chooser.index()][self.car] = DURAL;
                 self.show_setup();
             }
-            Code::Damage if menu == OPTIONS => {
+            Code::Damage if menu == MenuId::Options => {
                 self.cheats.damage_floor = match self.cheats.damage_floor {
                     DamageFloor::Difficulty => DamageFloor::Off,
                     DamageFloor::Off => DamageFloor::Difficulty,
@@ -152,7 +154,7 @@ impl FrontEnd {
         self.setups[self.turns.chooser.index()][self.car] = self.catalog.cars[self.car].defaults;
     }
 
-    /// `DURAL` acts once a visit, with one view, not in a ghost run (game mode bit 0x100).
+    /// `DURAL` acts once a visit, with one view, not in a ghost run.
     fn may_dural(&self) -> bool {
         self.cheats.dural == Dural::Ready
             && self.views == Views::Single
@@ -191,15 +193,15 @@ mod tests {
     /// `MIROR` on the track menu: the mirror button can be chosen at once, ADD leads to it.
     #[test]
     fn miror_opens_the_mirror_button_at_once() {
-        use crate::handlers::{TRACKS, tracks};
+        use crate::handlers::tracks;
         let Some(mut fe) = front_end() else { return };
         fe.settings.mirrors = MirrorUnlocks::NONE;
-        fe.enter(TRACKS);
-        assert_eq!(fe.option(tracks::MIRROR).state, crate::handlers::DISABLED);
+        fe.enter(MenuId::Tracks);
+        assert_eq!(fe.option(tracks::MIRROR).state, OptionState::Disabled);
 
         type_text(&mut fe, "miror");
 
-        assert_eq!(fe.option(tracks::MIRROR).state, SELECTABLE);
+        assert_eq!(fe.option(tracks::MIRROR).state, OptionState::Selectable);
         fe.focus_on(tracks::ADD);
         fe.step(crate::front_end::Action::Right);
         assert_eq!(fe.focus, tracks::MIRROR);
@@ -208,17 +210,17 @@ mod tests {
     /// `MIROR` in the lobby: REVERSE can be chosen at once.
     #[test]
     fn miror_opens_reverse_at_once() {
-        use crate::lobby::{LOBBY, options};
+        use crate::lobby::options;
         let Some(mut fe) = crate::lobby::tests::lobby() else {
             return;
         };
         fe.settings.mirrors = MirrorUnlocks::NONE;
-        fe.enter(LOBBY);
-        assert_eq!(fe.option(options::REVERSE).state, crate::handlers::DISABLED);
+        fe.enter(MenuId::Lobby);
+        assert_eq!(fe.option(options::REVERSE).state, OptionState::Disabled);
 
         type_text(&mut fe, "miror");
 
-        assert_eq!(fe.option(options::REVERSE).state, SELECTABLE);
+        assert_eq!(fe.option(options::REVERSE).state, OptionState::Selectable);
     }
 
     /// `ROCKET` raises the budget on the setup screen only.
@@ -228,7 +230,7 @@ mod tests {
         type_text(&mut fe, "ROCKET");
         assert_eq!(fe.cheats.budget, BUDGET);
 
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "ROCKET");
         assert_eq!(fe.cheats.budget, ROCKET_BUDGET);
     }
@@ -237,9 +239,9 @@ mod tests {
     #[test]
     fn a_car_button_ends_rockets_budget() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "ROCKET");
-        fe.enter(crate::handlers::CARS);
+        fe.enter(MenuId::Cars);
         assert_eq!(fe.cheats.budget, ROCKET_BUDGET);
         fe.switch_car(1);
         assert_eq!(fe.cheats.budget, BUDGET);
@@ -250,7 +252,7 @@ mod tests {
     #[test]
     fn dural_sets_the_setup_once_a_visit() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
         assert_eq!(fe.setup(), DURAL);
         assert_eq!(fe.finish(fe.car), CarFinish::Chrome);
@@ -261,7 +263,7 @@ mod tests {
         assert_eq!(fe.setup(), CarSettings::default());
 
         // Back on the setup screen the chrome is undone, and `DURAL` acts again.
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         assert_eq!(fe.finish(fe.car), CarFinish::Plain);
         type_text(&mut fe, "XDURAL");
         assert_eq!(fe.setup(), DURAL);
@@ -272,11 +274,11 @@ mod tests {
     #[test]
     fn durals_setup_stays_on_the_car_menu() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(crate::handlers::CARS);
-        fe.enter(SETUP);
+        fe.enter(MenuId::Cars);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
         fe.settings.graphics.cars = crate::CarView::Model;
-        fe.enter(crate::handlers::CARS);
+        fe.enter(MenuId::Cars);
         assert_eq!(fe.setup(), DURAL);
         // Its 3-D model chromed (the recording's car menu).
         let file = fe.catalog.cars[fe.car].file.clone();
@@ -292,10 +294,10 @@ mod tests {
     #[test]
     fn the_main_menu_ends_dural() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
         let car = fe.car;
-        fe.enter(crate::front_end::TOP_MENU);
+        fe.enter(MenuId::Main);
         assert_eq!(fe.finish(car), CarFinish::Plain);
         assert_eq!(
             fe.setups[fe.turns.chooser.index()][car],
@@ -307,10 +309,10 @@ mod tests {
     #[test]
     fn the_setup_screen_again_ends_dural() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
-        fe.enter(crate::handlers::CARS);
-        fe.enter(SETUP);
+        fe.enter(MenuId::Cars);
+        fe.enter(MenuId::Setup);
         assert_eq!(fe.setup(), fe.catalog.cars[fe.car].defaults);
     }
 
@@ -319,10 +321,10 @@ mod tests {
     #[test]
     fn a_car_button_ends_dural() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
         let car = fe.car;
-        fe.enter(crate::handlers::CARS);
+        fe.enter(MenuId::Cars);
         fe.switch_car(1);
         assert_eq!(fe.finish(car), CarFinish::Plain);
         assert_eq!(
@@ -335,7 +337,7 @@ mod tests {
     #[test]
     fn default_ends_dural() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
         crate::navigation::tests::click(&mut fe, crate::setups::options::DEFAULT);
         assert_eq!(fe.finish(fe.car), CarFinish::Plain);
@@ -348,9 +350,9 @@ mod tests {
     fn leaving_the_car_swap_ends_dural() {
         let Some(mut fe) = front_end() else { return };
         fe.catalog.bonus_cars = vec![fe.catalog.cars[0].clone()];
-        fe.enter(SETUP);
+        fe.enter(MenuId::Setup);
         type_text(&mut fe, "DURAL");
-        fe.enter(crate::car_swap::CAR_SWAP);
+        fe.enter(MenuId::CarSwap);
         fe.leave_car_swap();
         assert_eq!(fe.finish(fe.car), CarFinish::Plain);
         assert_eq!(fe.setup(), DURAL);
@@ -360,7 +362,7 @@ mod tests {
     #[test]
     fn valay_lets_the_damage_go_off() {
         let Some(mut fe) = front_end() else { return };
-        fe.enter(OPTIONS);
+        fe.enter(MenuId::Options);
         fe.settings.difficulty = Difficulty::Hard;
         fe.settings.damage = DamageMode::Local;
         fe.step_damage();

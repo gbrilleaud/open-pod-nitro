@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(shuttle.int(0), Some(3));
         assert_eq!(shuttle.shuttle(1), None);
 
-        let target = record(&[1, 2, -1], b"MEGAPOL.anc\0junk", 0x2C);
+        let target = record(&[1, 2, -1], b"MEGAPOL.anc\0junk", 44);
         assert_eq!(
             target.animation_target(0),
             Some(AnimationTargetParameters {

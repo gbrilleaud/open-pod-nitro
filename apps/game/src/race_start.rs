@@ -339,6 +339,7 @@ impl RaceAssets {
 mod tests {
     use super::*;
     use crate::RaceMode;
+    use crate::fixtures::FRAME;
     use crate::session::PLAYER;
     use crate::tests::setup;
     use crate::{net_race, net_start};
@@ -348,8 +349,6 @@ mod tests {
     /// drives a lap of it, the sectors counted the other way.
     #[test]
     fn a_mirrored_track_is_raced_the_other_way() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const MOST_FRAMES: usize = 150 * 60;
         let Some(data) = crate::fixtures::game_data() else {
             return;

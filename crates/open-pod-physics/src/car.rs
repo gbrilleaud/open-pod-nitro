@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use open_pod_formats::car::{CarParams, GEAR_SLOTS, Transmission};
+use open_pod_formats::car::{CarParams, GEAR_SLOTS, Gear, Transmission};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::beacons::BeaconCrossing;
@@ -15,27 +15,27 @@ use crate::steering::Assist;
 use crate::tick::WrongWayCheck;
 
 /// The wheels: front right, rear right, front left, rear left.
-pub const WHEELS: usize = 4;
+pub const WHEELS: usize = open_pod_formats::car::WHEELS;
 /// Index of the chassis part in [`Car::parts`].
 pub const CHASSIS: usize = 4;
 /// Number of parts.
 pub const PARTS: usize = 5;
 
 /// `9.81`, as the game stores it.
-const GRAVITY: Fixed = Fixed::from_raw(0x9_CF5C);
+const GRAVITY: Fixed = Fixed::from_raw(642_908);
 /// The engine speed limit, 1000 rad/s.
-const MAX_RPM: Fixed = Fixed::from_raw(0x3E8_0000);
+const MAX_RPM: Fixed = Fixed::from_int(1000);
 /// Grip of the chassis part set by the reset.
 const CHASSIS_GRIP: Fixed = Fixed::from_raw(40000);
 /// Shift thresholds in percent of the limit, as 16.16 pairs with a divisor of 100.
-const UP_PERCENT: i64 = 0x5C_0000;
-const DOWN_PERCENT: i64 = 0x2E_0000;
-const DOWN_NEUTRAL_PERCENT: i64 = 0x0A_0000;
-const UP_NEUTRAL_PERCENT: i64 = 0x14_0000;
-const PERCENT_DIVISOR: i64 = 0x64_0000;
-/// `gearMode` bit of the automatic gearbox.
+const UP_PERCENT: i64 = 6_029_312;
+const DOWN_PERCENT: i64 = 3_014_656;
+const DOWN_NEUTRAL_PERCENT: i64 = 655_360;
+const UP_NEUTRAL_PERCENT: i64 = 1_310_720;
+const PERCENT_DIVISOR: i64 = 6_553_600;
+/// The automatic gearbox's mode bit.
 pub(crate) const AUTOMATIC: u8 = 4;
-/// `gearMode` of the manual gearbox: the racer's byte +4 the car menu sets (`CONDUITE_MANUAUTO`).
+/// The manual gearbox's mode, as the car menu sets it (`CONDUITE_MANUAUTO`).
 const MANUAL: u8 = 2;
 
 /// Who changes gear.
@@ -49,7 +49,7 @@ pub enum Gearbox {
 }
 
 impl Gearbox {
-    /// The racer's byte (+0xC4), which becomes the car's `gearMode`.
+    /// The racer's byte, which becomes the car's `gearMode`.
     #[must_use]
     pub const fn mode(self) -> u8 {
         match self {
@@ -74,8 +74,8 @@ const SEARCH_COUNTER_START: u32 = 1_712_372_446;
 /// The chassis test counter as loaded. Far above the period, it practically never reaches it, so
 /// the forced test does not happen in the game.
 const CHASSIS_COUNTER_START: u32 = 2_441_700_872;
-/// `1/12` of the box inertia, the divisor `0xC0000`.
-const INERTIA_DIVISOR: Fixed = Fixed::from_raw(0xC_0000);
+/// `1/12` of the box inertia.
+const INERTIA_DIVISOR: Fixed = Fixed::from_int(12);
 
 /// A face a part stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,8 +170,8 @@ pub struct Car {
     pub gearbox: Gearbox,
     /// A pending shift.
     pub(crate) shift: Option<Shift>,
-    /// 0 neutral, 1…n, 8 reverse.
-    pub gear: u8,
+    /// The gear engaged.
+    pub gear: Gear,
     /// Forward gears.
     pub gear_count: u8,
     /// Ratios by gear.
@@ -260,7 +260,7 @@ pub struct Car {
     pub damage: Damage,
     /// The sounds of the last tick.
     pub sound_events: Vec<CarSoundEvent>,
-    /// Which sounds run, and the delay of the brake squeal (`+0x4F8`, `+0x4F9`).
+    /// Which sounds run, and the delay of the brake squeal.
     pub(crate) sound_state: SoundState,
     /// Between `Tunnel Entree` and `Tunnel Sortie`: only local lights reach the car.
     pub in_tunnel: bool,
@@ -393,7 +393,7 @@ impl Car {
             rpm: Fixed::ZERO,
             gearbox: Gearbox::Automatic,
             shift: None,
-            gear: 0,
+            gear: Gear::Neutral,
             gear_count: params.gear_count,
             ratio: params.ratios,
             shift_timer: Fixed::ZERO,
@@ -462,7 +462,7 @@ impl Car {
         self.ext_torque = FixedVec3::ZERO;
         self.rpm_cmd = Fixed::ZERO;
         self.rpm = Fixed::ZERO;
-        self.gear = 0;
+        self.gear = Gear::Neutral;
         self.shift = None;
         self.shift_timer = Fixed::ZERO;
         self.steer_hold = Fixed::ZERO;

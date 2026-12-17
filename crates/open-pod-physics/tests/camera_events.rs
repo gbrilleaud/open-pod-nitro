@@ -46,7 +46,7 @@ fn camera_events(script: &Script, beacon: usize, direction: CrossingDirection) -
 #[test]
 fn azthec_beacons_cap_and_free_the_camera() {
     let Some((script, _)) = azthec() else {
-        eprintln!("POD data not found; skipping");
+        eprintln!("no game data: skipped");
         return;
     };
     assert_eq!(
@@ -100,7 +100,7 @@ fn the_mirror_looks_back_from_the_bonnet() {
     let mut bonnet = Camera::behind(&car);
     bonnet.set_mode(CameraMode::Bonnet, None);
     for _ in 0..200 {
-        bonnet.update(&car, &world, Fixed::from_raw(0x444));
+        bonnet.update(&car, &world, Fixed::from_raw(1092));
     }
     let rear = rear_pose(&car);
     assert_eq!(rear.pos, bonnet.pose.pos);

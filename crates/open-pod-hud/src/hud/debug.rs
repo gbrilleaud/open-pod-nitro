@@ -9,7 +9,7 @@ use super::{Hud, TextDraw, draw, latin1, tag};
 use crate::map::LineDraw;
 
 /// The version text shows for 4 s after its key.
-pub(super) const VERSION_TIME: Fixed = Fixed::from_raw(0x4_0000);
+pub(super) const VERSION_TIME: Fixed = Fixed::from_int(4);
 
 /// Frame times the debug graph keeps, and its bars' place and scale: a stand-in for the
 /// 3dfx profiler's graph.
@@ -21,7 +21,7 @@ const GRAPH_PIXELS_PER_MS: i64 = 2;
 
 const GRAPH_TALLEST: i32 = 80;
 
-const GRAPH_COLOR: [u8; 3] = [0, 0xFF, 0];
+const GRAPH_COLOR: [u8; 3] = [0, 255, 0];
 
 const MS_PER_SECOND: i64 = 1000;
 

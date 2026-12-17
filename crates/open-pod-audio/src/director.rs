@@ -20,6 +20,32 @@ const EFFECT: i32 = 12;
 const SEQUENCE: u16 = 4;
 /// Bit of an event id that means the patch bank.
 const PATCH_BANK: u16 = 0x8000;
+
+/// The bank an event id names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BankKind {
+    /// The track's and the cars' fixed sounds.
+    Fixed,
+    /// The patch bank.
+    Patch,
+}
+
+/// An event id's bank and its number there.
+const fn split(event: u16) -> (BankKind, u16) {
+    if event & PATCH_BANK == 0 {
+        (BankKind::Fixed, event)
+    } else {
+        (BankKind::Patch, event & !PATCH_BANK)
+    }
+}
+
+/// The id of a bank's event.
+const fn join(bank: BankKind, number: u16) -> u16 {
+    match bank {
+        BankKind::Fixed => number,
+        BankKind::Patch => number | PATCH_BANK,
+    }
+}
 /// `v · volumeMax / 128`.
 const VOLUME_MAX_SCALE: f32 = 128.0;
 
@@ -177,10 +203,9 @@ impl Director {
     }
 
     fn bank(&self, event: u16) -> (Option<&Bank>, u16) {
-        if event & PATCH_BANK != 0 {
-            (self.patch.as_ref(), event & !PATCH_BANK)
-        } else {
-            (Some(&self.fixed), event)
+        match split(event) {
+            (BankKind::Fixed, number) => (Some(&self.fixed), number),
+            (BankKind::Patch, number) => (self.patch.as_ref(), number),
         }
     }
 
@@ -282,7 +307,8 @@ impl Director {
                 }
             }
             STOP => {
-                let target = (event & PATCH_BANK) | parameter as u16;
+                // The event to stop, in this one's bank.
+                let target = join(split(event).0, parameter as u16);
                 if self.music_from == Some((from, target)) {
                     self.stop_music();
                 }
@@ -556,7 +582,7 @@ mod tests {
                 event(
                     PITCHED_EVENT,
                     PLAY_PITCHED,
-                    [i32::from(SAMPLE_ID), 0x8000, 0x4000],
+                    [i32::from(SAMPLE_ID), 32_768, 16_384],
                 ),
             ],
             samples: vec![1, 2, 3, 4],

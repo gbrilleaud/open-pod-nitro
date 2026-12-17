@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `.BRT` / `.BRE` / `.BRM` / `.BRH` track records.
 //!
-//! One block of `0xE5C` bytes, read and written whole.
+//! One block of `3676` bytes, read and written whole.
 
 use open_pod_math::Fixed;
 use open_pod_pbdf::{BlockSize, PbdfBuilder, PbdfFile, PbdfKey, Reader, Writer};
 
 use crate::{FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0xEAFA);
-const BLOCK_SIZE: usize = 0x1000;
+const KEY: PbdfKey = PbdfKey(60_154);
+const BLOCK_SIZE: usize = 4096;
 /// Entries of each table.
 const ENTRIES: usize = 15;
 const NAME_SIZE: usize = 20;
@@ -76,7 +76,7 @@ pub struct Records {
     /// The sector times of each lap of the best race: Time Attack's gaps within a lap compare with
     /// them.
     pub best_race_splits: [[Fixed; SPLITS]; BEST_RACE_LAPS],
-    /// The parts of the last total entered: its laps (`+0x349`).
+    /// The parts of the last total entered: its laps (`+841`).
     pub total_parts: u8,
     /// The parts of the last lap entered: its sectors.
     pub lap_parts: u8,
@@ -390,7 +390,7 @@ mod tests {
     use super::*;
 
     /// The game's block size.
-    const PAYLOAD: usize = 0xE5C;
+    const PAYLOAD: usize = 3676;
 
     #[test]
     fn totals_enter_where_they_rank() {

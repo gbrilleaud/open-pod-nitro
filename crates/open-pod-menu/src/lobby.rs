@@ -23,89 +23,54 @@ use crate::championship::{ChampionshipKind, ChampionshipTrack, MOST_RACES, Ranki
 use crate::dissolve::{Change, Dissolve, Preview};
 use crate::edit::{Edit, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{CARS, DISABLED, Flow, HIDDEN, SELECTABLE, track_preview};
+use crate::function::Function;
+use crate::handlers::{Flow, track_preview};
+use crate::menu_id::MenuId;
 use crate::net_lobby::Stage;
 use crate::sessions::Role;
 use crate::time_attack::GameMode;
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{SpriteDraw, TextDraw};
 use open_pod_hud::{FontId, TextSize};
 use serde::{Deserialize, Serialize};
 
-/// The lobby.
-pub(crate) const LOBBY: i32 = 51;
-
-const MJ_MIRROR_TRACK: u16 = 69;
-const MJ_CIRCUITS_1732: u16 = 70;
-const MJ_INIT_ECRAN: u16 = 88;
-const MJ_CHOIX_SINGLE: u16 = 89;
-const MJ_CHOIX_CHAMP: u16 = 90;
-const MJ_CHOIX_DUEL: u16 = 91;
-const MJ_CHOIX_EASY: u16 = 92;
-const MJ_CHOIX_MEDIUM: u16 = 93;
-const MJ_CHOIX_HARD: u16 = 94;
-const MJ_SUPPRESSION_CIRCUIT: u16 = 95;
-const MJ_SORTIE: u16 = 96;
-const MJ_INSTALLE_COMM_MAITRE_ESCLAVES: u16 = 97;
-const MJ_CHOIX_CLASSIQUE_ON: u16 = 98;
-const MJ_CHOIX_RANDOM_ON: u16 = 99;
-const MJ_CHOIX_CUSTOM_ON: u16 = 100;
-const MJ_CHOIX_POINTSTEMPS: u16 = 101;
-const MJ_CHOIX_DEGATSOFF: u16 = 102;
-const MJ_CHOIX_DEGATSGLOB: u16 = 103;
-const MJ_CHOIX_DEGATSSECT: u16 = 104;
-const MJ_EMPILE_CIRCUIT: u16 = 105;
-const MJ_DEPILE_CIRCUIT: u16 = 106;
-const MJ_INC_TEMPS_VOITURE: u16 = 107;
-const MJ_DEC_TEMPS_VOITURE: u16 = 108;
-const MJ_VALIDATION_CIRCUIT: u16 = 109;
-const MJ_CHOIX_NEW: u16 = 111;
-const MJ_CHOIX_CONT: u16 = 112;
-const MJ_CHOIX_TRACKS_ON: u16 = 113;
-const MJ_CHOIX_CARS_ON: u16 = 114;
-const MJ_CHOIX_BOTH_ON: u16 = 115;
-const MJ_OK_POUR_JOUER: u16 = 117;
-const MJ_NOM_COMMUNICATION: u16 = 118;
-const MJ_ENVOIE_MESSAGE: u16 = 119;
-const MJ_FIN_EMPILEMENT: u16 = 120;
-const MJ_CHANGE_PASSWORD: u16 = 226;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 35] = [
-    crate::net_lobby::LB_COPY_KEY,
-    MJ_MIRROR_TRACK,
-    MJ_CIRCUITS_1732,
-    MJ_INIT_ECRAN,
-    MJ_CHOIX_SINGLE,
-    MJ_CHOIX_CHAMP,
-    MJ_CHOIX_DUEL,
-    MJ_CHOIX_EASY,
-    MJ_CHOIX_MEDIUM,
-    MJ_CHOIX_HARD,
-    MJ_SUPPRESSION_CIRCUIT,
-    MJ_SORTIE,
-    MJ_INSTALLE_COMM_MAITRE_ESCLAVES,
-    MJ_CHOIX_CLASSIQUE_ON,
-    MJ_CHOIX_RANDOM_ON,
-    MJ_CHOIX_CUSTOM_ON,
-    MJ_CHOIX_POINTSTEMPS,
-    MJ_CHOIX_DEGATSOFF,
-    MJ_CHOIX_DEGATSGLOB,
-    MJ_CHOIX_DEGATSSECT,
-    MJ_EMPILE_CIRCUIT,
-    MJ_DEPILE_CIRCUIT,
-    MJ_INC_TEMPS_VOITURE,
-    MJ_DEC_TEMPS_VOITURE,
-    MJ_VALIDATION_CIRCUIT,
-    MJ_CHOIX_NEW,
-    MJ_CHOIX_CONT,
-    MJ_CHOIX_TRACKS_ON,
-    MJ_CHOIX_CARS_ON,
-    MJ_CHOIX_BOTH_ON,
-    MJ_OK_POUR_JOUER,
-    MJ_NOM_COMMUNICATION,
-    MJ_ENVOIE_MESSAGE,
-    MJ_FIN_EMPILEMENT,
-    MJ_CHANGE_PASSWORD,
+pub(crate) const FUNCTIONS: [Function; 35] = [
+    Function::CopyKey,
+    Function::LobbyMirrorTrack,
+    Function::LobbyTracks17To32,
+    Function::LobbyInit,
+    Function::LobbySingle,
+    Function::LobbyChampionship,
+    Function::LobbyDuel,
+    Function::LobbyEasy,
+    Function::LobbyNormal,
+    Function::LobbyHard,
+    Function::LobbySelectRace,
+    Function::LobbyQuit,
+    Function::LobbyConnect,
+    Function::LobbyNormalTracks,
+    Function::LobbyRandom,
+    Function::LobbyCustom,
+    Function::LobbyPointsOrTime,
+    Function::LobbyDamageOff,
+    Function::LobbyDamageGlobal,
+    Function::LobbyDamageLocal,
+    Function::LobbyAddRace,
+    Function::LobbyDeleteRace,
+    Function::LobbyMoreCarTime,
+    Function::LobbyLessCarTime,
+    Function::LobbyConfirmTrack,
+    Function::LobbyNew,
+    Function::LobbyContinue,
+    Function::LobbyRandomTracks,
+    Function::LobbyRandomCars,
+    Function::LobbyRandomBoth,
+    Function::LobbyReady,
+    Function::LobbyName,
+    Function::LobbySendMessage,
+    Function::LobbyEndList,
+    Function::LobbyTeamWord,
 ];
 
 /// The screen's options.
@@ -184,9 +149,9 @@ mod poly {
 
 /// The preview's texts: font 1, from x 215, the name on line 280, the laps on 305.
 const PREVIEW_FONT: FontId = FontId(1);
-const PREVIEW_TEXT_X: i32 = 0xD7;
-const NAME_LINE: i32 = 0x118;
-const LAPS_LINE: i32 = 0x131;
+const PREVIEW_TEXT_X: i32 = 215;
+const NAME_LINE: i32 = 280;
+const LAPS_LINE: i32 = 305;
 
 /// The game the lobby sets up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,8 +161,8 @@ pub(crate) enum LobbyGame {
     Championship,
 }
 
-/// DUEL (mode bit `0x10`): the humans race alone; the race loads no computer drivers for it, as for
-/// Time Attack and teams (mode `& 0x34`).
+/// DUEL: the humans race alone; the race loads no computer drivers for it, as for
+/// Time Attack and teams.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Duel {
     #[default]
@@ -237,7 +202,7 @@ pub(crate) struct Lobby {
     /// REVERSE's flag: the single race's direction, a custom race's to add.
     pub(crate) reverse: TrackDirection,
     /// RANDOM's choice is open: the states it saved.
-    pub(crate) random_choice: Option<Vec<i32>>,
+    pub(crate) random_choice: Option<Vec<OptionState>>,
     /// The preview's picture and its change.
     pub(crate) dissolve: Dissolve,
     /// Time not yet stepped into the dissolve.
@@ -245,60 +210,62 @@ pub(crate) struct Lobby {
 }
 
 impl FrontEnd {
-    pub(crate) fn run_lobby(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_lobby(&mut self, function: Function) -> Option<Flow> {
         match function {
-            MJ_INSTALLE_COMM_MAITRE_ESCLAVES | MJ_INIT_ECRAN | MJ_CHOIX_NEW => self.init_lobby(),
-            MJ_CHOIX_SINGLE => self.choose_single(),
-            MJ_CHOIX_CHAMP => self.choose_lobby_championship(),
-            MJ_CHOIX_DUEL => self.toggle_duel(),
-            MJ_CHOIX_CLASSIQUE_ON => self.choose_normal(),
-            MJ_CHOIX_RANDOM_ON => self.open_random_choice(),
-            MJ_CHOIX_TRACKS_ON => self.choose_random(ChampionshipKind::RandomTracks),
-            MJ_CHOIX_CARS_ON => self.choose_random(ChampionshipKind::RandomCars),
-            MJ_CHOIX_BOTH_ON => self.choose_random(ChampionshipKind::Random),
-            MJ_CHOIX_CUSTOM_ON => self.choose_custom(),
-            MJ_CHOIX_POINTSTEMPS => self.toggle_ranking(),
-            MJ_CHOIX_EASY => self.choose_lobby_difficulty(Difficulty::Easy),
-            MJ_CHOIX_MEDIUM => self.choose_lobby_difficulty(Difficulty::Normal),
-            MJ_CHOIX_HARD => self.choose_lobby_difficulty(Difficulty::Hard),
-            MJ_CHOIX_DEGATSOFF => self.choose_lobby_damage(DamageMode::Off),
-            MJ_CHOIX_DEGATSGLOB => self.choose_lobby_damage(DamageMode::Global),
-            MJ_CHOIX_DEGATSSECT => self.choose_lobby_damage(DamageMode::Local),
-            MJ_VALIDATION_CIRCUIT => self.preview_box(),
-            MJ_EMPILE_CIRCUIT => self.add_race(),
-            MJ_SUPPRESSION_CIRCUIT => self.select_race(),
-            MJ_DEPILE_CIRCUIT => self.delete_race(),
-            MJ_FIN_EMPILEMENT => {
+            Function::LobbyConnect | Function::LobbyInit | Function::LobbyNew => self.init_lobby(),
+            Function::LobbySingle => self.choose_single(),
+            Function::LobbyChampionship => self.choose_lobby_championship(),
+            Function::LobbyDuel => self.toggle_duel(),
+            Function::LobbyNormalTracks => self.choose_normal(),
+            Function::LobbyRandom => self.open_random_choice(),
+            Function::LobbyRandomTracks => self.choose_random(ChampionshipKind::RandomTracks),
+            Function::LobbyRandomCars => self.choose_random(ChampionshipKind::RandomCars),
+            Function::LobbyRandomBoth => self.choose_random(ChampionshipKind::Random),
+            Function::LobbyCustom => self.choose_custom(),
+            Function::LobbyPointsOrTime => self.toggle_ranking(),
+            Function::LobbyEasy => self.choose_lobby_difficulty(Difficulty::Easy),
+            Function::LobbyNormal => self.choose_lobby_difficulty(Difficulty::Normal),
+            Function::LobbyHard => self.choose_lobby_difficulty(Difficulty::Hard),
+            Function::LobbyDamageOff => self.choose_lobby_damage(DamageMode::Off),
+            Function::LobbyDamageGlobal => self.choose_lobby_damage(DamageMode::Global),
+            Function::LobbyDamageLocal => self.choose_lobby_damage(DamageMode::Local),
+            Function::LobbyConfirmTrack => self.preview_box(),
+            Function::LobbyAddRace => self.add_race(),
+            Function::LobbySelectRace => self.select_race(),
+            Function::LobbyDeleteRace => self.delete_race(),
+            Function::LobbyEndList => {
                 self.show_centre(Centre::Players);
                 self.focus_on(options::READY);
             }
-            MJ_MIRROR_TRACK => self.reverse_preview(),
-            MJ_CIRCUITS_1732 => self.next_lobby_page(),
-            MJ_CHOIX_CONT => {
+            Function::LobbyMirrorTrack => self.reverse_preview(),
+            Function::LobbyTracks17To32 => self.next_lobby_page(),
+            Function::LobbyContinue => {
                 self.continue_lobby();
                 return Some(Flow::Handled);
             }
-            MJ_SORTIE => {
+            Function::LobbyQuit => {
                 if self.networked() {
                     self.leave_session();
                 }
                 self.back();
                 return Some(Flow::Handled);
             }
-            MJ_OK_POUR_JOUER if self.networked() => {
+            Function::LobbyReady if self.networked() => {
                 self.toggle_own_ready(self.focus - options::READY);
             }
-            MJ_OK_POUR_JOUER => self.toggle_ready(),
-            MJ_ENVOIE_MESSAGE => self.type_message(),
-            MJ_NOM_COMMUNICATION if self.networked() => {
+            Function::LobbyReady => self.toggle_ready(),
+            Function::LobbySendMessage => self.type_message(),
+            Function::LobbyName if self.networked() => {
                 self.click_name(self.focus - options::NAMES);
             }
-            MJ_CHANGE_PASSWORD if self.networked() => self.type_word(self.focus - options::TEAMS),
-            crate::net_lobby::LB_COPY_KEY => self.copy_key(),
-            MJ_INC_TEMPS_VOITURE => self.step_countdown(1),
-            MJ_DEC_TEMPS_VOITURE => self.step_countdown(-1),
+            Function::LobbyTeamWord if self.networked() => {
+                self.type_word(self.focus - options::TEAMS);
+            }
+            Function::CopyKey => self.copy_key(),
+            Function::LobbyMoreCarTime => self.step_countdown(1),
+            Function::LobbyLessCarTime => self.step_countdown(-1),
             // Network only.
-            MJ_NOM_COMMUNICATION | MJ_CHANGE_PASSWORD => {}
+            Function::LobbyName | Function::LobbyTeamWord => {}
             _ => return None,
         }
         self.show_continue();
@@ -316,12 +283,12 @@ impl FrontEnd {
         self.poly[poly::DUEL] = poly::OFF;
         self.poly[poly::POINTS] = poly::OFF;
         for option in [options::SINGLE, options::CHAMPIONSHIP, options::DUEL] {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
-        self.set_state(options::POINTS, SELECTABLE);
+        self.set_state(options::POINTS, OptionState::Selectable);
         let steps = match self.net.role {
-            Role::Host => SELECTABLE,
-            Role::Alone | Role::Client => DISABLED,
+            Role::Host => OptionState::Selectable,
+            Role::Alone | Role::Client => OptionState::Disabled,
         };
         for option in options::STEPS {
             self.set_state(option, steps);
@@ -383,12 +350,12 @@ impl FrontEnd {
             (options::RANDOM, poly::RANDOM),
             (options::CUSTOM, poly::CUSTOM),
         ] {
-            self.set_state(option, DISABLED);
+            self.set_state(option, OptionState::Disabled);
             self.poly[variable] = poly::DIM;
         }
         self.lobby.races.clear();
         self.show_races();
-        self.show_boxes(SELECTABLE);
+        self.show_boxes(OptionState::Selectable);
     }
 
     /// `MJ_CHOIX_CHAMP` (90): the normal championship, every kind open.
@@ -397,10 +364,10 @@ impl FrontEnd {
         self.poly[poly::SINGLE] = poly::OFF;
         self.poly[poly::CHAMPIONSHIP] = poly::ON;
         for option in [options::NORMAL, options::RANDOM, options::CUSTOM] {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         self.normal_championship();
-        self.show_boxes(SELECTABLE);
+        self.show_boxes(OptionState::Selectable);
     }
 
     /// `MJ_CHOIX_DUEL` (91): the duel on or off.
@@ -414,7 +381,7 @@ impl FrontEnd {
     /// `MJ_CHOIX_CLASSIQUE_ON` (98): the first 16 tracks; the boxes disabled.
     fn choose_normal(&mut self) {
         self.normal_championship();
-        self.show_boxes(DISABLED);
+        self.show_boxes(OptionState::Disabled);
         let centre = self.lobby.centre;
         self.show_centre(centre);
     }
@@ -446,12 +413,12 @@ impl FrontEnd {
     /// `MJ_CHOIX_RANDOM_ON` (99): every option disabled but NORMAL, RANDOM and CUSTOM, which offer
     /// TRACKS, BOTH and CARS.
     fn open_random_choice(&mut self) {
-        let states: Vec<i32> = (self.menus[self.current].options.iter())
+        let states: Vec<OptionState> = (self.menus[self.current].options.iter())
             .map(|option| option.state)
             .collect();
         for (index, &state) in states.iter().enumerate() {
-            if state == SELECTABLE {
-                self.set_state(index, DISABLED);
+            if state == OptionState::Selectable {
+                self.set_state(index, OptionState::Disabled);
             }
         }
         for (option, variable) in [
@@ -459,7 +426,7 @@ impl FrontEnd {
             (options::RANDOM, poly::RANDOM),
             (options::CUSTOM, poly::CUSTOM),
         ] {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
             self.poly[variable] = poly::CHOOSING;
         }
         self.lobby.random_choice = Some(states);
@@ -479,7 +446,7 @@ impl FrontEnd {
             _ => self.random_tracks(),
         };
         self.show_races();
-        self.show_boxes(SELECTABLE);
+        self.show_boxes(OptionState::Selectable);
         let centre = self.lobby.centre;
         self.show_centre(centre);
     }
@@ -489,7 +456,7 @@ impl FrontEnd {
         self.set_kind(ChampionshipKind::Custom);
         self.lobby.races.clear();
         self.show_races();
-        self.show_boxes(SELECTABLE);
+        self.show_boxes(OptionState::Selectable);
         let centre = self.lobby.centre;
         self.show_centre(centre);
     }
@@ -526,7 +493,7 @@ impl FrontEnd {
         }
         let levels = options::DIFFICULTY.into_iter().zip(Difficulty::ALL);
         for (k, (option, level)) in levels.enumerate() {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
             self.poly[poly::DIFFICULTY + k] = if level == self.settings.difficulty {
                 poly::ON
             } else {
@@ -535,7 +502,14 @@ impl FrontEnd {
         }
         for (k, (option, level)) in options::DAMAGE.into_iter().zip(DamageMode::ALL).enumerate() {
             let open = self.settings.difficulty.lets_choose(level);
-            self.set_state(option, if open { SELECTABLE } else { DISABLED });
+            self.set_state(
+                option,
+                if open {
+                    OptionState::Selectable
+                } else {
+                    OptionState::Disabled
+                },
+            );
             self.poly[poly::DAMAGE + k] = match (level == self.settings.damage, open) {
                 (true, _) => poly::ON,
                 (false, true) => poly::OFF,
@@ -545,12 +519,16 @@ impl FrontEnd {
     }
 
     /// The page's track boxes, unchecked: the listed tracks in this state, the rest hidden.
-    fn show_boxes(&mut self, state: i32) {
+    fn show_boxes(&mut self, state: OptionState) {
         let count = self.catalog.tracks.len();
         let page = self.lobby.page;
         for slot in 0..options::PER_PAGE {
             let option = self.option_mut(options::BOXES + slot);
-            option.state = if page + slot < count { state } else { HIDDEN };
+            option.state = if page + slot < count {
+                state
+            } else {
+                OptionState::Hidden
+            };
             if let OptionKind::CheckBox { checked, .. } = &mut option.kind {
                 *checked = false;
             }
@@ -558,7 +536,7 @@ impl FrontEnd {
     }
 
     /// The race list: each race's handwritten name, mirrored when it is (MIMG pictures 1, 2;
-    /// the original's `0x102`, `0x103 + 3·track`).
+    /// the original's `258`, `259 + 3·track`).
     pub(crate) fn show_races(&mut self) {
         let races = self.lobby.races.clone();
         for slot in 0..options::PER_PAGE {
@@ -570,12 +548,12 @@ impl FrontEnd {
                             TrackDirection::Forward => 1,
                             TrackDirection::Mirrored => 2,
                         };
-                    option.state = SELECTABLE;
+                    option.state = OptionState::Selectable;
                     if let OptionKind::Image { images } = &mut option.kind {
                         *images = [NO_IMAGE, name, name];
                     }
                 }
-                None => option.state = HIDDEN,
+                None => option.state = OptionState::Hidden,
             }
         }
     }
@@ -583,9 +561,9 @@ impl FrontEnd {
     /// REVERSE: with the difficulty's mirrored tracks open it can be chosen; locked it is not.
     pub(crate) fn show_reverse(&mut self) {
         let (reverse, state) = if self.mirrors_unlocked() {
-            (poly::OFF, SELECTABLE)
+            (poly::OFF, OptionState::Selectable)
         } else {
-            (poly::LOCKED, DISABLED)
+            (poly::LOCKED, OptionState::Disabled)
         };
         self.poly[poly::REVERSE] = reverse;
         self.set_state(options::REVERSE, state);
@@ -645,12 +623,12 @@ impl FrontEnd {
         let names = self.settings.players.clone();
         for row in 0..options::ROWS {
             let own = centre == Centre::Players && row < humans;
-            let state = |on: i32| if own { on } else { HIDDEN };
-            self.set_state(options::READY + row, state(SELECTABLE));
-            self.set_state(options::MESSAGES + row, state(SELECTABLE));
-            self.set_state(options::TEAMS + row, state(SELECTABLE));
+            let state = |on: OptionState| if own { on } else { OptionState::Hidden };
+            self.set_state(options::READY + row, state(OptionState::Selectable));
+            self.set_state(options::MESSAGES + row, state(OptionState::Selectable));
+            self.set_state(options::TEAMS + row, state(OptionState::Selectable));
             let name = self.option_mut(options::NAMES + row);
-            name.state = state(DISABLED);
+            name.state = state(OptionState::Disabled);
             if let Some(text) = names.get(row).filter(|_| own) {
                 name.label.text.clone_from(text);
             }
@@ -663,19 +641,23 @@ impl FrontEnd {
         let edits = match (self.lobby.game, self.lobby.kind) {
             (LobbyGame::Single, _)
             | (LobbyGame::Championship, ChampionshipKind::Custom | ChampionshipKind::RandomCars) => {
-                SELECTABLE
+                OptionState::Selectable
             }
-            (LobbyGame::Championship, _) => DISABLED,
+            (LobbyGame::Championship, _) => OptionState::Disabled,
         };
-        let shown = |on: i32| if track { on } else { HIDDEN };
-        self.set_state(options::PLATE, shown(DISABLED));
-        self.set_state(options::END, shown(SELECTABLE));
+        let shown = |on: OptionState| if track { on } else { OptionState::Hidden };
+        self.set_state(options::PLATE, shown(OptionState::Disabled));
+        self.set_state(options::END, shown(OptionState::Selectable));
         self.set_state(options::ADD, shown(edits));
         self.set_state(options::DELETE, shown(edits));
         // The picture is the dissolve's to draw.
         let preview = self.lobby.preview.filter(|_| track);
         let option = self.option_mut(options::PREVIEW);
-        option.state = if preview.is_some() { DISABLED } else { HIDDEN };
+        option.state = if preview.is_some() {
+            OptionState::Disabled
+        } else {
+            OptionState::Hidden
+        };
         if let OptionKind::Image { images } = &mut option.kind {
             *images = [NO_IMAGE; 3];
         }
@@ -740,7 +722,7 @@ impl FrontEnd {
             }
         }
         self.show_races();
-        self.set_state(options::DELETE, SELECTABLE);
+        self.set_state(options::DELETE, OptionState::Selectable);
     }
 
     /// `MJ_SUPPRESSION_CIRCUIT` (95): a listed race chosen, and previewed.
@@ -771,7 +753,7 @@ impl FrontEnd {
             LobbyGame::Single => lobby.races.clear(),
         }
         self.show_races();
-        self.set_state(options::DELETE, DISABLED);
+        self.set_state(options::DELETE, OptionState::Disabled);
     }
 
     /// `MJ_MIRROR_TRACK` (69): on the preview of a track with a mirrored version, the single race
@@ -831,7 +813,7 @@ impl FrontEnd {
             preview = count as isize - 1;
         }
         self.lobby.preview = usize::try_from(preview).ok();
-        self.show_boxes(SELECTABLE);
+        self.show_boxes(OptionState::Selectable);
         let checked = self
             .lobby
             .preview
@@ -849,7 +831,7 @@ impl FrontEnd {
 
     /// The dissolve's frames, one per 60 Hz frame passed (`focus::STEP_MS`).
     pub(crate) fn step_lobby(&mut self, elapsed_ms: u32) {
-        if self.menu_id() != LOBBY {
+        if self.menu_id() != MenuId::Lobby {
             return;
         }
         self.lobby.elapsed_ms += elapsed_ms;
@@ -860,8 +842,11 @@ impl FrontEnd {
     }
 
     /// The preview's picture, whole or in blocks, over the plate (option 77).
-    pub(crate) fn lobby_preview(&self, menu: i32) -> Vec<SpriteDraw> {
-        if menu != LOBBY || self.lobby.centre != Centre::Track || self.lobby.preview.is_none() {
+    pub(crate) fn lobby_preview(&self, menu: MenuId) -> Vec<SpriteDraw> {
+        if menu != MenuId::Lobby
+            || self.lobby.centre != Centre::Track
+            || self.lobby.preview.is_none()
+        {
             return Vec::new();
         }
         self.lobby.dissolve.sprites(track_preview)
@@ -905,7 +890,7 @@ impl FrontEnd {
     /// random kinds with four, a custom one with two or more, the normal one always; not while
     /// RANDOM's choice is open.
     pub(crate) fn show_continue(&mut self) {
-        if self.menu_id() != LOBBY {
+        if self.menu_id() != MenuId::Lobby {
             return;
         }
         let lobby = &self.lobby;
@@ -927,7 +912,14 @@ impl FrontEnd {
                 Role::Host => self.others_ready(),
                 Role::Client => false,
             };
-        self.set_state(options::CONTINUE, if ready { SELECTABLE } else { DISABLED });
+        self.set_state(
+            options::CONTINUE,
+            if ready {
+                OptionState::Selectable
+            } else {
+                OptionState::Disabled
+            },
+        );
     }
 
     /// `MJ_CHOIX_CONT` (112): the lobby's game to the menus; the car menu for both humans. *Port:*
@@ -956,23 +948,23 @@ impl FrontEnd {
             }
         }
         self.duel = lobby.duel;
-        self.menu_mut(CARS).previous = LOBBY;
-        self.enter(CARS);
+        self.menu_mut(MenuId::Cars).previous = MenuId::Lobby.id();
+        self.enter(MenuId::Cars);
     }
 
     /// The preview's name, reversed when mirrored, and laps.
-    pub(crate) fn lobby_texts(&self, menu: i32) -> Vec<TextDraw> {
+    pub(crate) fn lobby_texts(&self, menu: MenuId) -> Vec<TextDraw> {
         let mut texts = self.preview_texts(menu);
         texts.extend(self.countdown_text(menu));
         texts.extend(self.key_texts(menu));
         texts
     }
 
-    fn preview_texts(&self, menu: i32) -> Vec<TextDraw> {
+    fn preview_texts(&self, menu: MenuId) -> Vec<TextDraw> {
         let Some(track) = self
             .lobby
             .preview
-            .filter(|_| menu == LOBBY && self.lobby.centre == Centre::Track)
+            .filter(|_| menu == MenuId::Lobby && self.lobby.centre == Centre::Track)
         else {
             return Vec::new();
         };
@@ -999,15 +991,14 @@ impl FrontEnd {
 pub(crate) mod tests {
     use super::*;
     use crate::choice::{Outcome, RaceTrack};
+    use crate::handlers::cars;
     use crate::navigation::tests::{click, front_end, unreached};
     use open_pod_input::Player;
     use options::*;
 
     const NEW: usize = 18;
-    const MAIN_MENU: i32 = 0;
+    const MAIN_MENU: MenuId = MenuId::Main;
     const ARROW: usize = 88;
-    const CAR_GO: usize = 0;
-    const CAR_NEXT: usize = 4;
 
     /// Main menu → Multi Player → Split → OK: the lobby.
     pub(crate) fn lobby() -> Option<FrontEnd> {
@@ -1018,11 +1009,11 @@ pub(crate) mod tests {
         click(&mut fe, MULTI_PLAYER);
         click(&mut fe, SPLIT);
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), LOBBY);
+        assert_eq!(fe.menu_id(), MenuId::Lobby);
         Some(fe)
     }
 
-    fn state(fe: &FrontEnd, option: usize) -> i32 {
+    fn state(fe: &FrontEnd, option: usize) -> OptionState {
         fe.option(option).state
     }
 
@@ -1077,21 +1068,21 @@ pub(crate) mod tests {
         };
         assert_eq!(fe.poly[poly::SINGLE], poly::ON);
         for option in [NORMAL, RANDOM, CUSTOM, CONTINUE] {
-            assert_eq!(state(&fe, option), DISABLED, "option {option}");
+            assert_eq!(state(&fe, option), OptionState::Disabled, "option {option}");
         }
         for option in STEPS {
-            assert_eq!(state(&fe, option), DISABLED);
+            assert_eq!(state(&fe, option), OptionState::Disabled);
         }
         for row in 0..2 {
-            assert_eq!(state(&fe, READY + row), SELECTABLE);
-            assert_eq!(state(&fe, NAMES + row), DISABLED);
+            assert_eq!(state(&fe, READY + row), OptionState::Selectable);
+            assert_eq!(state(&fe, NAMES + row), OptionState::Disabled);
             assert_eq!(fe.option(NAMES + row).label.text, fe.settings.players[row]);
         }
-        assert_eq!(state(&fe, READY + 2), HIDDEN);
+        assert_eq!(state(&fe, READY + 2), OptionState::Hidden);
         for option in [PREVIEW, PLATE, ADD, DELETE, END, RACES] {
-            assert_eq!(state(&fe, option), HIDDEN, "option {option}");
+            assert_eq!(state(&fe, option), OptionState::Hidden, "option {option}");
         }
-        assert_eq!(state(&fe, BOXES), SELECTABLE);
+        assert_eq!(state(&fe, BOXES), OptionState::Selectable);
     }
 
     /// A single race: a box previews, ADD takes it, REVERSE turns it, Continue opens the cars
@@ -1104,7 +1095,7 @@ pub(crate) mod tests {
         let track = 2;
         click(&mut fe, BOXES + track);
         assert_eq!(fe.lobby.centre, Centre::Track);
-        assert_eq!(state(&fe, READY), HIDDEN);
+        assert_eq!(state(&fe, READY), OptionState::Hidden);
         // From the players' rows at once, whole.
         let whole = |track, mirror| SpriteDraw {
             id: track_preview(track),
@@ -1115,35 +1106,38 @@ pub(crate) mod tests {
             size: None,
         };
         assert_eq!(
-            fe.lobby_preview(LOBBY),
+            fe.lobby_preview(MenuId::Lobby),
             [whole(track, open_pod_frame::SpriteMirror::None)]
         );
-        assert_eq!(fe.lobby_texts(LOBBY).len(), 2);
+        assert_eq!(fe.lobby_texts(MenuId::Lobby).len(), 2);
 
         click(&mut fe, ADD);
-        assert_eq!(state(&fe, CONTINUE), SELECTABLE);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Selectable);
         assert_eq!(images(&fe, RACES)[1], track_preview(track) + 1);
         click(&mut fe, REVERSE);
         assert_eq!(fe.lobby.races[0].direction, TrackDirection::Mirrored);
         // REVERSE flips the preview, dissolving it in.
         settle(&mut fe);
         assert_eq!(
-            fe.lobby_preview(LOBBY),
+            fe.lobby_preview(MenuId::Lobby),
             [whole(track, open_pod_frame::SpriteMirror::Horizontal)]
         );
         assert_eq!(images(&fe, RACES)[1], track_preview(track) + 2);
         click(&mut fe, DELETE);
-        assert_eq!(state(&fe, CONTINUE), DISABLED);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Disabled);
         click(&mut fe, ADD);
         click(&mut fe, END);
-        assert_eq!(state(&fe, READY), SELECTABLE);
+        assert_eq!(state(&fe, READY), OptionState::Selectable);
 
         click(&mut fe, CONTINUE);
-        assert_eq!((fe.menu_id(), fe.turns.chooser), (CARS, Player::One));
-        assert!(click(&mut fe, CAR_GO).is_none());
+        assert_eq!(
+            (fe.menu_id(), fe.turns.chooser),
+            (MenuId::Cars, Player::One)
+        );
+        assert!(click(&mut fe, cars::GO).is_none());
         assert_eq!(fe.turns.chooser, Player::Two);
-        click(&mut fe, CAR_NEXT);
-        let Some(Outcome::Race(choice)) = click(&mut fe, CAR_GO) else {
+        click(&mut fe, cars::NEXT);
+        let Some(Outcome::Race(choice)) = click(&mut fe, cars::GO) else {
             panic!("no race");
         };
         assert_eq!(
@@ -1162,10 +1156,10 @@ pub(crate) mod tests {
         };
         click(&mut fe, CHAMPIONSHIP);
         assert_eq!(fe.lobby.races.len(), MOST_RACES);
-        assert_eq!(state(&fe, RACES + 15), SELECTABLE);
-        assert_eq!(state(&fe, CONTINUE), SELECTABLE);
+        assert_eq!(state(&fe, RACES + 15), OptionState::Selectable);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Selectable);
         for option in [NORMAL, RANDOM, CUSTOM] {
-            assert_eq!(state(&fe, option), SELECTABLE);
+            assert_eq!(state(&fe, option), OptionState::Selectable);
         }
         click(&mut fe, POINTS);
         assert_eq!(fe.poly[poly::POINTS], poly::TIME);
@@ -1174,12 +1168,12 @@ pub(crate) mod tests {
         assert_eq!(fe.lobby.ranking, Ranking::Time);
         click(&mut fe, CUSTOM);
         click(&mut fe, NORMAL);
-        assert_eq!(state(&fe, BOXES), DISABLED);
+        assert_eq!(state(&fe, BOXES), OptionState::Disabled);
         assert_eq!(fe.lobby.ranking, Ranking::Points);
         click(&mut fe, POINTS);
 
         click(&mut fe, CONTINUE);
-        assert_eq!(fe.menu_id(), CARS);
+        assert_eq!(fe.menu_id(), MenuId::Cars);
         assert_eq!(fe.championship.tracks.len(), MOST_RACES);
         assert_eq!(fe.championship.ranking, Ranking::Time);
     }
@@ -1193,11 +1187,11 @@ pub(crate) mod tests {
         click(&mut fe, CHAMPIONSHIP);
         click(&mut fe, CUSTOM);
         assert_eq!(fe.lobby.races, []);
-        assert_eq!(state(&fe, CONTINUE), DISABLED);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Disabled);
         click(&mut fe, BOXES);
         click(&mut fe, REVERSE);
         click(&mut fe, ADD);
-        assert_eq!(state(&fe, CONTINUE), DISABLED);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Disabled);
         click(&mut fe, BOXES + 1);
         click(&mut fe, ADD);
         click(&mut fe, BOXES + 3);
@@ -1213,13 +1207,13 @@ pub(crate) mod tests {
                 ChampionshipTrack::forward(3),
             ]
         );
-        assert_eq!(state(&fe, CONTINUE), SELECTABLE);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Selectable);
         click(&mut fe, RACES + 1);
         assert_eq!(fe.lobby.preview, Some(1));
         click(&mut fe, DELETE);
         assert_eq!(fe.lobby.races.len(), 2);
         assert_eq!(fe.lobby.races[1].track, 3);
-        assert_eq!(state(&fe, RACES + 2), HIDDEN);
+        assert_eq!(state(&fe, RACES + 2), OptionState::Hidden);
     }
 
     /// RANDOM's choice: only TRACKS, BOTH and CARS selectable; TRACKS draws four races and
@@ -1232,28 +1226,28 @@ pub(crate) mod tests {
         click(&mut fe, CHAMPIONSHIP);
         click(&mut fe, RANDOM);
         for option in [NORMAL, RANDOM, CUSTOM] {
-            assert_eq!(state(&fe, option), SELECTABLE);
+            assert_eq!(state(&fe, option), OptionState::Selectable);
             assert_eq!(fe.poly[option - 1], poly::CHOOSING);
         }
         for option in [SINGLE, CHAMPIONSHIP, NEW, CONTINUE, QUIT, BOXES] {
-            assert_eq!(state(&fe, option), DISABLED, "option {option}");
+            assert_eq!(state(&fe, option), OptionState::Disabled, "option {option}");
         }
         click(&mut fe, NORMAL);
         assert_eq!(fe.lobby.kind, ChampionshipKind::RandomTracks);
         assert_eq!(fe.poly[poly::RANDOM], poly::RANDOM_TRACKS);
         assert_eq!(fe.lobby.races.len(), 4);
-        assert_eq!(state(&fe, QUIT), SELECTABLE);
-        assert_eq!(state(&fe, CONTINUE), SELECTABLE);
+        assert_eq!(state(&fe, QUIT), OptionState::Selectable);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Selectable);
 
         click(&mut fe, RANDOM);
         click(&mut fe, CUSTOM);
         assert_eq!(fe.lobby.kind, ChampionshipKind::RandomCars);
-        assert_eq!(state(&fe, CONTINUE), DISABLED);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Disabled);
         for track in 0..4 {
             click(&mut fe, BOXES + track);
             click(&mut fe, ADD);
         }
-        assert_eq!(state(&fe, CONTINUE), SELECTABLE);
+        assert_eq!(state(&fe, CONTINUE), OptionState::Selectable);
 
         click(&mut fe, RANDOM);
         click(&mut fe, RANDOM);
@@ -1261,7 +1255,7 @@ pub(crate) mod tests {
         assert_eq!(fe.poly[poly::RANDOM], poly::RANDOM_BOTH);
     }
 
-    /// DUEL: the race without computer drivers (mode `& 0x34` loads none), a single race's and a
+    /// DUEL: the race without computer drivers, a single race's and a
     /// championship's; off, the options' number, but every one in a normal championship.
     #[test]
     fn a_duel_races_without_computer_drivers() {
@@ -1279,9 +1273,9 @@ pub(crate) mod tests {
                 click(&mut fe, DUEL);
             }
             click(&mut fe, CONTINUE);
-            click(&mut fe, CAR_GO);
-            click(&mut fe, CAR_NEXT);
-            let choice = match click(&mut fe, CAR_GO) {
+            click(&mut fe, cars::GO);
+            click(&mut fe, cars::NEXT);
+            let choice = match click(&mut fe, cars::GO) {
                 Some(Outcome::Race(choice)) => choice,
                 _ => match click(&mut fe, 0) {
                     Some(Outcome::Race(choice)) => choice,
@@ -1309,14 +1303,14 @@ pub(crate) mod tests {
         click(&mut fe, DIFFICULTY[2]);
         assert_eq!(fe.settings.damage, DamageMode::Local);
         for option in DAMAGE {
-            assert_eq!(state(&fe, option), DISABLED);
+            assert_eq!(state(&fe, option), OptionState::Disabled);
         }
         click(&mut fe, DIFFICULTY[0]);
         assert_eq!(fe.settings.damage, DamageMode::Off);
         click(&mut fe, DAMAGE[2]);
         assert_eq!(fe.settings.damage, DamageMode::Local);
         click(&mut fe, DIFFICULTY[1]);
-        assert_eq!(state(&fe, DAMAGE[0]), DISABLED);
+        assert_eq!(state(&fe, DAMAGE[0]), OptionState::Disabled);
         assert_eq!(fe.poly[poly::DAMAGE], poly::DIM);
     }
 
@@ -1343,12 +1337,12 @@ pub(crate) mod tests {
             elapsed_ms: crate::focus::STEP_MS,
             ..crate::front_end::MenuInput::default()
         });
-        let blocks = fe.lobby_preview(LOBBY);
+        let blocks = fe.lobby_preview(MenuId::Lobby);
         assert!(blocks.len() > 1, "in blocks");
         assert!(blocks.iter().all(|s| s.id == track_preview(0)));
         settle(&mut fe);
-        assert_eq!(fe.lobby_preview(LOBBY).len(), 1);
-        assert_eq!(fe.lobby_preview(LOBBY)[0].id, track_preview(1));
+        assert_eq!(fe.lobby_preview(MenuId::Lobby).len(), 1);
+        assert_eq!(fe.lobby_preview(MenuId::Lobby)[0].id, track_preview(1));
 
         click(&mut fe, ARROW);
         assert_eq!(fe.lobby.preview, Some(PER_PAGE + 1));
@@ -1357,7 +1351,10 @@ pub(crate) mod tests {
             OptionKind::CheckBox { checked: true, .. }
         ));
         settle(&mut fe);
-        assert_eq!(fe.lobby_preview(LOBBY)[0].id, track_preview(PER_PAGE + 1));
+        assert_eq!(
+            fe.lobby_preview(MenuId::Lobby)[0].id,
+            track_preview(PER_PAGE + 1)
+        );
         // Past the last track: the first page's.
         click(&mut fe, ARROW);
         assert_eq!((fe.lobby.page, fe.lobby.preview), (0, Some(1)));
@@ -1371,8 +1368,8 @@ pub(crate) mod tests {
         };
         click(&mut fe, ARROW);
         assert_eq!(fe.lobby.page, PER_PAGE);
-        assert_eq!(state(&fe, BOXES + 3), SELECTABLE);
-        assert_eq!(state(&fe, BOXES + 4), HIDDEN);
+        assert_eq!(state(&fe, BOXES + 3), OptionState::Selectable);
+        assert_eq!(state(&fe, BOXES + 4), OptionState::Hidden);
         click(&mut fe, BOXES + 1);
         assert_eq!(fe.lobby.preview, Some(PER_PAGE + 1));
         click(&mut fe, ARROW);

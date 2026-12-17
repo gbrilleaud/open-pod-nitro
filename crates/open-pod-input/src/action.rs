@@ -40,7 +40,7 @@ impl Action {
 
     /// Its input flag.
     #[must_use]
-    pub const fn flag(self) -> u32 {
+    pub const fn flag(self) -> Input {
         match self {
             Self::Accelerate => Input::ACCELERATE,
             Self::Brake => Input::BRAKE,

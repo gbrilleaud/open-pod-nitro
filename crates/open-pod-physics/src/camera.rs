@@ -6,33 +6,33 @@ use crate::car::Car;
 use crate::world::{BOUNDS_MARGIN, CollisionWorld};
 
 /// Radius of the camera's collision sphere.
-const SPHERE_RADIUS: Fixed = Fixed::from_raw(0x2_8000);
+const SPHERE_RADIUS: Fixed = Fixed::from_raw(163_840);
 /// Height the chase camera may reach: no limit in practice.
-const CEILING: Fixed = Fixed::from_raw(0xFA0_0000);
-/// How much of the distance error goes per second (`0xFFFF0000`).
-const CHASE_RATE: Fixed = Fixed::from_raw(-0x1_0000);
+const CEILING: Fixed = Fixed::from_int(4000);
+/// How much of the distance error goes per second.
+const CHASE_RATE: Fixed = Fixed::from_int(-1);
 /// How far above the car the camera looks.
 const LOOK_HEIGHT: Fixed = Fixed::from_int(2);
 /// Limits of the distance and the height.
-const DISTANCE_LIMITS: (Fixed, Fixed) = (Fixed::from_raw(0x1_0000), Fixed::from_raw(0x7_0000));
-const HEIGHT_LIMITS: (Fixed, Fixed) = (Fixed::from_raw(0x4CCB), Fixed::from_raw(0x5_0000));
+const DISTANCE_LIMITS: (Fixed, Fixed) = (Fixed::from_int(1), Fixed::from_int(7));
+const HEIGHT_LIMITS: (Fixed, Fixed) = (Fixed::from_raw(19_659), Fixed::from_int(5));
 /// Bonnet view: up along the car's Z, back along its X.
-const BONNET_UP: Fixed = Fixed::from_raw(0x2_8000);
-const BONNET_BACK: Fixed = Fixed::from_raw(-0x1_8000);
-/// A mode change blends at this rate (`0xFFFDA667`).
-const BLEND_RATE: Fixed = Fixed::from_raw(0xFFFD_A667_u32 as i32);
-/// The mode change ends at this distance (`0xFA0`).
-const BLEND_DONE: Fixed = Fixed::from_raw(0xFA0);
-/// Share of the look direction taken from the car per step (`0x3E8`).
-const BLEND_LOOK: Fixed = Fixed::from_raw(0x3E8);
+const BONNET_UP: Fixed = Fixed::from_raw(163_840);
+const BONNET_BACK: Fixed = Fixed::from_raw(-98_304);
+/// A mode change blends at this rate.
+const BLEND_RATE: Fixed = Fixed::from_raw(-154_009);
+/// The mode change ends at this distance.
+const BLEND_DONE: Fixed = Fixed::from_raw(4000);
+/// Share of the look direction taken from the car per step.
+const BLEND_LOOK: Fixed = Fixed::from_raw(1000);
 /// Pushes per update.
 const MAX_PUSHES: i32 = 3;
-/// How much of a push happens per second (`0xFFFE8000`).
-const PUSH_RATE: Fixed = Fixed::from_raw(-0x1_8000);
-/// Forward pushes while driving forward are slowed (`0xFFFF8000`).
-const FORWARD_PUSH_RATE: Fixed = Fixed::from_raw(-0x8000);
+/// How much of a push happens per second.
+const PUSH_RATE: Fixed = Fixed::from_raw(-98_304);
+/// Forward pushes while driving forward are slowed.
+const FORWARD_PUSH_RATE: Fixed = Fixed::from_raw(-32_768);
 /// Forward share of a push from which it is slowed.
-const FORWARD_PUSH: Fixed = Fixed::from_raw(0x1388);
+const FORWARD_PUSH: Fixed = Fixed::from_raw(5000);
 /// Most sectors the camera tests.
 const MAX_SECTORS: usize = 5;
 
@@ -144,18 +144,18 @@ pub struct Camera {
     last_position: FixedVec3,
     /// Point the chase measures its distance from.
     look_at: FixedVec3,
-    /// Height and distance kept by a ceiling, for when it is lifted (view +0xCC, +0xD0).
+    /// Height and distance kept by a ceiling, for when it is lifted.
     saved: (Fixed, Fixed),
 }
 
 /// A chase mode's distance behind the car and height above it; the bonnet view has none.
 const fn chase_place(mode: CameraMode) -> Option<(Fixed, Fixed)> {
     match mode {
-        CameraMode::ChaseFar => Some((Fixed::from_raw(0x5_4CCB), Fixed::from_raw(0x3_199F))),
-        CameraMode::ChaseNear => Some((Fixed::from_raw(0x4_7FFD), Fixed::from_raw(0x1_8003))),
-        CameraMode::SplitNear => Some((Fixed::from_raw(0x4_CCCE), Fixed::from_raw(0xCCCE))),
+        CameraMode::ChaseFar => Some((Fixed::from_raw(347_339), Fixed::from_raw(203_167))),
+        CameraMode::ChaseNear => Some((Fixed::from_raw(294_909), Fixed::from_raw(98_307))),
+        CameraMode::SplitNear => Some((Fixed::from_raw(314_574), Fixed::from_raw(52_430))),
         // 9.0 is clamped to 7.0 by the update.
-        CameraMode::SplitFar => Some((Fixed::from_raw(0x8_FFE8), Fixed::from_raw(0x1_333E))),
+        CameraMode::SplitFar => Some((Fixed::from_raw(589_800), Fixed::from_raw(78_654))),
         CameraMode::Bonnet => None,
     }
 }
@@ -524,7 +524,7 @@ mod tests {
     /// The keys move distance and height; a ceiling caps the height, not the distance.
     #[test]
     fn a_nudge_moves_the_camera_under_the_ceiling() {
-        let step = Fixed::from_raw(0x1999);
+        let step = Fixed::from_raw(6553);
         let mut camera = chase();
         let (distance, height) = (camera.distance, camera.height);
         camera.nudge((step, -step), None);

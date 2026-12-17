@@ -98,7 +98,7 @@ fn a_computer_driver_out_accelerates_a_human_in_the_same_car() {
             &script,
             &mut state,
         );
-        grid[human].tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        grid[human].tick(Input::ACCELERATE, &world, TICK_DT);
     }
 
     let speed = |car: &Car| car.vel.dot(car.rot[0]).to_f32();
@@ -263,7 +263,7 @@ fn race_a_grid(track_id: &str, ticks: u32, laps: usize) {
             laps: 3,
             shortcut_reveals: 0,
         };
-        grid[PLAYER].tick(Input(0), &world, TICK_DT);
+        grid[PLAYER].tick(Input::NONE, &world, TICK_DT);
         for (k, driver) in drivers.iter_mut().enumerate() {
             drive(
                 driver,

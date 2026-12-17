@@ -17,23 +17,31 @@
 mod brain;
 mod lines;
 
+use open_pod_formats::car::Gear;
 use open_pod_formats::track::Competitor;
 use open_pod_math::{Fixed, FixedVec3};
 
 pub use lines::AiTrack;
 
 use crate::car::{CHASSIS, Car};
-use crate::gearbox::{Driver, REVERSE};
+use crate::gearbox::Driver;
 use crate::graph::{Graph, GraphPosition};
 use crate::input::{AnalogControls, Input};
 use crate::script::{Action, DriverEvent, Effect};
 use crate::setup::Difficulty;
 use crate::world::CollisionWorld;
-use brain::{Choice, Handler, Mind, Seen};
-use lines::{Advance, LIMIT_SPEED, PARAMETER, PIT, STOP_ATTACK, TYPE_MASK};
+use brain::{Choice, Handler, Mind, Relations, Seen};
+use lines::Advance;
+use open_pod_formats::track::{Constraint, LineKind};
 
-/// The state of the pit line: type pit for 200 points.
-const PIT_STATE: u32 = 0xC805;
+/// Line points the pit and start constraints last.
+const HOLD_POINTS: u8 = 200;
+/// The pit handler's constraint.
+const PIT_CONSTRAINT: Constraint = Constraint {
+    kind: LineKind::Pit,
+    duration: HOLD_POINTS,
+    ..Constraint::NONE
+};
 /// Damage levels above this send a driver to the pits in a single race.
 const PIT_DAMAGE: u32 = 4;
 
@@ -48,22 +56,23 @@ const FULL_RIGHT: u8 = 31;
 const STRAIGHT: i32 = 15;
 const STEER_STEPS_SHIFT: u32 = 4;
 /// A target this close ahead counts as behind.
-const AIM_AHEAD: i32 = 0x400;
+const AIM_AHEAD: i32 = 1024;
 /// Throttle bonus unless at full lock.
 const BONUS: i32 = 2;
 /// Speeds of the throttle rules.
 const COAST_ABOVE: Fixed = Fixed::from_int(30);
 const BRAKE_ABOVE: Fixed = Fixed::from_int(20);
-/// Line state while the countdown runs: no attacks for 200 points.
-const START_STATE: u32 = 0xC803;
-/// The duration field of the state, in line points.
-const DURATION: u32 = 0xFF00;
-const DURATION_STEP: u32 = 0x100;
+/// The constraint while the countdown runs: no attacks.
+const START_CONSTRAINT: Constraint = Constraint {
+    kind: LineKind::StopAttack,
+    duration: HOLD_POINTS,
+    ..Constraint::NONE
+};
 /// Stuck detection: moved less than this in a tick, or within this of the anchor.
-const STUCK_STEP: i32 = 0x3334;
+const STUCK_STEP: i32 = 13_108;
 const STUCK_RANGE: Fixed = Fixed::from_int(3);
 const STUCK_TIME: Fixed = Fixed::from_int(2);
-const REVERSE_TIME: Fixed = Fixed::from_int(-2);
+const REVERSE_TIME: Fixed = Fixed::from_int(2);
 /// The rubber band.
 const BAND_NEAR: Fixed = Fixed::from_int(50);
 const BAND_FAR: Fixed = Fixed::from_int(100);
@@ -71,11 +80,43 @@ const BAND_STEADY: Fixed = Fixed::from_int(4);
 const BAND_DRIFT: i32 = 800;
 const BAND_LOWEST: i32 = 59_000;
 const BAND_SPAN: i32 = 2 * 3500;
-const BAND_CATCH_UP: Fixed = Fixed::from_raw(0x1_5F90);
-const BAND_SPEED_FLOOR: Fixed = Fixed::from_raw(0x8000);
+const BAND_CATCH_UP: Fixed = Fixed::from_raw(90_000);
+const BAND_SPEED_FLOOR: Fixed = Fixed::from_raw(32_768);
 const BAND_MIN_WEIGHT: i32 = 9;
 const BAND_WEIGHTS: (i32, i32) = (2, 50);
 const BAND_SETTLE: i32 = 3;
+
+/// The unstick reverse: a car that stays put too long reverses out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stuck {
+    /// Time it has stayed put.
+    Watching(Fixed),
+    /// Time left to reverse.
+    Reversing(Fixed),
+}
+
+impl Stuck {
+    const WATCHING: Self = Self::Watching(Fixed::ZERO);
+
+    /// The original's single timer: negative while reversing.
+    #[cfg(test)]
+    fn from_timer(raw: i32) -> Self {
+        let timer = Fixed::from_raw(raw);
+        if timer < Fixed::ZERO {
+            Self::Reversing(-timer)
+        } else {
+            Self::Watching(timer)
+        }
+    }
+
+    #[cfg(test)]
+    fn timer(self) -> i32 {
+        match self {
+            Self::Watching(time) => time.raw(),
+            Self::Reversing(left) => -left.raw(),
+        }
+    }
+}
 
 /// What the AI shares between its drivers.
 #[derive(Clone, Copy, Debug, Default)]
@@ -125,7 +166,7 @@ pub struct Driven {
     pub dt: Fixed,
 }
 
-/// The rubber band's record (driver `+0x90`).
+/// The rubber band's record.
 #[derive(Clone, Copy, Debug)]
 struct RubberBand {
     k: i32,
@@ -138,19 +179,19 @@ struct RubberBand {
 pub struct AiDriver {
     level: i32,
     choices: Vec<Choice>,
-    /// The line point last passed (`+0x28`).
+    /// The line point last passed.
     cursor: usize,
-    /// Its place on the track graph (`+0x2C`).
+    /// Its place on the track graph.
     graph: Option<GraphPosition>,
-    /// Where it aims (`+0x4C`).
+    /// Where it aims.
     target: FixedVec3,
     attacked: Option<usize>,
     handler: Handler,
-    handler_context: u8,
-    /// The line's constraint word (`+0x78`).
-    state: u32,
-    /// Counts up while stuck; negative while reversing out (`+0x7C`).
-    stuck: Fixed,
+    handler_context: Relations,
+    /// The constraint in force.
+    constraint: Constraint,
+    /// The unstick reverse.
+    stuck: Stuck,
     anchor: FixedVec3,
     band: RubberBand,
 }
@@ -173,9 +214,9 @@ impl AiDriver {
             },
             attacked: None,
             handler: Handler::Follow,
-            handler_context: 0,
-            state: 0,
-            stuck: Fixed::ZERO,
+            handler_context: Relations::NONE,
+            constraint: Constraint::NONE,
+            stuck: Stuck::WATCHING,
             anchor: FixedVec3::ZERO,
             band: RubberBand {
                 k: Fixed::ONE.raw(),
@@ -252,7 +293,7 @@ impl AiDriver {
     /// The stuck timer starts afresh: every countdown frame and at "GO!", so the cars held on
     /// the grid never reverse.
     pub fn clear_stuck(&mut self) {
-        self.stuck = Fixed::ZERO;
+        self.stuck = Stuck::WATCHING;
     }
 
     /// The controller: the brain, the aim, the throttle rules, the unstick reverse.
@@ -275,7 +316,9 @@ impl AiDriver {
         if position != FULL_LEFT && position != FULL_RIGHT {
             m += BONUS;
         }
-        if self.state & TYPE_MASK == LIMIT_SPEED && self.state & PARAMETER < forward.raw() as u32 {
+        // Unsigned, as the game compares: reversing counts as fast.
+        let too_fast = self.constraint.speed() < forward.raw() as u32;
+        if self.constraint.kind == LineKind::LimitSpeed && too_fast {
             m = 0;
         }
         let mut steer = Fixed::from_raw(
@@ -284,27 +327,30 @@ impl AiDriver {
         if car.parts[FRONT_RIGHT].spin < Fixed::ZERO {
             steer = -steer;
         }
-        let mut flags = if m == brain::MODE_COAST {
+        let mut input = if m == brain::MODE_COAST {
             if forward > COAST_ABOVE {
-                0
+                Input::NONE
             } else {
                 Input::ACCELERATE
             }
         } else if m >= brain::MODE_COAST {
             Input::ACCELERATE
-        } else if forward > BRAKE_ABOVE || (self.state & TYPE_MASK == PIT && mode < 0) {
+        } else if forward > BRAKE_ABOVE || (self.constraint.kind == LineKind::Pit && mode < 0) {
             Input::BRAKE
         } else {
             Input::ACCELERATE
         };
 
         let car = &mut cars[me];
-        if self.stuck < Fixed::ZERO {
-            self.stuck += dt;
-            if self.stuck < Fixed::ZERO {
-                car.gear = REVERSE;
+        if let Stuck::Reversing(left) = self.stuck {
+            let left = left - dt;
+            if left > Fixed::ZERO {
+                self.stuck = Stuck::Reversing(left);
+                car.gear = Gear::Reverse;
             } else {
-                car.gear = 0;
+                // What the reverse overran counts as time stuck.
+                self.stuck = Stuck::Watching(-left);
+                car.gear = Gear::Neutral;
                 if let (Some(graph), Some(at)) = (graph, self.graph) {
                     self.graph = Some(graph.relocate(car.parts[CHASSIS].pos, at));
                 }
@@ -315,9 +361,9 @@ impl AiDriver {
                     self.cursor = cursor;
                 }
                 self.target = track.point(self.cursor + 1);
-                self.state = 0;
+                self.constraint = Constraint::NONE;
             }
-            flags = Input::ACCELERATE;
+            input = Input::ACCELERATE;
         }
 
         car.parts[FRONT_RIGHT].steer = steer;
@@ -329,7 +375,7 @@ impl AiDriver {
         };
         car.parts[REAR_RIGHT].steer = rear;
         car.parts[REAR_LEFT].steer = rear;
-        Input(flags)
+        input
     }
 
     /// The brain: follows the line, then runs the handler, picking a new one when the cars around
@@ -346,17 +392,17 @@ impl AiDriver {
         let (seen, context) = brain::context(me, cars, self.attacked);
         self.follow_line(&cars[me], graph, track);
 
-        let kind = self.state & TYPE_MASK;
-        if kind == PIT {
+        let kind = self.constraint.kind;
+        if kind == LineKind::Pit {
             // Keeps the pit handler.
         } else if countdown {
             self.handler = Handler::Follow;
-            self.handler_context = 0;
-            self.state = START_STATE;
-        } else if kind == STOP_ATTACK {
+            self.handler_context = Relations::NONE;
+            self.constraint = START_CONSTRAINT;
+        } else if kind == LineKind::StopAttack {
             if self.handler != Handler::Follow {
                 self.handler = Handler::FollowReset;
-                self.handler_context = 0;
+                self.handler_context = Relations::NONE;
             }
         } else if brain::key(context) != self.handler_context {
             brain::select(
@@ -376,7 +422,7 @@ impl AiDriver {
         me: usize,
         cars: &[Car],
         seen: &[Seen],
-        context: u8,
+        context: Relations,
         track: &AiTrack,
     ) -> i32 {
         let mut mind = Mind {
@@ -394,12 +440,12 @@ impl AiDriver {
         mind.run(track.point(self.cursor + 1));
         let mode = mind.mode;
         if self.handler == Handler::Pit {
-            self.state = PIT_STATE;
+            self.constraint = PIT_CONSTRAINT;
         }
         mode
     }
 
-    /// The line cursor: on to the next point, the state's duration counted down, and at a fork the
+    /// The line cursor: on to the next point, the constraint's duration counted down, and at a fork the
     /// graph place checked.
     fn follow_line(&mut self, car: &Car, graph: Option<&Graph>, track: &AiTrack) {
         if let (Some(graph), Some(at)) = (graph, self.graph) {
@@ -410,10 +456,10 @@ impl AiDriver {
             return;
         }
         self.target = track.point(self.cursor + 1);
-        if (self.state & DURATION) >> 8 > 1 {
-            self.state -= DURATION_STEP;
+        if self.constraint.duration > 1 {
+            self.constraint.duration -= 1;
         } else {
-            self.state = 0;
+            self.constraint = Constraint::NONE;
         }
         if advance == Advance::Reached
             && let (Some(graph), Some(at)) = (graph, self.graph.as_mut())
@@ -424,23 +470,25 @@ impl AiDriver {
 
     /// After the tick: a car that stays within 3 for 2 s reverses for 2 s.
     fn detect_stuck(&mut self, car: &Car, before: FixedVec3, dt: Fixed) {
-        if self.stuck < Fixed::ZERO {
+        let Stuck::Watching(stuck) = self.stuck else {
             return;
-        }
+        };
         let after = car.parts[CHASSIS].pos;
         let moved = lines::flat_manhattan(after - before);
         let from_anchor = lines::flat_manhattan(after - self.anchor);
         if from_anchor >= STUCK_RANGE {
             self.anchor = after;
         }
-        if moved.raw() < STUCK_STEP || from_anchor < STUCK_RANGE {
-            self.stuck += dt;
-            if self.stuck > STUCK_TIME && car.rot[2].z > Fixed::ZERO {
-                self.stuck = REVERSE_TIME;
+        self.stuck = if moved.raw() < STUCK_STEP || from_anchor < STUCK_RANGE {
+            let stuck = stuck + dt;
+            if stuck > STUCK_TIME && car.rot[2].z > Fixed::ZERO {
+                Stuck::Reversing(REVERSE_TIME)
+            } else {
+                Stuck::Watching(stuck)
             }
         } else {
-            self.stuck = Fixed::ZERO;
-        }
+            Stuck::WATCHING
+        };
     }
 
     /// The section, constraint and pit events of crossed beacons, in chain order. `me` is the
@@ -459,9 +507,9 @@ impl AiDriver {
                 }
                 DriverEvent::Constraint => {
                     if let Some(&constraint) = track.constraint_events.get(&at)
-                        && constraint != 0
+                        && constraint != Constraint::NONE
                     {
-                        self.state = constraint;
+                        self.constraint = constraint;
                     }
                 }
                 DriverEvent::PitDecision => {
@@ -488,7 +536,7 @@ impl AiDriver {
             self.cursor = line.start;
             self.target = race.track.point(self.cursor + 1);
             self.handler = Handler::Pit;
-            self.state = PIT_STATE;
+            self.constraint = PIT_CONSTRAINT;
         }
     }
 
@@ -510,7 +558,7 @@ impl AiDriver {
             return;
         };
         self.cursor = line.start;
-        self.state = line.flags;
+        self.constraint = line.constraint;
         self.target = track.point(self.cursor + 1);
         if let Some(graph) = graph
             && let Some(arc) = AiTrack::arc_of(graph, section, index)
@@ -687,7 +735,7 @@ fn aim(target: FixedVec3, car: &Car) -> u8 {
 /// The countdown holds a computer-driven car's throttle: it waits for "GO!".
 fn held_at_start(car: &Car, mut input: Input) -> Input {
     if car.held_at_start {
-        input.0 &= !Input::ACCELERATE;
+        input.remove(Input::ACCELERATE);
     }
     input
 }
@@ -700,10 +748,10 @@ mod tests {
 
     use super::*;
     use crate::box_extents;
+    use crate::clock::TICK_DT;
     use lines::Line;
 
     /// `make_ai_vectors.py`: the original controller's decisions in random situations.
-    const TICK_DT: Fixed = Fixed::from_raw(0x444);
     /// Words per car in a case: position, three axes, velocity, front right wheel spin.
     const CAR_WORDS: usize = 16;
 
@@ -780,7 +828,7 @@ mod tests {
                 car.vel = vec3(&c[12..]);
                 car.parts[FRONT_RIGHT].spin = Fixed::from_raw(c[15] as i32);
                 car.rear_steer = Fixed::ZERO;
-                car.gear = 0;
+                car.gear = Gear::Neutral;
                 car
             })
             .collect();
@@ -792,9 +840,9 @@ mod tests {
             target: vec3(&w[2..]),
             attacked: index(w[5]),
             handler: start,
-            handler_context: w[6] as u8,
-            state: w[7] as u32,
-            stuck: Fixed::from_raw(w[8] as i32),
+            handler_context: Relations::from_bits(w[6] as u8),
+            constraint: Constraint::from_word(w[7] as u32),
+            stuck: Stuck::from_timer(w[8] as i32),
             anchor: FixedVec3::ZERO,
             band: RubberBand {
                 k: Fixed::ONE.raw(),
@@ -854,21 +902,21 @@ mod tests {
             let mine = format!(
                 "{:?} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
                 driver.handler,
-                (input.0 + 8) & 0xFFFF,
+                (input.bits() + 8) & 0xFFFF,
                 car.parts[0].steer.raw(),
                 car.parts[1].steer.raw(),
                 car.parts[2].steer.raw(),
                 car.parts[3].steer.raw(),
-                car.gear,
+                car.gear.slot(),
                 driver.target.x.raw(),
                 driver.target.y.raw(),
                 driver.target.z.raw(),
                 driver.attacked.map_or(-1, |a| a as i64),
-                driver.handler_context,
-                driver.state as i32,
+                driver.handler_context.bits(),
+                driver.constraint.word() as i32,
                 driver.cursor,
                 shared.clock,
-                driver.stuck.raw(),
+                driver.stuck.timer(),
             );
             let (name, rest) = result.split_once(' ').expect("result");
             let theirs = format!("{:?} {rest}", handler(name));
@@ -902,7 +950,7 @@ mod tests {
                     level,
                     start,
                     count,
-                    flags,
+                    constraint: Constraint::from_word(flags),
                 }
             })
             .collect()
@@ -917,9 +965,9 @@ mod tests {
             target: FixedVec3::ZERO,
             attacked: None,
             handler: Handler::Follow,
-            handler_context: 0,
-            state: 0,
-            stuck: Fixed::ZERO,
+            handler_context: Relations::NONE,
+            constraint: Constraint::NONE,
+            stuck: Stuck::WATCHING,
             anchor: FixedVec3::ZERO,
             band: RubberBand {
                 k: 0,
@@ -961,7 +1009,7 @@ mod tests {
             }
             "stuck" => {
                 let mut driver = driver_at_rest();
-                driver.stuck = Fixed::from_raw(w.next().expect("timer") as i32);
+                driver.stuck = Stuck::from_timer(w.next().expect("timer") as i32);
                 driver.anchor = vector(w);
                 let before = vector(w);
                 let mut car = template.clone();
@@ -970,7 +1018,7 @@ mod tests {
                 driver.detect_stuck(&car, before, TICK_DT);
                 let a = driver.anchor;
                 vec![
-                    driver.stuck.raw().into(),
+                    driver.stuck.timer().into(),
                     a.x.raw().into(),
                     a.y.raw().into(),
                     a.z.raw().into(),

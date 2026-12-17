@@ -9,7 +9,7 @@
 use crate::tables::sqrt_table;
 use crate::{Fixed, FixedVec3};
 
-/// The "magic" addend: the double `0x4438000000000000`.
+/// The "magic" addend: the double `1.5 · 2^68`.
 const MAGIC: i128 = 3 << 67;
 /// Squared lengths from here on take the scaled branch of the root.
 const LENGTH_SCALE_LIMIT: i128 = MAGIC + (1 << 47);
@@ -107,9 +107,9 @@ impl FixedVec3 {
     /// The vector made unit, pre-scaled so its square fits.
     pub fn normalize(&mut self) {
         /// Components up to this size are scaled up first.
-        const SMALL: i32 = 0x2000;
+        const SMALL: i32 = 8192;
         /// Components beyond this size are scaled down first.
-        const LARGE: i32 = 0x40_0000;
+        const LARGE: i32 = 4_194_304;
         /// The scaling step.
         const STEP: u32 = 8;
 
@@ -192,21 +192,21 @@ pub(crate) enum Root {
 pub(crate) fn table_root(argument: i32, kind: Root) -> i32 {
     /// (argument from, index shift right, halvings of the root), as the game's table.
     const STEPS: [(i32, i32, i32); 15] = [
-        (0x2000_0000, 16, 0),
-        (0x0800_0000, 14, 1),
-        (0x0200_0000, 12, 2),
-        (0x0080_0000, 10, 3),
-        (0x0020_0000, 8, 4),
-        (0x0008_0000, 6, 5),
-        (0x0002_0000, 4, 6),
-        (0x0000_8000, 2, 7),
-        (0x0000_2000, 0, 8),
-        (0x0000_0800, -2, 9),
-        (0x0000_0200, -4, 10),
-        (0x0000_0080, -6, 11),
-        (0x0000_0020, -8, 12),
-        (0x0000_0008, -10, 13),
-        (0x0000_0002, -12, 14),
+        (536_870_912, 16, 0),
+        (134_217_728, 14, 1),
+        (33_554_432, 12, 2),
+        (8_388_608, 10, 3),
+        (2_097_152, 8, 4),
+        (524_288, 6, 5),
+        (131_072, 4, 6),
+        (32_768, 2, 7),
+        (8192, 0, 8),
+        (2048, -2, 9),
+        (512, -4, 10),
+        (128, -6, 11),
+        (32, -8, 12),
+        (8, -10, 13),
+        (2, -12, 14),
     ];
     /// In the scaled branch the root is 2^8 larger.
     const SCALED_HALVINGS: i32 = 8;

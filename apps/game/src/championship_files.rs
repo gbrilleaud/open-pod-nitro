@@ -14,10 +14,10 @@ use std::collections::HashMap;
 
 use open_pod_data::{AssetSource, GameData, TrackRef};
 use open_pod_formats::AssetVariant;
+use open_pod_formats::car::Zone;
 use open_pod_formats::championship_save::{
-    CarriedRecord, ChampionshipSave, MarkRecord, ProgressRecord, SetupRecord,
+    CarriedRecord, ChampionshipSave, FINISHED, MarkRecord, ProgressRecord, SetupRecord,
 };
-use open_pod_formats::track::TrackDirection;
 use open_pod_hud::DamageMark;
 use open_pod_math::Fixed;
 use open_pod_menu::{BestLap, Catalog, Finish, Grid, RaceResults, ResultRow};
@@ -27,8 +27,6 @@ use open_pod_physics::{Damage, Difficulty, Progress, RunKind, Setup, curve_point
 use crate::carry::CarriedDamage;
 use crate::session::Session;
 
-/// The progress record's status bit of a finisher.
-const FINISHED: u8 = 1;
 /// Forward gears of every generated setup.
 const GEARS: u32 = 6;
 /// Mark levels: intact, dented, wrecked.
@@ -52,7 +50,7 @@ pub(crate) struct CarsRecord {
     /// By racer slot.
     racers: Vec<RacerRun>,
     /// Each damage mark's glyph and place, by zone and level.
-    looks: HashMap<(u8, u8), (u8, (i32, i32))>,
+    looks: HashMap<(Zone, u8), (u8, (i32, i32))>,
 }
 
 impl CarsRecord {
@@ -96,7 +94,7 @@ impl CarsRecord {
                 run.progress = progress_record(progress, session.ranking.rank(racer));
             }
         }
-        for zone in (0..open_pod_physics::damage::ZONES).map(|bit| 1 << bit) {
+        for zone in Zone::ALL {
             for level in 0..LEVELS {
                 if let Some(found) = look(DamageMark { zone, level }) {
                     self.looks.insert((zone, level), found);
@@ -164,9 +162,7 @@ fn damage_of(record: &CarriedRecord) -> Damage {
         };
     }
     for mark in &record.marks {
-        if let Some(piece) = damage.pieces.get_mut(mark.zone.trailing_zeros() as usize) {
-            piece.state = mark.level;
-        }
+        damage.pieces[mark.zone.index()].state = mark.level;
         damage.marks.push(Mark {
             zone: mark.zone,
             level: mark.level,
@@ -185,7 +181,7 @@ fn setup_record(setup: &Setup, settings: open_pod_formats::car::CarSettings) -> 
         brake_rate: setup.brake_rate,
         mean_radius: setup.mean_radius,
         brake_max: setup.brake_max,
-        grip: [(setup.grip, setup.grip); open_pod_formats::championship_save::WHEELS],
+        grip: [(setup.grip, setup.grip); open_pod_physics::WHEELS],
         settings,
         ..SetupRecord::default()
     };
@@ -302,10 +298,10 @@ pub(crate) fn results<S: AssetSource>(
                 racer,
                 name: r.name.clone(),
                 player: racer == 0,
-                finish: if r.progress.status & FINISHED == 0 {
-                    Finish::Running
-                } else {
+                finish: if r.progress.finished() {
                     Finish::Finished(r.progress.lap_start)
+                } else {
+                    Finish::Running
                 },
                 best_lap: best(&r.progress),
             }
@@ -325,12 +321,7 @@ pub(crate) fn results<S: AssetSource>(
     let track = usize::try_from(save.state.tracks[done])
         .ok()
         .and_then(|t| catalog.tracks.get(t));
-    // The race's direction: bit `done` of the mirror mask.
-    let direction = if save.mirrored >> done & 1 == 0 {
-        TrackDirection::Forward
-    } else {
-        TrackDirection::Mirrored
-    };
+    let direction = save.directions[done];
     let records = track
         .and_then(|track| {
             let course = TrackRef::new(&track.file, direction);
@@ -419,7 +410,7 @@ mod tests {
             "/../../../context/comparisons/data_reference_3dfx/ChShip/POD0.NS"
         );
         let Ok(bytes) = std::fs::read(path) else {
-            eprintln!("POD0.NS not found; skipped");
+            eprintln!("no POD0.NS: skipped");
             return;
         };
         let data = GameData::new(DirSource::new(dir));
@@ -484,14 +475,14 @@ mod tests {
     #[test]
     fn damage_reads_back_from_its_record() {
         let mut cars = CarsRecord::default();
-        cars.looks.insert((0x20, 1), (b'*', (11, -47)));
+        cars.looks.insert((Zone::FrontLeft, 1), (b'*', (11, -47)));
         let mut damage = Damage::default();
         damage.pieces[5] = Piece {
             state: 1,
             hit_points: 900,
         };
         damage.marks.push(Mark {
-            zone: 0x20,
+            zone: Zone::FrontLeft,
             level: 1,
         });
         let record = cars.carried_record(&damage);

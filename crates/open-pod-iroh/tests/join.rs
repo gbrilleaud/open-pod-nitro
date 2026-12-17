@@ -10,7 +10,7 @@ use open_pod_net::{Client, Host, Joining, Link};
 
 /// The client asks until the host's welcome comes through iroh; it gets its slot.
 /// The game data's digest, the same on both.
-const DATA: u64 = 0x5EED;
+const DATA: u64 = 24_301;
 
 #[test]
 fn a_client_joins_over_the_internet() {

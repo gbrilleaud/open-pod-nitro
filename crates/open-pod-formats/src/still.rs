@@ -12,8 +12,8 @@ use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey, Reader};
 
 use crate::{FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0x0F3A);
-const BLOCK_SIZE: usize = 0x2000;
+const KEY: PbdfKey = PbdfKey(3898);
+const BLOCK_SIZE: usize = 8192;
 /// A page without a picture.
 const NO_PICTURE: &str = "NEANT";
 const HEADER_SIZE: usize = 40;

@@ -46,6 +46,7 @@ use crate::choice::{Dolby, Intro, MAX_VOLUME, MirrorUnlocks, Settings, SoundSett
 use crate::graphics_settings::{
     CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync, WindowMode,
 };
+
 use crate::multi_player::LAN_PORTS;
 use open_pod_frame::Split;
 
