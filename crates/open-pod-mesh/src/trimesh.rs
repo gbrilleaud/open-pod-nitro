@@ -101,6 +101,12 @@ impl TriMesh {
         })
     }
 
+    /// The bounds of its positions, untransformed.
+    #[must_use]
+    pub fn local_bounds(&self) -> Option<(Vec3, Vec3)> {
+        self.bounds(Mat4::IDENTITY)
+    }
+
     /// Splits the mesh into pieces of at most `max_vertices` vertices each, without
     /// splitting a triangle. Renderers with 16-bit indices need this for large meshes.
     pub fn split(&self, max_vertices: usize) -> Vec<TriMesh> {
@@ -487,6 +493,30 @@ fn build_with(
     out
 }
 
+/// Whether a ray from `origin` along `direction` meets the box `(lo, hi)` ahead of it, or
+/// starts inside: the slab test. A cheap check before the triangles.
+#[must_use]
+pub(crate) fn ray_meets_box(origin: Vec3, direction: Vec3, (lo, hi): (Vec3, Vec3)) -> bool {
+    let (mut near, mut far) = (0.0_f32, f32::INFINITY);
+    for axis in 0..3 {
+        let (o, d) = (origin[axis], direction[axis]);
+        if d == 0.0 {
+            // Parallel to this slab: inside it, or never.
+            if o < lo[axis] || o > hi[axis] {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((lo[axis] - o) / d, (hi[axis] - o) / d);
+        near = near.max(a.min(b));
+        far = far.min(a.max(b));
+        if near > far {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -705,6 +735,25 @@ mod tests {
         assert!(tri.ray_hits(above, Vec3::NEG_Y));
         assert!(!tri.ray_hits(above, Vec3::Y));
         assert!(!tri.ray_hits(Vec3::new(3.0, 1.0, -0.5), Vec3::NEG_Y));
+    }
+
+    #[test]
+    fn a_ray_meets_a_box_ahead_only() {
+        let unit = (Vec3::ZERO, Vec3::ONE);
+        let above = Vec3::new(0.5, 3.0, 0.5);
+        assert!(ray_meets_box(above, Vec3::NEG_Y, unit));
+        assert!(!ray_meets_box(above, Vec3::Y, unit), "behind");
+        assert!(
+            !ray_meets_box(Vec3::new(3.0, 3.0, 0.5), Vec3::NEG_Y, unit),
+            "beside"
+        );
+        assert!(
+            ray_meets_box(Vec3::splat(0.5), Vec3::X, unit),
+            "from inside"
+        );
+        // Along an axis: the other slabs only hold the origin.
+        assert!(ray_meets_box(Vec3::new(-2.0, 0.5, 0.5), Vec3::X, unit));
+        assert!(!ray_meets_box(Vec3::new(-2.0, 1.5, 0.5), Vec3::X, unit));
     }
 
     #[test]

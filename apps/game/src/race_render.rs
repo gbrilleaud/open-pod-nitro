@@ -473,6 +473,9 @@ impl<'a> Graphics<'a> {
             open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
             viewport.fov_degrees(fov, screen_height),
         );
+        // Only what this view draws hides the sun; all of it before a sector is known.
+        let occluders =
+            (self.viewed.get(k).copied().flatten()).map_or(Occluders::Track, Occluders::SeenFrom);
         let flare = LensFlare::find(
             rl,
             FlareView {
@@ -483,7 +486,7 @@ impl<'a> Graphics<'a> {
             &self.scene,
             &self.sky,
             self.profile,
-            Occluders::Track,
+            occluders,
         );
         let own_car = if session.shows_car(k) {
             OwnCar::Shown

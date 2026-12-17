@@ -10,6 +10,7 @@ use crate::animation::{AnimatedFaces, AnimatedObject, variant_of_key};
 use crate::light::{self, ObjectLight, RenderProfile};
 use crate::light_source::{self, LightSource};
 use crate::sky::SkyView;
+use crate::trimesh::ray_meets_box;
 use crate::wrong_way::{SignLight, SignPart, SignTiming, WrongWaySign};
 use crate::{
     TextureAtlas, TriMesh, ViewLit, build_lit_mesh, build_mirror_mesh, build_view_lit_mesh, coords,
@@ -39,6 +40,28 @@ pub struct TrackLayer {
     pub mesh: TriMesh,
     /// Decorations: their corners, relit as the view moves.
     pub lit: Option<ViewLit>,
+    /// The bounds of [`Self::mesh`], for ray tests; `None` when empty.
+    pub bounds: Option<(Vec3, Vec3)>,
+}
+
+impl TrackLayer {
+    /// A layer of `mesh`, its bounds taken.
+    pub fn new(
+        kind: LayerKind,
+        atlas: usize,
+        sector: usize,
+        mesh: TriMesh,
+        lit: Option<ViewLit>,
+    ) -> Self {
+        Self {
+            kind,
+            atlas,
+            sector,
+            bounds: mesh.local_bounds(),
+            mesh,
+            lit,
+        }
+    }
 }
 
 /// Raw colour of the 3dfx build's flat stand-in faces.
@@ -186,12 +209,27 @@ impl TrackScene {
             .sum()
     }
 
-    /// Returns `true` if a ray from `origin` along `direction` hits static geometry.
-    pub fn occludes(&self, origin: Vec3, direction: Vec3) -> bool {
-        self.layers
-            .iter()
-            .any(|l| l.mesh.ray_hits(origin, direction))
+    /// Whether a ray from `origin` along `direction` hits the static geometry of the route
+    /// sectors `sectors` accepts.
+    pub fn occludes(&self, origin: Vec3, direction: Vec3, sectors: impl Fn(usize) -> bool) -> bool {
+        occluded(&self.layers, origin, direction, sectors)
     }
+}
+
+/// [`TrackScene::occludes`] over `layers`: a layer's box first, then its triangles.
+fn occluded(
+    layers: &[TrackLayer],
+    origin: Vec3,
+    direction: Vec3,
+    sectors: impl Fn(usize) -> bool,
+) -> bool {
+    layers.iter().any(|layer| {
+        sectors(layer.sector)
+            && layer
+                .bounds
+                .is_some_and(|bounds| ray_meets_box(origin, direction, bounds))
+            && layer.mesh.ray_hits(origin, direction)
+    })
 }
 
 /// The drawn route sectors, a road layer each, and in the Glide profile a mirror layer for
@@ -233,25 +271,14 @@ fn build_route_layers(
                 ..mesh.clone()
             };
             if !mirror.faces.is_empty() {
-                mirrors.push(TrackLayer {
-                    kind: LayerKind::Mirror,
-                    atlas: 0,
-                    sector: s,
-                    mesh: build_mirror_sector_mesh(track, s, &mirror, atlas),
-                    lit: None,
-                });
+                let mesh = build_mirror_sector_mesh(track, s, &mirror, atlas);
+                mirrors.push(TrackLayer::new(LayerKind::Mirror, 0, s, mesh, None));
             }
             mesh.faces.retain(|f| !f.is_mirror());
         }
         let road = build_sector_mesh(track, s, &mesh, atlas, profile);
         if !road.is_empty() {
-            layers.push(TrackLayer {
-                kind: LayerKind::Road,
-                atlas: 0,
-                sector: s,
-                mesh: road,
-                lit: None,
-            });
+            layers.push(TrackLayer::new(LayerKind::Road, 0, s, road, None));
         }
     }
     layers.extend(mirrors);
@@ -339,13 +366,9 @@ fn decoration_layers(
             lit.append(&instance_lit);
         }
         if !mesh.is_empty() {
-            layers.push(TrackLayer {
-                kind: LayerKind::Decoration,
-                atlas: atlas_index,
-                sector: list - 1,
-                mesh,
-                lit: Some(lit),
-            });
+            let sector = list - 1;
+            let kind = LayerKind::Decoration;
+            layers.push(TrackLayer::new(kind, atlas_index, sector, mesh, Some(lit)));
         }
     }
     layers
@@ -662,6 +685,29 @@ fn drawn_sectors(visibility: &[Vec<usize>]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A layer of sector `sector`: the unit square at height 0, `x` along.
+    fn floor(sector: usize, x: f32) -> TrackLayer {
+        let mesh = TriMesh {
+            positions: [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(dx, z)| Vec3::new(x + dx, 0.0, z))
+                .to_vec(),
+            normals: vec![Vec3::Y; 4],
+            uvs: vec![glam::Vec2::ZERO; 4],
+            colors: vec![[255; 4]; 4],
+            indices: vec![0, 2, 1, 0, 3, 2],
+        };
+        TrackLayer::new(LayerKind::Road, 0, sector, mesh, None)
+    }
+
+    #[test]
+    fn only_the_sectors_asked_for_hide_the_sun() {
+        let layers = [floor(0, 0.0), floor(1, 5.0)];
+        let over_second = Vec3::new(5.5, 1.0, 0.5);
+        assert!(occluded(&layers, over_second, Vec3::NEG_Y, |_| true));
+        assert!(!occluded(&layers, over_second, Vec3::NEG_Y, |s| s == 0));
+        assert!(!occluded(&layers, over_second, Vec3::Y, |_| true));
+    }
 
     #[test]
     fn sectors_no_view_reaches_are_not_drawn() {
