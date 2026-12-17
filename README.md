@@ -1,8 +1,8 @@
 # open-pod
 
-A re-implementation of [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
-Death, 1997) in Rust: the original menus, races against the computer drivers with the original
-physics and AI, split screen and network races.
+open-pod aims to re-implement [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
+Death, 1997) in Rust: using the original's data, it replicates the graphics, menus, game modes,
+physics and AI as closely as possible, while adapting it to modern systems.
 
 open-pod is not affiliated with or endorsed by the rights holder of POD. It contains none of the
 original game's code or data: it needs a copy of the game to play.
