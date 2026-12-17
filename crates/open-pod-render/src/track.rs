@@ -2,7 +2,9 @@
 use glam::{Mat4, Vec3};
 use open_pod_formats::track::AnimationFrame;
 use open_pod_mesh::light::RenderProfile;
-use open_pod_mesh::{Headlight, LayerKind, Rgba, SignPlace, TrackScene, TriMesh, light};
+use open_pod_mesh::{
+    Headlight, LayerKind, ShaderCorner, SignPlace, TrackScene, TriMesh, ViewLit, light,
+};
 use raylib::prelude::*;
 
 use crate::convert::vec3;
@@ -64,6 +66,95 @@ void main() {
     fragColor = vertexColor;
     fragAlpha = min(2.0 * vertexColor.rgb, 1.0);
     fragGrey = max(2.0 * vertexColor.rgb - 1.0, 0.0);
+    fragWorld = world.xyz;
+    fragDepth = -(matView * world).z;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+";
+
+/// Vertex shader of game objects (decorations, animated objects): their light computed at every
+/// draw, as the game does (`open_pod_mesh::ShaderCorner`). The light index is the object light's
+/// (`ObjectLight::index`, or with a view `ObjectLight::highlight`) plus the corner's fixed light
+/// in `vertexTexCoord2.x`; its table row (`light::table_row`) gives the colour as
+/// `CornerLook::color` does, by the corner's `vertexTexCoord2.y` (`open_pod_mesh::CornerLight`).
+/// Its outputs are those of [`TRACK_VS`].
+pub(crate) const LIT_VS: &str = r"#version 330
+in vec3 vertexPosition;
+in vec2 vertexTexCoord;
+in vec4 vertexColor;
+in vec3 vertexNormal;
+in vec2 vertexTexCoord2;
+uniform mat4 mvp;
+uniform mat4 matView;
+uniform mat4 matModel;
+uniform int glide;
+uniform int ambient;
+// The direction the light travels and the camera's, unit length; with viewLit 0 no view.
+uniform vec3 lightDirection;
+uniform vec3 viewForward;
+uniform int viewLit;
+centroid out vec2 fragTexCoord;
+out vec4 fragColor;
+out vec3 fragAlpha;
+out vec3 fragGrey;
+out float fragDepth;
+out vec3 fragWorld;
+// open_pod_mesh::CornerLight.
+const int LIGHT_TEXTURE = 1;
+const int LIGHT_COLOR = 2;
+const float DIRECTIONAL_WEIGHT = 5000.0;
+const int MAX_LIGHT = 16382;
+const int ROW_SHIFT = 8;
+const int PLAIN_ROW = 32;
+const int FACTOR_PER_ROW = 4;
+const int PLAIN_FACTOR = 128;
+// light::shade_glide: 8/255 per row below the plain row, 4 grey per row above.
+const int ROW_STEP = 8;
+const int GLIDE_GREY_STEP = 4;
+
+int lightIndex(vec3 normal) {
+    vec3 towards = viewLit != 0 ? viewForward - 2.0 * dot(normal, viewForward) * normal : normal;
+    float facing = max(-dot(towards, lightDirection), 0.0);
+    return ambient + int(facing * DIRECTIONAL_WEIGHT);
+}
+
+int shaded(int c, int row, int factor) {
+    int s;
+    if (glide != 0) {
+        s = row < PLAIN_ROW ? c * ROW_STEP * row / 255 : c + GLIDE_GREY_STEP * (row - PLAIN_ROW);
+    } else {
+        s = factor < PLAIN_FACTOR ? (c * factor) >> 7
+                                  : c + (((255 - c) * (factor - PLAIN_FACTOR)) >> 7);
+    }
+    // Halved, rounded up: the fragment shader doubles it.
+    return (min(s, 255) + 1) / 2;
+}
+
+vec4 lit(vec4 color, vec3 normal) {
+    int light = int(vertexTexCoord2.y + 0.5);
+    if (light != LIGHT_TEXTURE && light != LIGHT_COLOR) {
+        return color;
+    }
+    int fixedLight = int(round(vertexTexCoord2.x));
+    int row = clamp(lightIndex(normal) + fixedLight, 0, MAX_LIGHT) >> ROW_SHIFT;
+    int factor = FACTOR_PER_ROW * row;
+    if (light == LIGHT_TEXTURE) {
+        return vec4(vec3(float((255 * factor + PLAIN_FACTOR) / 256) / 255.0), color.a);
+    }
+    ivec3 c = ivec3(round(color.rgb * 255.0));
+    ivec3 s = ivec3(shaded(c.r, row, factor), shaded(c.g, row, factor), shaded(c.b, row, factor));
+    return vec4(vec3(s) / 255.0, color.a);
+}
+
+void main() {
+    vec4 world = matModel * vec4(vertexPosition, 1.0);
+    vec3 normal = mat3(matModel) * vertexNormal;
+    normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0);
+    vec4 color = lit(vertexColor, normal);
+    fragTexCoord = vertexTexCoord;
+    fragColor = color;
+    fragAlpha = min(2.0 * color.rgb, 1.0);
+    fragGrey = max(2.0 * color.rgb - 1.0, 0.0);
     fragWorld = world.xyz;
     fragDepth = -(matView * world).z;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
@@ -231,11 +322,10 @@ pub struct GpuTrack {
     face_variant: Vec<usize>,
     /// The wrong-way sign's parts, a model each.
     sign: Vec<GpuModel>,
-    /// What [`Self::relight`] recolours: per decoration layer its scene index and its models'
-    /// vertex sources (indices into `layers` from its first model on); per animated object and
-    /// per decoration that moves, its models' sources and its current transform.
-    relit: Relit,
     locations: Locations,
+    /// The objects' shader ([`LIT_VS`]): decorations, animated objects and decorations that
+    /// move, lit at every draw.
+    objects_lit: ObjectShader,
     // Materials only borrow these; declared last so they are dropped last.
     _textures: Vec<GpuTexture>,
     shader: Shader,
@@ -246,19 +336,60 @@ pub struct GpuTrack {
     mirror_lamps: LampLocations,
 }
 
-/// A model's vertices as indices into the scene mesh it was split from.
-type Sources = Vec<usize>;
-
-/// The colours of a split piece, from those of its whole mesh.
-fn piece_colors(sources: &[usize], colors: &[Rgba]) -> Vec<Rgba> {
-    sources.iter().map(|&i| colors[i]).collect()
+/// How the objects take the view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ObjectView {
+    /// Lit without one, as the viewers show them (`ObjectLight::index`).
+    Still,
+    /// A camera looking along this unit direction: the highlight follows it
+    /// (`ObjectLight::highlight`), as in the game.
+    Along(Vec3),
 }
 
-#[derive(Default)]
-struct Relit {
-    layers: Vec<(usize, usize, Vec<Sources>)>,
-    objects: Vec<(Vec<Sources>, Mat4)>,
-    movable: Vec<(Vec<Sources>, Mat4)>,
+/// The objects' shader and where it takes what the track's shader does not.
+struct ObjectShader {
+    shader: Shader,
+    locations: Locations,
+    lamps: LampLocations,
+    view_forward: i32,
+    view_lit: i32,
+}
+
+impl ObjectShader {
+    fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        scene: &TrackScene,
+        profile: RenderProfile,
+    ) -> Self {
+        let (mut shader, locations) =
+            load_track_shader(rl, thread, LIT_VS, scene.draw_distance, profile);
+        let light = scene.object_light;
+        let ambient = shader.get_shader_location("ambient");
+        shader.set_shader_value(ambient, light.ambient());
+        let direction = shader.get_shader_location("lightDirection");
+        shader.set_shader_value(direction, vec3(light.direction()));
+        let view_lit = shader.get_shader_location("viewLit");
+        shader.set_shader_value(view_lit, 0i32);
+        Self {
+            lamps: LampLocations::of(&shader),
+            view_forward: shader.get_shader_location("viewForward"),
+            view_lit,
+            shader,
+            locations,
+        }
+    }
+
+    fn set_view(&mut self, view: ObjectView) {
+        match view {
+            ObjectView::Still => self.shader.set_shader_value(self.view_lit, 0i32),
+            ObjectView::Along(forward) => {
+                self.shader.set_shader_value(self.view_lit, 1i32);
+                self.shader
+                    .set_shader_value(self.view_forward, vec3(forward));
+            }
+        }
+    }
 }
 
 struct Locations {
@@ -302,24 +433,43 @@ impl LampLocations {
     }
 }
 
-/// A mesh uploaded in pieces the GPU takes, each with its scene vertices: their light is
-/// recomputed from those.
+/// A mesh uploaded in pieces the GPU takes.
 fn upload_pieces(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     mesh: &TriMesh,
     texture: &GpuTexture,
     shader: &Shader,
-) -> Result<(Vec<GpuModel>, Vec<Sources>), RenderError> {
-    let mut models = Vec::new();
-    let mut sources = Vec::new();
-    for (piece, from) in mesh.split_with_sources(MAX_VERTICES) {
-        let mut model = GpuModel::upload(rl, thread, &piece, Mat4::IDENTITY)?;
-        model.set_material(texture, shader);
-        models.push(model);
-        sources.push(from);
-    }
-    Ok((models, sources))
+) -> Result<Vec<GpuModel>, RenderError> {
+    mesh.split(MAX_VERTICES)
+        .iter()
+        .map(|piece| {
+            let mut model = GpuModel::upload(rl, thread, piece, Mat4::IDENTITY)?;
+            model.set_material(texture, shader);
+            Ok(model)
+        })
+        .collect()
+}
+
+/// A game object's mesh uploaded in pieces for the objects' shader, each vertex with its
+/// corner of `lit`.
+fn upload_lit_pieces(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    (mesh, lit): (&TriMesh, &ViewLit),
+    texture: &GpuTexture,
+    shader: &Shader,
+) -> Result<Vec<GpuModel>, RenderError> {
+    let corners = lit.shader_corners();
+    mesh.split_with_sources(MAX_VERTICES)
+        .iter()
+        .map(|(piece, from)| {
+            let piece_corners: Vec<ShaderCorner> = from.iter().map(|&i| corners[i]).collect();
+            let mut model = GpuModel::upload_lit(rl, thread, piece, &piece_corners)?;
+            model.set_material(texture, shader);
+            Ok(model)
+        })
+        .collect()
 }
 
 /// The wrong-way sign, uploaded whole so that its colours follow the part's vertices.
@@ -366,43 +516,46 @@ impl GpuTrack {
             .iter()
             .map(|atlas| GpuTexture::upload(rl, thread, atlas.image(), filtering))
             .collect::<Result<Vec<_>, _>>()?;
-        let (shader, locations) = load_track_shader(rl, thread, scene.draw_distance, profile);
+        let (shader, locations) =
+            load_track_shader(rl, thread, TRACK_VS, scene.draw_distance, profile);
+        let objects_lit = ObjectShader::load(rl, thread, scene, profile);
 
         let (mirror_shader, mirror_game_view) = load_mirror_shader(rl, thread, scene.draw_distance);
 
         let mut layers = Vec::new();
-        let mut relit = Relit::default();
-        for (l, layer) in scene.layers.iter().enumerate() {
-            let shader = match layer.kind {
-                LayerKind::Mirror => &mirror_shader,
-                LayerKind::Road | LayerKind::Decoration => &shader,
+        for layer in &scene.layers {
+            let texture = &textures[layer.atlas];
+            let models = match (&layer.lit, layer.kind) {
+                (Some(lit), _) => {
+                    let lit_mesh = (&layer.mesh, lit);
+                    upload_lit_pieces(rl, thread, lit_mesh, texture, &objects_lit.shader)?
+                }
+                (None, LayerKind::Mirror) => {
+                    upload_pieces(rl, thread, &layer.mesh, texture, &mirror_shader)?
+                }
+                (None, LayerKind::Road | LayerKind::Decoration) => {
+                    upload_pieces(rl, thread, &layer.mesh, texture, &shader)?
+                }
             };
-            let (models, sources) =
-                upload_pieces(rl, thread, &layer.mesh, &textures[layer.atlas], shader)?;
-            if layer.lit.is_some() {
-                relit.layers.push((l, layers.len(), sources));
-            }
             for model in models {
                 layers.push((layer.kind, layer.sector, model));
             }
         }
-        let mut upload = |mesh: &TriMesh, texture: &GpuTexture| {
-            upload_pieces(rl, thread, mesh, texture, &shader)
+        let mut upload_lit = |mesh: &TriMesh, lit: &ViewLit, texture: &GpuTexture| {
+            upload_lit_pieces(rl, thread, (mesh, lit), texture, &objects_lit.shader)
         };
         let mut objects = Vec::new();
         for object in &scene.animated_objects {
-            let (models, sources) = upload(&object.mesh, &textures[object.atlas])?;
+            let models = upload_lit(&object.mesh, &object.lit, &textures[object.atlas])?;
             objects.push((models, true, object.sector));
-            relit.objects.push((sources, Mat4::IDENTITY));
         }
         let mut movable = Vec::new();
         for object in &scene.movable_objects {
-            let (mut models, sources) = upload(&object.mesh, &textures[object.atlas])?;
+            let mut models = upload_lit(&object.mesh, &object.lit, &textures[object.atlas])?;
             for model in &mut models {
                 model.set_transform(object.placed);
             }
             movable.push((models, true, None));
-            relit.movable.push((sources, object.placed));
         }
         let faces = scene
             .animated_faces
@@ -411,7 +564,7 @@ impl GpuTrack {
                 let variants = f
                     .variants
                     .iter()
-                    .map(|v| upload(v, &textures[f.atlas]).map(|(models, _)| models));
+                    .map(|v| upload_pieces(rl, thread, v, &textures[f.atlas], &shader));
                 Ok((f.sector, variants.collect::<Result<Vec<_>, _>>()?))
             })
             .collect::<Result<Vec<_>, RenderError>>()?;
@@ -430,8 +583,8 @@ impl GpuTrack {
             movable,
             faces,
             sign,
-            relit,
             locations,
+            objects_lit,
             _textures: textures,
             shader,
             _sign_shader: sign_shader,
@@ -451,13 +604,11 @@ impl GpuTrack {
         shown: impl Fn(usize) -> Option<AnimationFrame>,
         seconds: f32,
     ) {
-        let objects = self.objects.iter_mut().zip(&mut self.relit.objects);
-        for (((models, drawn, _), (_, now)), object) in objects.zip(&scene.animated_objects) {
+        for ((models, drawn, _), object) in self.objects.iter_mut().zip(&scene.animated_objects) {
             let pose = shown(object.placement).map(|at| object.pose(at));
             *drawn = pose.is_some();
-            *now = pose.unwrap_or(Mat4::IDENTITY);
             for model in models.iter_mut() {
-                model.set_transform(*now);
+                model.set_transform(pose.unwrap_or(Mat4::IDENTITY));
             }
         }
         for (variant, faces) in self.face_variant.iter_mut().zip(&scene.animated_faces) {
@@ -475,56 +626,24 @@ impl GpuTrack {
                 for model in models {
                     model.set_transform(transform);
                 }
-                if let Some((_, now)) = self.relit.movable.get_mut(k) {
-                    *now = transform;
-                }
             }
         }
     }
 
-    /// Relights the objects for a camera looking along the unit `view`, as the game does at every
-    /// draw: decorations and animated objects in their current place (`open_pod_mesh::ViewLit`).
-    pub fn relight(&mut self, scene: &TrackScene, view: Vec3) {
-        let light = scene.object_light;
-        let recolor = |models: &mut [GpuModel], sources: &[Sources], colors: &[Rgba]| {
-            for (model, from) in models.iter_mut().zip(sources) {
-                model.set_colors(&piece_colors(from, colors));
-            }
-        };
-        for (l, first, sources) in &self.relit.layers {
-            let layer = &scene.layers[*l];
-            let Some(lit) = &layer.lit else { continue };
-            let colors = lit.colors(&layer.mesh, Mat4::IDENTITY, light, view);
-            for ((_, _, model), from) in self.layers[*first..].iter_mut().zip(sources) {
-                model.set_colors(&piece_colors(from, &colors));
-            }
-        }
-        let objects = self.objects.iter_mut().zip(&self.relit.objects);
-        for (((models, drawn, _), (sources, now)), object) in objects.zip(&scene.animated_objects) {
-            if *drawn {
-                recolor(
-                    models,
-                    sources,
-                    &object.lit.colors(&object.mesh, *now, light, view),
-                );
-            }
-        }
-        let movable = self.movable.iter_mut().zip(&self.relit.movable);
-        for (((models, shown, _), (sources, now)), object) in movable.zip(&scene.movable_objects) {
-            if *shown {
-                recolor(
-                    models,
-                    sources,
-                    &object.lit.colors(&object.mesh, *now, light, view),
-                );
-            }
-        }
+    /// How the objects take the view, for the next draws: the game relights them at every
+    /// draw for the camera's direction.
+    pub fn set_object_view(&mut self, view: ObjectView) {
+        self.objects_lit.set_view(view);
     }
 
     /// Switches the game's view: race fog and the far plane.
     pub fn set_view(&mut self, view: TrackView) {
         let game = i32::from(view == TrackView::Game);
         self.shader.set_shader_value(self.locations.game_view, game);
+        let objects = &mut self.objects_lit;
+        objects
+            .shader
+            .set_shader_value(objects.locations.game_view, game);
         self.mirror_shader
             .set_shader_value(self.mirror_game_view, game);
     }
@@ -532,6 +651,8 @@ impl GpuTrack {
     /// The headlights burning now, in the world.
     pub fn set_headlights(&mut self, lamps: &[Headlight]) {
         self.lamps.set(&mut self.shader, lamps);
+        let objects = &mut self.objects_lit;
+        objects.lamps.set(&mut objects.shader, lamps);
         self.mirror_lamps.set(&mut self.mirror_shader, lamps);
     }
 
@@ -616,14 +737,16 @@ fn set_depth_test(switch: Switch) {
     }
 }
 
-/// The shader of the track's road and objects, set for `profile`, outside the game view.
+/// The shader of the track's road (`vertex_shader` [`TRACK_VS`]) or objects ([`LIT_VS`]), set
+/// for `profile`, outside the game view.
 fn load_track_shader(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
+    vertex_shader: &str,
     draw_distance: f32,
     profile: RenderProfile,
 ) -> (Shader, Locations) {
-    let mut shader = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS));
+    let mut shader = rl.load_shader_from_memory(thread, Some(vertex_shader), Some(TRACK_FS));
     let locations = Locations {
         game_view: shader.get_shader_location("gameView"),
         fog_start: shader.get_shader_location("fogStart"),

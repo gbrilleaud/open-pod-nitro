@@ -283,6 +283,18 @@ impl ObjectLight {
         }
     }
 
+    /// The ambient light index.
+    #[must_use]
+    pub const fn ambient(&self) -> i32 {
+        self.ambient
+    }
+
+    /// The direction the light travels, renderer space, unit length.
+    #[must_use]
+    pub const fn direction(&self) -> Vec3 {
+        self.direction
+    }
+
     /// Light index for a surface with the world-space `normal`.
     pub fn index(&self, normal: Vec3) -> i32 {
         let facing = (-normal.dot(self.direction)).max(0.0);

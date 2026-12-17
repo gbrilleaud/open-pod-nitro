@@ -313,6 +313,50 @@ impl CornerLook {
     }
 }
 
+impl CornerLook {
+    /// The corner as the object shader takes it, `fixed` its light that does not follow the
+    /// view. Corners the light does not reach keep their colour.
+    fn shader_corner(self, profile: RenderProfile, fixed: i32) -> ShaderCorner {
+        let light = match (self.response, self.kind) {
+            (Response::Lit, FillKind::Texture) => CornerLight::Texture,
+            (Response::Lit, FillKind::Color) => CornerLight::Color,
+            (Response::Unlit | Response::Stippled, _) => CornerLight::Fixed,
+        };
+        let color = match light {
+            CornerLight::Fixed => self.color(profile, || [crate::light::PLAIN_FACTOR; 3]),
+            CornerLight::Texture | CornerLight::Color => self.color,
+        };
+        ShaderCorner {
+            color,
+            fixed,
+            light,
+        }
+    }
+}
+
+/// How the object shader lights a corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CornerLight {
+    /// Not at all: its colour is final.
+    Fixed,
+    /// A textured corner: the grey of its table row.
+    Texture,
+    /// A coloured corner: its colour on its table row.
+    Color,
+}
+
+/// A corner of a game object as the object shader takes it: its light is computed there at
+/// every draw, as the game does ([`ObjectLight::highlight`] + `fixed`, then the table row).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShaderCorner {
+    /// The face colour and flag; with [`CornerLight::Fixed`] the final colour.
+    pub color: Rgba,
+    /// The light that does not follow the view: the light sources.
+    pub fixed: i32,
+    /// How it takes the light.
+    pub light: CornerLight,
+}
+
 /// The corners of a game object (object type 4: decorations, animated objects), whose light the
 /// game computes at every draw: a highlight that follows the view ([`ObjectLight::highlight`])
 /// on top of a fixed part, the light sources. Parallel to its [`TriMesh`]'s vertices.
@@ -340,35 +384,19 @@ impl ViewLit {
         self.fixed.extend_from_slice(&other.fixed);
     }
 
-    /// The vertex colours of `mesh` (the mesh these corners belong to), placed by `to_world`, for
-    /// a camera looking along the unit `view`.
+    /// The corners as the object shader takes them, parallel to the mesh's vertices.
     #[must_use]
-    pub fn colors(
-        &self,
-        mesh: &TriMesh,
-        to_world: Mat4,
-        light: ObjectLight,
-        view: Vec3,
-    ) -> Vec<Rgba> {
-        use crate::light::{FACTOR_PER_ROW, table_row};
-        let profile = self.profile;
-        self.looks
-            .iter()
-            .zip(&self.fixed)
-            .zip(&mesh.normals)
-            .map(|((look, &fixed), &normal)| {
-                look.color(profile, || {
-                    let normal = to_world.transform_vector3(normal).normalize_or_zero();
-                    [FACTOR_PER_ROW * table_row(light.highlight(normal, view) + fixed); 3]
-                })
-            })
+    pub fn shader_corners(&self) -> Vec<ShaderCorner> {
+        (self.looks.iter().zip(&self.fixed))
+            .map(|(look, &fixed)| look.shader_corner(self.profile, fixed))
             .collect()
     }
 }
 
 /// Converts a game object like [`build_lit_mesh`], placed by `to_world`, with its corners for
-/// [`ViewLit::colors`]: `fixed(corner)` is the light that does not follow the view. The mesh's
-/// own colours take the light without a view (`ObjectLight::index`), as the viewers show it.
+/// the object shader ([`ViewLit::shader_corners`]): `fixed(corner)` is the light that does not
+/// follow the view. The mesh's own colours take the light without a view (`ObjectLight::index`),
+/// as the viewers show it.
 pub fn build_view_lit_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
@@ -789,6 +817,65 @@ mod tests {
         assert_eq!(TriMesh::default().bounds(Mat4::IDENTITY), None);
     }
 
+    /// The object shader's colour (`open_pod_render`'s `LIT_VS`), in its integer steps.
+    fn shader_color(corner: ShaderCorner, profile: RenderProfile, highlight: i32) -> Rgba {
+        let [red, green, blue, flag] = corner.color;
+        let row = (highlight + corner.fixed).clamp(0, 16_382) >> 8;
+        let factor = 4 * row;
+        let channel = |value: u8| -> u8 {
+            let value = i32::from(value);
+            let shaded = match profile {
+                RenderProfile::Glide if row < 32 => value * 8 * row / 255,
+                RenderProfile::Glide => value + 4 * (row - 32),
+                RenderProfile::Software if factor < 128 => (value * factor) >> 7,
+                RenderProfile::Software => value + (((255 - value) * (factor - 128)) >> 7),
+            };
+            ((shaded.min(255) + 1) / 2) as u8
+        };
+        match corner.light {
+            CornerLight::Fixed => corner.color,
+            CornerLight::Texture => {
+                let grey = ((255 * factor + 128) / 256) as u8;
+                [grey, grey, grey, flag]
+            }
+            CornerLight::Color => [channel(red), channel(green), channel(blue), flag],
+        }
+    }
+
+    #[test]
+    fn the_object_shader_lights_every_corner_as_the_tables() {
+        use crate::light::{FACTOR_PER_ROW, table_row};
+        const FIXED: i32 = 700;
+        let colors = [
+            [0, 0, 0, 255],
+            [200, 100, 50, 255],
+            [255, 255, 255, 0],
+            [9, 99, 201, 0],
+        ];
+        let shadings = [
+            Shading::Flat,
+            Shading::Gouraud,
+            Shading::Texture,
+            Shading::TexturedGouraud,
+        ];
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            for kind in [FillKind::Texture, FillKind::Color] {
+                for shading in &shadings {
+                    for color in colors {
+                        let look = CornerLook::new(profile, color, kind, shading);
+                        let corner = look.shader_corner(profile, FIXED);
+                        for index in (-2000..18_000).step_by(37) {
+                            let tables =
+                                look.color(profile, || [FACTOR_PER_ROW * table_row(index); 3]);
+                            let shader = shader_color(corner, profile, index - FIXED);
+                            assert_eq!(shader, tables, "{profile:?} {look:?} at {index}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A Gouraud copy of [`square`], lit by the light.
     fn lit_square() -> Mesh {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
@@ -807,11 +894,16 @@ mod tests {
         for profile in [RenderProfile::Software, RenderProfile::Glide] {
             let (tri, lit) =
                 build_view_lit_mesh(&mesh, &atlas, profile, light, Mat4::IDENTITY, |_| FIXED);
+            let corners = lit.shader_corners();
             let colors = [Vec3::NEG_Y, Vec3::X].map(|view| {
                 let expected = build_lit_mesh(&mesh, &atlas, profile, |corner| {
                     light.highlight(corner.normal, view) + FIXED
                 });
-                let colors = lit.colors(&tri, Mat4::IDENTITY, light, view);
+                let colors: Vec<Rgba> = (corners.iter().zip(&tri.normals))
+                    .map(|(&corner, &normal)| {
+                        shader_color(corner, profile, light.highlight(normal, view))
+                    })
+                    .collect();
                 assert_eq!(colors, expected.colors, "{profile:?}");
                 colors
             });

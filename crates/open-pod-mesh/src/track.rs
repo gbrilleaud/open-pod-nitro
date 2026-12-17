@@ -113,7 +113,7 @@ pub struct TrackScene {
     pub sky: SkyView,
     /// The race's far plane ([`crate::light::draw_distance`]).
     pub draw_distance: f32,
-    /// The light of the objects ([`ViewLit::colors`]).
+    /// The light of the objects (the object shader, [`ViewLit::shader_corners`]).
     pub object_light: ObjectLight,
     /// Per sector, the sectors visible from it.
     visibility: Vec<Vec<usize>>,

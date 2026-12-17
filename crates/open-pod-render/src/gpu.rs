@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use glam::{Mat4, Vec2, Vec3};
 use open_pod_mesh::light::RenderProfile;
-use open_pod_mesh::{PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene};
+use open_pod_mesh::{
+    CornerLight, PartKind, Rgba, RgbaImage, SceneOptions, ShaderCorner, TriMesh, VehicleScene,
+};
 use raylib::prelude::*;
 
 use crate::track::{TRACK_FS, TRACK_VS, filtering};
@@ -68,6 +70,15 @@ impl GpuTexture {
     }
 }
 
+/// `LIT_VS`'s code of how a corner takes the light.
+fn corner_light_code(light: CornerLight) -> f32 {
+    match light {
+        CornerLight::Fixed => 0.0,
+        CornerLight::Texture => 1.0,
+        CornerLight::Color => 2.0,
+    }
+}
+
 /// Single-material model in GPU memory, freed on drop.
 pub struct GpuModel(Model);
 
@@ -82,6 +93,34 @@ impl GpuModel {
         mesh: &TriMesh,
         transform: Mat4,
     ) -> Result<Self, RenderError> {
+        let colors: Vec<_> = mesh.colors.iter().copied().map(convert::color).collect();
+        Self::upload_with(rl, thread, mesh, &colors, None, transform)
+    }
+
+    /// Uploads a game object's mesh for the object shader, which lights it: `corners` hold
+    /// each vertex's colour, fixed light and how it takes the light (`LIT_VS`).
+    pub fn upload_lit(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        corners: &[ShaderCorner],
+    ) -> Result<Self, RenderError> {
+        let colors: Vec<_> = corners.iter().map(|c| convert::color(c.color)).collect();
+        let lights: Vec<_> = corners
+            .iter()
+            .map(|c| Vector2::new(c.fixed as f32, corner_light_code(c.light)))
+            .collect();
+        Self::upload_with(rl, thread, mesh, &colors, Some(&lights), Mat4::IDENTITY)
+    }
+
+    fn upload_with(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        colors: &[Color],
+        texcoords2: Option<&[Vector2]>,
+        transform: Mat4,
+    ) -> Result<Self, RenderError> {
         let too_many = || RenderError::TooManyVertices(mesh.vertex_count());
         u16::try_from(mesh.vertex_count()).map_err(|_| too_many())?;
         let indices = mesh
@@ -92,13 +131,13 @@ impl GpuModel {
         let positions: Vec<_> = mesh.positions.iter().copied().map(convert::vec3).collect();
         let normals: Vec<_> = mesh.normals.iter().copied().map(convert::vec3).collect();
         let uvs: Vec<_> = mesh.uvs.iter().copied().map(convert::vec2).collect();
-        let colors: Vec<_> = mesh.colors.iter().copied().map(convert::color).collect();
 
-        let gpu_mesh = Mesh::gen_mesh(&positions, &uvs)
-            .normals(&normals)
-            .colors(&colors)
-            .indices(&indices)
-            .build(thread)?;
+        let mut builder = Mesh::gen_mesh(&positions, &uvs);
+        builder.normals(&normals).colors(colors).indices(&indices);
+        if let Some(texcoords2) = texcoords2 {
+            builder.texcoords2(texcoords2);
+        }
+        let gpu_mesh = builder.build(thread)?;
         // SAFETY: `LoadModelFromMesh` takes ownership of the mesh: the returned `Model`
         // unloads it in its own `Drop`. Making the mesh weak prevents a second unload, and the
         // weak handle is not used afterwards.

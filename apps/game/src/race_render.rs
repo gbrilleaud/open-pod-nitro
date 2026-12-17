@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare, Occluders,
-    Viewport,
+    CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare, ObjectView,
+    Occluders, Viewport,
 };
 use raylib::prelude::*;
 
@@ -428,8 +428,8 @@ impl<'a> Graphics<'a> {
         for (k, shot) in shots.iter().enumerate() {
             // Cars and objects in this view's light (their highlight follows its camera).
             self.light_cars(session, k);
-            let forward = from_pod_f32(session.latest_view_forward(k));
-            self.track.relight(&self.scene, forward);
+            let forward = camera_forward(&shot.camera);
+            self.track.set_object_view(ObjectView::Along(forward));
             self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {
@@ -553,12 +553,7 @@ impl<'a> Graphics<'a> {
         let camera = shot.camera;
         let look = Look {
             eye: shot.eye,
-            forward: glam::Vec3::new(
-                camera.target.x - camera.position.x,
-                camera.target.y - camera.position.y,
-                camera.target.z - camera.position.z,
-            )
-            .normalize_or_zero(),
+            forward: camera_forward(&camera),
         };
         {
             let mut d3 = d.begin_mode3D(shot.camera);
@@ -617,6 +612,12 @@ impl<'a> Graphics<'a> {
             flare.draw(&mut d2, &mut self.sky);
         }
     }
+}
+
+/// Where `camera` looks, unit length.
+fn camera_forward(camera: &Camera3D) -> glam::Vec3 {
+    let (to, from) = (camera.target, camera.position);
+    glam::Vec3::new(to.x - from.x, to.y - from.y, to.z - from.z).normalize_or_zero()
 }
 
 /// What a frame draws over the views.
