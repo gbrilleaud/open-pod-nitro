@@ -14,7 +14,7 @@ use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, TrackMarkers, TrackScene, VehicleScene};
 use open_pod_render::{
     CarLook, CrossFadePass, FlareView, GpuScene, GpuSky, GpuTrack, LensFlare, Occluders,
-    OrbitCamera, Viewport, menu_viewport,
+    OrbitCamera, PartLight, Viewport, menu_viewport,
 };
 use raylib::prelude::*;
 
@@ -387,7 +387,13 @@ fn car_model<S: AssetSource>(
         file: file.to_owned(),
         style,
         finish,
-        gpu: GpuScene::upload(rl, thread, &scene, profile, CarLook::Solid)?,
+        gpu: GpuScene::upload(
+            rl,
+            thread,
+            &scene,
+            (profile, CarLook::Solid),
+            PartLight::Baked,
+        )?,
         camera: OrbitCamera::framing(lo, hi),
         chrome: ChromeMap::of(&scene).map(|map| (map, scene.atlas.clone())),
     })

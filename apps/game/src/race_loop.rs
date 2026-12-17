@@ -376,7 +376,7 @@ pub(crate) fn run_race(
 fn race_to_the_end(
     host: &mut RaceHost<'_, '_>,
     lineup: &Lineup<'_>,
-    graphics: &mut Graphics<'_>,
+    graphics: &mut Graphics,
     loading: Option<&Loading>,
 ) -> Result<RaceEnd> {
     let mut restart_held = false;
@@ -472,7 +472,7 @@ impl RaceLoop {
     fn run(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        graphics: &mut Graphics,
         loading: Option<&Loading>,
         restart_held: &mut bool,
     ) -> Result<Stop> {
@@ -530,7 +530,7 @@ impl RaceLoop {
     fn handle_input(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        graphics: &mut Graphics,
         restart_held: &mut bool,
     ) -> Option<Vec<Driving>> {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
@@ -602,7 +602,7 @@ impl RaceLoop {
     fn step(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        graphics: &mut Graphics,
         driving: &[Driving],
         frame_micros: u64,
         restart_held: bool,
@@ -643,7 +643,7 @@ impl RaceLoop {
     fn present(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        graphics: &mut Graphics,
         loading: Option<&Loading>,
     ) {
         let seconds = self.started.elapsed().as_micros() as f32 / MICROS_PER_SECOND;

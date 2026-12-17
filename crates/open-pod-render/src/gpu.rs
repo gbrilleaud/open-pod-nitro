@@ -6,7 +6,8 @@ use open_pod_mesh::{
 };
 use raylib::prelude::*;
 
-use crate::track::{TRACK_FS, TRACK_VS, filtering};
+use crate::lit::{CarLight, LitLocations, LitView};
+use crate::track::{LIT_VS, TRACK_FS, TRACK_VS, filtering};
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
@@ -104,13 +105,14 @@ impl GpuModel {
         thread: &RaylibThread,
         mesh: &TriMesh,
         corners: &[ShaderCorner],
+        transform: Mat4,
     ) -> Result<Self, RenderError> {
         let colors: Vec<_> = corners.iter().map(|c| convert::color(c.color)).collect();
         let lights: Vec<_> = corners
             .iter()
             .map(|c| Vector2::new(c.fixed as f32, corner_light_code(c.light)))
             .collect();
-        Self::upload_with(rl, thread, mesh, &colors, Some(&lights), Mat4::IDENTITY)
+        Self::upload_with(rl, thread, mesh, &colors, Some(&lights), transform)
     }
 
     fn upload_with(
@@ -414,10 +416,22 @@ void main() {
 }
 ";
 
+/// How a car's parts are lit.
+#[derive(Clone, Copy, Debug)]
+pub enum PartLight<'c> {
+    /// By their vertex colours, as built: the viewers and the menus.
+    Baked,
+    /// By the light shader at every draw ([`GpuScene::set_light`]): these parts' corners, in
+    /// their meshes' vertex order (`open_pod_mesh::build_shader_corners`). The race.
+    Shader(&'c [(PartKind, Vec<ShaderCorner>)]),
+}
+
 /// A [`VehicleScene`] uploaded to the GPU: one model per non-empty part, all sharing the
 /// atlas texture and shader.
 pub struct GpuScene {
     parts: Vec<(PartKind, GpuModel)>,
+    /// With [`PartLight::Shader`], where its faces' shader takes the light.
+    lit: Option<LitLocations>,
     // raylib does not free material textures or shaders together with a model, so these
     // only have to outlive the draw calls; declaring them last drops them last anyway.
     atlas: GpuTexture,
@@ -426,13 +440,13 @@ pub struct GpuScene {
 }
 
 impl GpuScene {
-    /// Uploads every part of `scene`, which was built for `profile`, lit as `look`.
+    /// Uploads every part of `scene`, which was built for `profile`, lit as `look` and `light`.
     pub fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         scene: &VehicleScene,
-        profile: RenderProfile,
-        look: CarLook,
+        (profile, look): (RenderProfile, CarLook),
+        light: PartLight<'_>,
     ) -> Result<Self, RenderError> {
         let atlas = GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?;
         let glide = i32::from(profile == RenderProfile::Glide);
@@ -441,7 +455,12 @@ impl GpuScene {
             CarLook::Solid => TRACK_FS,
             CarLook::Ghost => GHOST_FS,
         };
-        let mut faces = rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(faces_fs));
+        let vertex_shader = match light {
+            PartLight::Baked => TRACK_VS,
+            PartLight::Shader(_) => LIT_VS,
+        };
+        let mut faces = rl.load_shader_from_memory(thread, Some(vertex_shader), Some(faces_fs));
+        let lit = matches!(light, PartLight::Shader(_)).then(|| LitLocations::of(&faces));
         let loc = faces.get_shader_location("glide");
         faces.set_shader_value(loc, glide);
         let loc = faces.get_shader_location("gameView");
@@ -452,8 +471,22 @@ impl GpuScene {
         shadows.set_shader_value(loc, glide);
 
         let mut parts = Vec::with_capacity(scene.parts.len());
+        let corners_of = |kind: PartKind| match light {
+            PartLight::Baked => None,
+            PartLight::Shader(parts) => parts.iter().find(|(k, _)| *k == kind).map(|(_, c)| c),
+        };
         for part in scene.parts.iter().filter(|p| !p.mesh.is_empty()) {
-            let mut model = GpuModel::upload(rl, thread, &part.mesh, part.transform)?;
+            // A part without corners keeps its vertex colours: the shader passes them on.
+            let mut model = match corners_of(part.kind) {
+                Some(corners) if corners.len() == part.mesh.vertex_count() => {
+                    GpuModel::upload_lit(rl, thread, &part.mesh, corners, part.transform)?
+                }
+                Some(_) => {
+                    log::warn!("{:?}: its corners do not match its mesh: baked", part.kind);
+                    GpuModel::upload(rl, thread, &part.mesh, part.transform)?
+                }
+                None => GpuModel::upload(rl, thread, &part.mesh, part.transform)?,
+            };
             let shader = match part.kind {
                 PartKind::Shadow { .. } => &shadows,
                 _ => &faces,
@@ -464,6 +497,7 @@ impl GpuScene {
         log::debug!("uploaded {} parts", parts.len());
         Ok(Self {
             parts,
+            lit,
             atlas,
             shaders: [faces, shadows],
         })
@@ -553,10 +587,19 @@ impl GpuScene {
         faces.set_shader_value(loc, Vector3::new(glow[0], glow[1], glow[2]));
     }
 
-    /// Replaces the vertex colours of a part, which hold its light.
-    pub fn recolor(&mut self, kind: PartKind, colors: &[Rgba]) {
-        if let Some((_, model)) = self.parts.iter_mut().find(|(part, _)| *part == kind) {
-            model.set_colors(colors);
+    /// The car's light for its next draws; only with [`PartLight::Shader`].
+    pub fn set_light(&mut self, light: &CarLight<'_>) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_car(faces, light);
+        }
+    }
+
+    /// How the car takes the view for its next draws; only with [`PartLight::Shader`].
+    pub fn set_view(&mut self, view: LitView) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_view(faces, view);
         }
     }
 

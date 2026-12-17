@@ -224,6 +224,22 @@ pub fn build_tinted_mesh(
     lit_with(mesh, atlas, profile, |_| factors)
 }
 
+/// The corners of a POD mesh as the light shader takes them, in [`build_lit_mesh`]'s vertex
+/// order: a car part, lit there as it moves.
+pub fn build_shader_corners(
+    mesh: &Mesh,
+    atlas: &TextureAtlas,
+    profile: RenderProfile,
+) -> Vec<ShaderCorner> {
+    let mut corners = Vec::new();
+    build_with(mesh, atlas, |_, color, kind, shading| {
+        let corner = CornerLook::new(profile, color, kind, shading).shader_corner(profile, 0);
+        corners.push(corner);
+        corner.color
+    });
+    corners
+}
+
 /// The face loop of [`build_lit_mesh`] and [`build_tinted_mesh`]: `factors(corner)` gives each
 /// channel's shading factor, `128` plain, 4 per row of the 16-bit tables.
 fn lit_with(
@@ -817,13 +833,19 @@ mod tests {
         assert_eq!(TriMesh::default().bounds(Mat4::IDENTITY), None);
     }
 
-    /// The object shader's colour (`open_pod_render`'s `LIT_VS`), in its integer steps.
-    fn shader_color(corner: ShaderCorner, profile: RenderProfile, highlight: i32) -> Rgba {
+    /// The light shader's colour (`open_pod_render`'s `LIT_VS`), in its integer steps: lit by
+    /// `index` + the corner's fixed light.
+    fn shader_color(corner: ShaderCorner, profile: RenderProfile, index: i32) -> Rgba {
+        let row = (index + corner.fixed).clamp(0, 16_382) >> 8;
+        shader_factors(corner, profile, [4 * row; 3])
+    }
+
+    /// [`shader_color`] on per-channel shading factors, 4 per row: also the repair tint.
+    fn shader_factors(corner: ShaderCorner, profile: RenderProfile, factors: [i32; 3]) -> Rgba {
         let [red, green, blue, flag] = corner.color;
-        let row = (highlight + corner.fixed).clamp(0, 16_382) >> 8;
-        let factor = 4 * row;
-        let channel = |value: u8| -> u8 {
+        let channel = |value: u8, factor: i32| -> u8 {
             let value = i32::from(value);
+            let row = factor / 4;
             let shaded = match profile {
                 RenderProfile::Glide if row < 32 => value * 8 * row / 255,
                 RenderProfile::Glide => value + 4 * (row - 32),
@@ -832,13 +854,66 @@ mod tests {
             };
             ((shaded.min(255) + 1) / 2) as u8
         };
+        let [f0, f1, f2] = factors;
         match corner.light {
             CornerLight::Fixed => corner.color,
             CornerLight::Texture => {
-                let grey = ((255 * factor + 128) / 256) as u8;
-                [grey, grey, grey, flag]
+                let grey = |factor: i32| ((255 * factor + 128) / 256) as u8;
+                [grey(f0), grey(f1), grey(f2), flag]
             }
-            CornerLight::Color => [channel(red), channel(green), channel(blue), flag],
+            CornerLight::Color => [
+                channel(red, f0),
+                channel(green, f1),
+                channel(blue, f2),
+                flag,
+            ],
+        }
+    }
+
+    #[test]
+    fn the_light_shader_tints_every_corner_as_the_tables() {
+        let colors = [[0, 0, 0, 255], [200, 100, 50, 255], [9, 99, 201, 0]];
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            for kind in [FillKind::Texture, FillKind::Color] {
+                for shading in [Shading::Gouraud, Shading::TexturedGouraud] {
+                    for color in colors {
+                        let look = CornerLook::new(profile, color, kind, &shading);
+                        let corner = look.shader_corner(profile, 0);
+                        for level in 0..=8 {
+                            for number in 1..=8 {
+                                let factors = crate::light::repair_tint(level, number);
+                                let tables = look.color(profile, || factors);
+                                let shader =
+                                    shader_factors(corner, profile, factors.map(|f| f as i32));
+                                assert_eq!(shader, tables, "{profile:?} {look:?} {level} {number}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A car part's shader corners line up with its lit mesh, corner by corner.
+    #[test]
+    fn a_parts_shader_corners_follow_its_lit_mesh() {
+        let atlas = TextureAtlas::from_chapter(None);
+        let mesh = lit_square();
+        let light = |corner: Corner| (corner.position.x * 9000.0) as i32 + 3000;
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            let lit = build_lit_mesh(&mesh, &atlas, profile, light);
+            let corners = build_shader_corners(&mesh, &atlas, profile);
+            let colors: Vec<Rgba> = (corners.iter().zip(&lit.positions))
+                .map(|(&corner, &position)| {
+                    let index = light(Corner {
+                        vertex: 0,
+                        position,
+                        normal: Vec3::ZERO,
+                    });
+                    shader_color(corner, profile, index)
+                })
+                .collect();
+            assert_eq!(colors, lit.colors, "{profile:?}");
         }
     }
 

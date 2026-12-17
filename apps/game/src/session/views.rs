@@ -233,22 +233,6 @@ impl Session {
         }
     }
 
-    /// The same as of the newest tick.
-    pub(crate) fn latest_car_pose(&self, human: usize) -> CarPose {
-        self.humans[human].pose.1
-    }
-
-    /// Every car as of the newest tick, by racer.
-    pub(crate) fn latest_poses(&self) -> impl Iterator<Item = CarPose> + '_ {
-        let humans = (0..self.humans.len()).map(|h| self.latest_car_pose(h));
-        humans.chain(self.latest_rival_poses().map(|(pose, _)| pose))
-    }
-
-    /// A view's camera direction as of the newest tick, in POD axes.
-    pub(crate) fn latest_view_forward(&self, view: usize) -> [f32; 3] {
-        self.viewers[view].view.1.forward.to_array()
-    }
-
     /// The sector a view's draw loop starts from: the watched car's stored one, the
     /// rear right wheel's.
     pub(crate) fn viewed_sector(&self, view: usize) -> Option<usize> {
@@ -301,14 +285,6 @@ impl Session {
     /// The ghosts between the last two ticks.
     pub(crate) fn ghost_poses(&self) -> impl Iterator<Item = CarPose> + '_ {
         self.ghosts.poses(self.clock.blend())
-    }
-
-    /// The same as of the newest tick.
-    pub(crate) fn latest_rival_poses(&self) -> impl Iterator<Item = (CarPose, BodyDamage)> + '_ {
-        self.rivals
-            .iter()
-            .zip(&self.cars[self.first_rival()..])
-            .map(|(rival, car)| (rival.pose.1, body_damage(car)))
     }
 
     /// Only `mine`'s views, in that order: the humans this machine drives.

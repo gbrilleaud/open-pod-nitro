@@ -183,8 +183,8 @@ pub(crate) fn run_demo(
 }
 
 /// What the frames draw on.
-struct Canvas<'g, 'a> {
-    graphics: &'g mut Graphics<'a>,
+struct Canvas<'g> {
+    graphics: &'g mut Graphics,
     hud: &'g mut GameHud,
 }
 
@@ -195,7 +195,7 @@ fn frames(
     cli: &Cli,
     session: &mut Session,
     director: &mut Director,
-    canvas: Canvas<'_, '_>,
+    canvas: Canvas<'_>,
     peripherals: &mut Peripherals<'_>,
 ) -> Result<DemoEnd> {
     let Canvas { graphics, hud } = canvas;

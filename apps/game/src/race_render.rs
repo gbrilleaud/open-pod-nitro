@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use open_pod_formats::AssetVariant;
-use open_pod_formats::common::{Mesh, TextureChapter};
+use open_pod_formats::common::TextureChapter;
 use open_pod_formats::track::Track;
 use open_pod_frame::ScreenLayout;
 use open_pod_hud::TextSize;
@@ -12,14 +12,14 @@ use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_glow, repair_tint};
 use open_pod_mesh::{
-    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitPoint, PartKind,
-    SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene, build_lit_mesh,
-    build_tinted_mesh, sign_frame, trail_mesh, trail_positions, trail_white,
+    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, PartKind, SceneOptions,
+    ShaderCorner, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene,
+    build_shader_corners, sign_frame, trail_mesh, trail_positions, trail_white,
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare, ObjectView,
-    Occluders, Viewport,
+    CarLight, CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare,
+    LitView, Occluders, PartLight, Viewport,
 };
 use raylib::prelude::*;
 
@@ -32,24 +32,22 @@ use crate::rear_view::RearView;
 use crate::session::{PLAYER, Session};
 
 /// What is on screen.
-pub(crate) struct Graphics<'a> {
+pub(crate) struct Graphics {
     scene: TrackScene,
     track: GpuTrack,
     sky: GpuSky,
     /// The humans' cars, by human.
-    humans: Vec<CarGraphics<'a>>,
+    humans: Vec<CarGraphics>,
     /// The computer drivers' cars, by rival.
-    rivals: Vec<CarGraphics<'a>>,
+    rivals: Vec<CarGraphics>,
     /// The ghosts' cars, by ghost.
-    ghosts: Vec<CarGraphics<'a>>,
+    ghosts: Vec<CarGraphics>,
     /// The humans' skid marks and smoke, by human.
     trails: Vec<(GpuSkidMarks, GpuSmoke)>,
     /// The tick the skid marks and smoke were last moved for.
     trails_tick: Option<u32>,
     lighting: CarLighting,
     profile: RenderProfile,
-    /// The tick and the human whose view the cars were last lit for.
-    lit_for: Option<(u32, usize)>,
     /// By view, the sector it was last drawn from; kept while the car is in none.
     viewed: Vec<Option<usize>>,
     /// How two humans' views share the screen.
@@ -66,11 +64,10 @@ pub(crate) struct Graphics<'a> {
     pub(crate) headlights: Headlights,
 }
 
-/// One car on screen: its scene, how its parts sit, and what its vertex light is built from.
-struct CarGraphics<'a> {
+/// One car on screen: its scene, lit by the light shader, and how its parts sit.
+struct CarGraphics {
     scene: GpuScene,
     rig: CarRig,
-    meshes: Vec<(PartKind, &'a Mesh)>,
     atlas: TextureAtlas,
     /// `DURAL`'s chrome.
     chrome: Option<ChromeMap>,
@@ -88,17 +85,15 @@ struct Look {
 struct SceneLight<'a> {
     lighting: &'a CarLighting,
     profile: RenderProfile,
-    /// The camera's forward direction.
-    view: glam::Vec3,
     /// The headlights burning, by racer.
     headlights: &'a [(usize, Headlight)],
 }
 
-impl<'a> CarGraphics<'a> {
+impl CarGraphics {
     fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
-        car: &'a open_pod_formats::car::Car,
+        car: &open_pod_formats::car::Car,
         profile: RenderProfile,
         look: CarLook,
         chrome: Option<&TextureChapter>,
@@ -108,30 +103,26 @@ impl<'a> CarGraphics<'a> {
             None => VehicleScene::from_car(car, profile),
         };
         let chrome = ChromeMap::of(&vehicle);
+        // The light shader lights the body pieces and wheels; the shadows keep their colour.
+        let corners: Vec<(PartKind, Vec<ShaderCorner>)> = (CarRig::close_meshes(car).into_iter())
+            .map(|(kind, mesh)| (kind, build_shader_corners(mesh, &vehicle.atlas, profile)))
+            .collect();
+        let light = PartLight::Shader(&corners);
         Ok(Self {
-            scene: GpuScene::upload(rl, thread, &vehicle, profile, look)?,
+            scene: GpuScene::upload(rl, thread, &vehicle, (profile, look), light)?,
             rig: CarRig::new(car),
-            meshes: CarRig::close_meshes(car),
             atlas: vehicle.atlas,
             chrome,
         })
     }
 
-    /// Lights the car as the game does, per vertex where it stands. In a repair zone it is lit flat
-    /// in its racer's colour, by `number`: the 3dfx build adds the colour (`repair_glow`), PODMMX
-    /// takes its tinted rows (`repair_tint`).
-    fn light(
-        &mut self,
-        scene_light: &SceneLight<'_>,
-        car: &Car,
-        pose: &CarPose,
-        body: BodyDamage,
-        number: u8,
-    ) {
+    /// Lights the car as the game does, per vertex where it stands, for its next draws. In a
+    /// repair zone it is lit flat in its racer's colour, by `number`: the 3dfx build adds the
+    /// colour (`repair_glow`), PODMMX takes its tinted rows (`repair_tint`).
+    fn light(&mut self, scene_light: &SceneLight<'_>, car: &Car, number: u8) {
         let SceneLight {
             lighting,
             profile,
-            view,
             headlights,
         } = *scene_light;
         let level = car.damage.pulse.level();
@@ -150,33 +141,17 @@ impl<'a> CarGraphics<'a> {
         // The sector the draw loop reads: stored from the rear right wheel's.
         let sources = lighting.sources(car.parts[1].sector);
         // A lamp sits on its car's nose: it lights the others.
-        let lamps = |at| -> i32 {
-            let others = headlights
-                .iter()
-                .filter(|(of, _)| racer_number(*of) != number);
-            others.map(|(_, lamp)| lamp.index_at(at)).sum()
-        };
-        // Only the body pieces in their current state are drawn, so only they are lit.
-        let shown = SceneOptions {
-            body: Some(body),
-            ..SceneOptions::default()
-        };
-        for (kind, mesh) in self.meshes.iter().filter(|(kind, _)| shown.shows(*kind)) {
-            let transform = self.rig.transform(*kind, pose);
-            let lit = match tint {
-                Some(factors) => build_tinted_mesh(mesh, &self.atlas, profile, factors),
-                None => build_lit_mesh(mesh, &self.atlas, profile, |corner| {
-                    let point = LitPoint {
-                        position: transform.transform_point3(corner.position),
-                        normal: transform
-                            .transform_vector3(corner.normal)
-                            .normalize_or_zero(),
-                    };
-                    lighting.index(mode, &sources, point, view) + lamps(point.position)
-                }),
-            };
-            self.scene.recolor(*kind, &lit.colors);
-        }
+        let lamps: Vec<Headlight> = (headlights.iter())
+            .filter(|(of, _)| racer_number(*of) != number)
+            .map(|&(_, lamp)| lamp)
+            .collect();
+        self.scene.set_light(&CarLight {
+            lighting,
+            mode,
+            sources: &sources,
+            lamps: &lamps,
+            tint,
+        });
     }
 
     /// Draws the car as a ghost: see-through by `opacity`, no shadow.
@@ -242,13 +217,13 @@ fn ghost_opacity(distance: f32) -> u8 {
     }
 }
 
-impl<'a> Graphics<'a> {
+impl Graphics {
     /// Builds and uploads the track and the cars in the style's look: the humans' first.
     pub(crate) fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         track: &Track,
-        cars: Cars<'_, 'a>,
+        cars: Cars<'_, '_>,
         split: Split,
         style: open_pod_menu::Style,
     ) -> Result<Self> {
@@ -258,7 +233,7 @@ impl<'a> Graphics<'a> {
         gpu_track.set_view(open_pod_render::TrackView::Game);
         let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
         // The first car may be chromed: player 1's.
-        let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
+        let mut upload = |cars: &[&open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()
                 .enumerate()
                 .map(|(k, car)| {
@@ -294,57 +269,41 @@ impl<'a> Graphics<'a> {
             trails_tick: None,
             lighting: CarLighting::new(track),
             profile,
-            lit_for: None,
             split,
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
         })
     }
 
-    /// Lights the cars for the newest tick, seen by `view`: the game does it per vertex as they
-    /// move, for each view. The light of a tick is drawn until the next, which is too small a
-    /// step to blend.
-    fn light_cars(&mut self, session: &Session, view: usize) {
-        if self.lit_for == Some((session.ticks, view)) {
-            return;
-        }
-        self.lit_for = Some((session.ticks, view));
-        let headlights = self.headlights.burning(session.latest_poses());
+    /// Lights the cars for this frame, as they are drawn, with the `headlights` burning.
+    fn light_cars(&mut self, session: &Session, headlights: &[(usize, Headlight)]) {
         let light = SceneLight {
-            headlights: &headlights,
+            headlights,
             lighting: &self.lighting,
             profile: self.profile,
-            view: from_pod_f32(session.latest_view_forward(view)),
         };
-        for (human, graphics) in self.humans.iter_mut().enumerate() {
-            graphics.light(
-                &light,
-                &session.cars[human],
-                &session.latest_car_pose(human),
-                session.body_damage(human),
-                racer_number(human),
-            );
-        }
         let first_rival = session.humans.len();
-        for (k, ((graphics, (pose, body)), car)) in self
-            .rivals
-            .iter_mut()
-            .zip(session.latest_rival_poses())
-            .zip(&session.cars[first_rival..])
-            .enumerate()
-        {
-            let number = racer_number(first_rival + k);
-            graphics.light(&light, car, &pose, body, number);
+        for (racer, (graphics, car)) in self.humans.iter_mut().zip(&session.cars).enumerate() {
+            graphics.light(&light, car, racer_number(racer));
+        }
+        let rivals = self.rivals.iter_mut().zip(&session.cars[first_rival..]);
+        for (k, (graphics, car)) in rivals.enumerate() {
+            graphics.light(&light, car, racer_number(first_rival + k));
         }
         for (graphics, ghost) in self.ghosts.iter_mut().zip(&session.ghosts.cars) {
-            let pose = ghost.latest_pose();
-            graphics.light(
-                &light,
-                ghost.car(),
-                &pose,
-                BodyDamage::default(),
-                racer_number(PLAYER),
-            );
+            graphics.light(&light, ghost.car(), racer_number(PLAYER));
+        }
+    }
+
+    /// The cars' highlight for a camera looking along `forward`, for the next draws.
+    fn view_cars(&mut self, forward: glam::Vec3) {
+        let cars = self
+            .humans
+            .iter_mut()
+            .chain(&mut self.rivals)
+            .chain(&mut self.ghosts);
+        for graphics in cars {
+            graphics.scene.set_view(LitView::Along(forward));
         }
     }
 
@@ -409,8 +368,9 @@ impl<'a> Graphics<'a> {
 
         let dt = self.animate(session, seconds);
         let headlights = self.headlights.burning(session.shown_poses().into_iter());
-        let lamps: Vec<Headlight> = headlights.into_iter().map(|(_, lamp)| lamp).collect();
+        let lamps: Vec<Headlight> = headlights.iter().map(|&(_, lamp)| lamp).collect();
         self.track.set_headlights(&lamps);
+        self.light_cars(session, &headlights);
 
         let fov = open_pod_render::game_fov_degrees(self.profile);
         let shots: Vec<Shot> = (viewports.iter().enumerate())
@@ -427,9 +387,9 @@ impl<'a> Graphics<'a> {
         d.clear_background(clear);
         for (k, shot) in shots.iter().enumerate() {
             // Cars and objects in this view's light (their highlight follows its camera).
-            self.light_cars(session, k);
             let forward = camera_forward(&shot.camera);
-            self.track.set_object_view(ObjectView::Along(forward));
+            self.view_cars(forward);
+            self.track.set_object_view(LitView::Along(forward));
             self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {

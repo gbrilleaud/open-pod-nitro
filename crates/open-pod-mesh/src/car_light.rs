@@ -73,6 +73,24 @@ impl CarLighting {
         }
     }
 
+    /// The ambient light index in the open.
+    #[must_use]
+    pub const fn ambient(&self) -> i32 {
+        self.ambient
+    }
+
+    /// The direction the light travels, unit length.
+    #[must_use]
+    pub const fn direction(&self) -> Vec3 {
+        self.direction
+    }
+
+    /// The light index in a tunnel without local lights.
+    #[must_use]
+    pub const fn tunnel_level(&self) -> i32 {
+        self.tunnel_level
+    }
+
     /// The local lights of `sector` to use at any point of a car there.
     #[must_use]
     pub fn sources(&self, sector: Option<usize>) -> Vec<LightSource> {

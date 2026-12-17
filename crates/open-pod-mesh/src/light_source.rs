@@ -50,6 +50,48 @@ impl LightSource {
         }
     }
 
+    /// Its shape.
+    #[must_use]
+    pub const fn kind(&self) -> LightKind {
+        self.kind
+    }
+
+    /// How it fades.
+    #[must_use]
+    pub const fn diffusion(&self) -> LightDiffusion {
+        self.diffusion
+    }
+
+    /// Where it is, renderer space.
+    #[must_use]
+    pub const fn position(&self) -> Vec3 {
+        self.position
+    }
+
+    /// Its X, Y and Z axes; Z is the beam axis.
+    #[must_use]
+    pub const fn axes(&self) -> [Vec3; 3] {
+        self.axes
+    }
+
+    /// Its reach.
+    #[must_use]
+    pub const fn radius(&self) -> f32 {
+        self.radius
+    }
+
+    /// Its raw 16.16 intensity, added to the light index as is.
+    #[must_use]
+    pub const fn intensity(&self) -> f32 {
+        self.intensity
+    }
+
+    /// The square of the tangent of a cone's half angle.
+    #[must_use]
+    pub const fn tan2(&self) -> f32 {
+        self.tan2
+    }
+
     /// The light-index contribution at `point` (renderer space), rounded like the game.
     pub fn index_at(&self, point: Vec3) -> i32 {
         let d = point - self.position;

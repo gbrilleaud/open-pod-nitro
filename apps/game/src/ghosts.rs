@@ -66,7 +66,8 @@ impl GhostCar {
     }
 
     /// Its pose as of the newest tick.
-    pub(crate) fn latest_pose(&self) -> CarPose {
+    #[cfg(test)]
+    fn latest_pose(&self) -> CarPose {
         self.pose.1
     }
 

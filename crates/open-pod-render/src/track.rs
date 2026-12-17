@@ -9,6 +9,7 @@ use raylib::prelude::*;
 
 use crate::convert::vec3;
 use crate::gpu::Switch;
+use crate::lit::{LitLocations, LitView};
 use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError};
 
 /// Headlights at once: every racer's.
@@ -72,12 +73,19 @@ void main() {
 }
 ";
 
-/// Vertex shader of game objects (decorations, animated objects): their light computed at every
-/// draw, as the game does (`open_pod_mesh::ShaderCorner`). The light index is the object light's
-/// (`ObjectLight::index`, or with a view `ObjectLight::highlight`) plus the corner's fixed light
-/// in `vertexTexCoord2.x`; its table row (`light::table_row`) gives the colour as
-/// `CornerLook::color` does, by the corner's `vertexTexCoord2.y` (`open_pod_mesh::CornerLight`).
-/// Its outputs are those of [`TRACK_VS`].
+/// Vertex shader of what the game lights at every draw: game objects (decorations, animated
+/// objects) and cars (`open_pod_mesh::ShaderCorner`). Its outputs are those of [`TRACK_VS`].
+///
+/// The light index of a corner (`open_pod_mesh::CarLighting::index`):
+/// * in the open, the ambient plus the highlight of the light direction (with `viewLit`, the
+///   view reflected about the normal: `ObjectLight::highlight`; without, the normal:
+///   `ObjectLight::index`), plus the local light sources;
+/// * in a tunnel (`lightMode` 1), the local light sources, or the tunnel level without any;
+///
+/// plus the corner's fixed light (`vertexTexCoord2.x`: an object's light sources) and the other
+/// cars' headlights. Its table row (`light::table_row`), or a repair tint's factors, gives the
+/// colour as `CornerLook::color` does, by how the corner takes the light (`vertexTexCoord2.y`:
+/// `open_pod_mesh::CornerLight`).
 pub(crate) const LIT_VS: &str = r"#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -93,6 +101,26 @@ uniform int ambient;
 uniform vec3 lightDirection;
 uniform vec3 viewForward;
 uniform int viewLit;
+uniform int lightMode;
+uniform int tunnelLevel;
+// open_pod_mesh::light_source::LightSource: kind and diffusion; radius, intensity, tan²θ.
+const int MAX_SOURCES = 16;
+uniform int sourceCount;
+uniform ivec2 sourceKind[MAX_SOURCES];
+uniform vec3 sourcePosition[MAX_SOURCES];
+uniform vec3 sourceAxisX[MAX_SOURCES];
+uniform vec3 sourceAxisY[MAX_SOURCES];
+uniform vec3 sourceAxisZ[MAX_SOURCES];
+uniform vec3 sourceSize[MAX_SOURCES];
+// open_pod_mesh::Headlight, per vertex: position, axis; radius, tan²θ, intensity.
+const int MAX_LAMPS = 8;
+uniform int vertexLampCount;
+uniform vec3 vertexLampPosition[MAX_LAMPS];
+uniform vec3 vertexLampAxis[MAX_LAMPS];
+uniform vec3 vertexLampShape[MAX_LAMPS];
+// A car in a repair zone: every corner on these factors instead of its light.
+uniform int tinted;
+uniform ivec3 tintFactors;
 centroid out vec2 fragTexCoord;
 out vec4 fragColor;
 out vec3 fragAlpha;
@@ -102,6 +130,12 @@ out vec3 fragWorld;
 // open_pod_mesh::CornerLight.
 const int LIGHT_TEXTURE = 1;
 const int LIGHT_COLOR = 2;
+const int TUNNEL = 1;
+const int SPHERE = 0;
+const int CYLINDER = 1;
+const int CONE = 2;
+const int LINEAR = 1;
+const int SQUARE = 2;
 const float DIRECTIONAL_WEIGHT = 5000.0;
 const int MAX_LIGHT = 16382;
 const int ROW_SHIFT = 8;
@@ -112,37 +146,117 @@ const int PLAIN_FACTOR = 128;
 const int ROW_STEP = 8;
 const int GLIDE_GREY_STEP = 4;
 
-int lightIndex(vec3 normal) {
-    vec3 towards = viewLit != 0 ? viewForward - 2.0 * dot(normal, viewForward) * normal : normal;
-    float facing = max(-dot(towards, lightDirection), 0.0);
-    return ambient + int(facing * DIRECTIONAL_WEIGHT);
+// Rounded half away from zero, as Rust's f32::round.
+int rounded(float v) {
+    return int(sign(v) * floor(abs(v) + 0.5));
 }
 
-int shaded(int c, int row, int factor) {
+// The sphere's and the cylinder's fall-off at q = distance² / radius², inside.
+float falloff(float q, int diffusion) {
+    if (diffusion == LINEAR) {
+        return 1.0 - (1.5 - 0.5 * q) * q;
+    }
+    return diffusion == SQUARE ? 1.0 - q : 1.0;
+}
+
+// LightSource::index_at.
+int sourceAt(int i, vec3 p) {
+    vec3 d = p - sourcePosition[i];
+    float radius = sourceSize[i].x;
+    float r2 = radius * radius;
+    if (r2 <= 0.0) {
+        return 0;
+    }
+    float x = dot(sourceAxisX[i], d);
+    float y = dot(sourceAxisY[i], d);
+    float a = dot(sourceAxisZ[i], d);
+    int kind = sourceKind[i].x;
+    int diffusion = sourceKind[i].y;
+    float f;
+    if (kind == SPHERE || kind == CYLINDER) {
+        float q = (kind == SPHERE ? dot(d, d) : x * x + y * y) / r2;
+        if (q >= 1.0) {
+            return 0;
+        }
+        f = falloff(q, diffusion);
+    } else if (kind == CONE) {
+        float tan2 = sourceSize[i].z;
+        if (a <= 0.0 || a >= radius || tan2 <= 0.0) {
+            return 0;
+        }
+        float w = a * a * tan2 - x * x - y * y;
+        if (w <= 0.0) {
+            return 0;
+        }
+        f = w / (r2 * tan2);
+        if (diffusion == LINEAR) {
+            f *= 1.0 - a / radius;
+        } else if (diffusion == SQUARE) {
+            f *= 1.0 - a * a / r2;
+        }
+    } else {
+        return 0;
+    }
+    return rounded(sourceSize[i].y * f);
+}
+
+// Headlight::index_at, summed.
+int lampsAt(vec3 p) {
+    int sum = 0;
+    for (int i = 0; i < vertexLampCount; i++) {
+        vec3 d = p - vertexLampPosition[i];
+        float a = dot(vertexLampAxis[i], d);
+        vec3 shape = vertexLampShape[i];
+        if (a > 0.0 && a < shape.x) {
+            float across = (dot(d, d) - a * a) / (a * a * shape.y);
+            float along = 1.0 - a / shape.x;
+            sum += int(shape.z * max(1.0 - across, 0.0) * along * along);
+        }
+    }
+    return sum;
+}
+
+int lightIndex(vec3 p, vec3 normal) {
+    int local = 0;
+    for (int i = 0; i < sourceCount; i++) {
+        local += sourceAt(i, p);
+    }
+    if (lightMode == TUNNEL) {
+        return local == 0 ? tunnelLevel : local;
+    }
+    vec3 towards = viewLit != 0 ? viewForward - 2.0 * dot(normal, viewForward) * normal : normal;
+    float facing = max(-dot(towards, lightDirection), 0.0);
+    return ambient + int(facing * DIRECTIONAL_WEIGHT) + local;
+}
+
+// A channel on a shading factor, halved and rounded up: the fragment shader doubles it.
+int shaded(int c, int factor) {
     int s;
     if (glide != 0) {
+        int row = factor / FACTOR_PER_ROW;
         s = row < PLAIN_ROW ? c * ROW_STEP * row / 255 : c + GLIDE_GREY_STEP * (row - PLAIN_ROW);
     } else {
         s = factor < PLAIN_FACTOR ? (c * factor) >> 7
                                   : c + (((255 - c) * (factor - PLAIN_FACTOR)) >> 7);
     }
-    // Halved, rounded up: the fragment shader doubles it.
     return (min(s, 255) + 1) / 2;
 }
 
-vec4 lit(vec4 color, vec3 normal) {
+vec4 lit(vec4 color, vec3 p, vec3 normal) {
     int light = int(vertexTexCoord2.y + 0.5);
     if (light != LIGHT_TEXTURE && light != LIGHT_COLOR) {
         return color;
     }
-    int fixedLight = int(round(vertexTexCoord2.x));
-    int row = clamp(lightIndex(normal) + fixedLight, 0, MAX_LIGHT) >> ROW_SHIFT;
-    int factor = FACTOR_PER_ROW * row;
+    ivec3 factors = tintFactors;
+    if (tinted == 0) {
+        int index = lightIndex(p, normal) + int(round(vertexTexCoord2.x)) + lampsAt(p);
+        factors = ivec3(FACTOR_PER_ROW * (clamp(index, 0, MAX_LIGHT) >> ROW_SHIFT));
+    }
     if (light == LIGHT_TEXTURE) {
-        return vec4(vec3(float((255 * factor + PLAIN_FACTOR) / 256) / 255.0), color.a);
+        return vec4(vec3((255 * factors + PLAIN_FACTOR) / 256) / 255.0, color.a);
     }
     ivec3 c = ivec3(round(color.rgb * 255.0));
-    ivec3 s = ivec3(shaded(c.r, row, factor), shaded(c.g, row, factor), shaded(c.b, row, factor));
+    ivec3 s = ivec3(shaded(c.r, factors.r), shaded(c.g, factors.g), shaded(c.b, factors.b));
     return vec4(vec3(s) / 255.0, color.a);
 }
 
@@ -150,7 +264,7 @@ void main() {
     vec4 world = matModel * vec4(vertexPosition, 1.0);
     vec3 normal = mat3(matModel) * vertexNormal;
     normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0);
-    vec4 color = lit(vertexColor, normal);
+    vec4 color = lit(vertexColor, world.xyz, normal);
     fragTexCoord = vertexTexCoord;
     fragColor = color;
     fragAlpha = min(2.0 * color.rgb, 1.0);
@@ -336,23 +450,12 @@ pub struct GpuTrack {
     mirror_lamps: LampLocations,
 }
 
-/// How the objects take the view.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ObjectView {
-    /// Lit without one, as the viewers show them (`ObjectLight::index`).
-    Still,
-    /// A camera looking along this unit direction: the highlight follows it
-    /// (`ObjectLight::highlight`), as in the game.
-    Along(Vec3),
-}
-
 /// The objects' shader and where it takes what the track's shader does not.
 struct ObjectShader {
     shader: Shader,
     locations: Locations,
     lamps: LampLocations,
-    view_forward: i32,
-    view_lit: i32,
+    lit: LitLocations,
 }
 
 impl ObjectShader {
@@ -364,30 +467,15 @@ impl ObjectShader {
     ) -> Self {
         let (mut shader, locations) =
             load_track_shader(rl, thread, LIT_VS, scene.draw_distance, profile);
+        let lit = LitLocations::of(&shader);
         let light = scene.object_light;
-        let ambient = shader.get_shader_location("ambient");
-        shader.set_shader_value(ambient, light.ambient());
-        let direction = shader.get_shader_location("lightDirection");
-        shader.set_shader_value(direction, vec3(light.direction()));
-        let view_lit = shader.get_shader_location("viewLit");
-        shader.set_shader_value(view_lit, 0i32);
+        lit.set_light(&mut shader, light.ambient(), light.direction());
+        lit.set_view(&mut shader, LitView::Still);
         Self {
             lamps: LampLocations::of(&shader),
-            view_forward: shader.get_shader_location("viewForward"),
-            view_lit,
+            lit,
             shader,
             locations,
-        }
-    }
-
-    fn set_view(&mut self, view: ObjectView) {
-        match view {
-            ObjectView::Still => self.shader.set_shader_value(self.view_lit, 0i32),
-            ObjectView::Along(forward) => {
-                self.shader.set_shader_value(self.view_lit, 1i32);
-                self.shader
-                    .set_shader_value(self.view_forward, vec3(forward));
-            }
         }
     }
 }
@@ -465,7 +553,8 @@ fn upload_lit_pieces(
         .iter()
         .map(|(piece, from)| {
             let piece_corners: Vec<ShaderCorner> = from.iter().map(|&i| corners[i]).collect();
-            let mut model = GpuModel::upload_lit(rl, thread, piece, &piece_corners)?;
+            let mut model =
+                GpuModel::upload_lit(rl, thread, piece, &piece_corners, Mat4::IDENTITY)?;
             model.set_material(texture, shader);
             Ok(model)
         })
@@ -632,8 +721,9 @@ impl GpuTrack {
 
     /// How the objects take the view, for the next draws: the game relights them at every
     /// draw for the camera's direction.
-    pub fn set_object_view(&mut self, view: ObjectView) {
-        self.objects_lit.set_view(view);
+    pub fn set_object_view(&mut self, view: LitView) {
+        let objects = &mut self.objects_lit;
+        objects.lit.set_view(&mut objects.shader, view);
     }
 
     /// Switches the game's view: race fog and the far plane.

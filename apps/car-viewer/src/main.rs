@@ -15,7 +15,7 @@ use open_pod_data::{CarEntry, DirSource, GameData, locate_data_dir};
 use open_pod_formats::car::Car;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, VehicleScene};
-use open_pod_render::{CarLook, GpuScene, OrbitCamera, draw};
+use open_pod_render::{CarLook, GpuScene, OrbitCamera, PartLight, draw};
 use raylib::prelude::*;
 
 use crate::app_state::AppState;
@@ -114,7 +114,13 @@ fn show(
             .bounds(&SceneOptions::default())
             .context("car has no visible geometry")?;
         state.frame(lo, hi);
-        let gpu = GpuScene::upload(rl, thread, &scene, state.profile, CarLook::Solid)?;
+        let gpu = GpuScene::upload(
+            rl,
+            thread,
+            &scene,
+            (state.profile, CarLook::Solid),
+            PartLight::Baked,
+        )?;
         log::info!("showing {} ({})", car.name, entry.path());
         Ok((car, gpu))
     })()
@@ -142,7 +148,13 @@ fn switch_profile(
     shown.profile = profile;
     if let Ok((car, gpu)) = &mut shown.content {
         let scene = VehicleScene::from_car(car, profile);
-        match GpuScene::upload(rl, thread, &scene, profile, CarLook::Solid) {
+        match GpuScene::upload(
+            rl,
+            thread,
+            &scene,
+            (profile, CarLook::Solid),
+            PartLight::Baked,
+        ) {
             Ok(uploaded) => *gpu = uploaded,
             Err(e) => shown.content = Err(format!("{e:#}")),
         }

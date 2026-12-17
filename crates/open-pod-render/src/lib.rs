@@ -15,6 +15,7 @@ mod flare;
 mod fly_camera;
 mod gpu;
 mod hud;
+mod lit;
 mod menu;
 mod projection;
 mod sky;
@@ -27,14 +28,16 @@ pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};
 pub use fly_camera::FlyCamera;
 pub use gpu::{
-    CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
+    CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke,
+    GpuTexture, PartLight,
 };
 pub use hud::{GpuHud, layout_scale};
+pub use lit::{CarLight, LitView};
 pub use menu::{GpuMenu, menu_viewport};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
-pub use track::{GpuTrack, ObjectView, TrackView};
+pub use track::{GpuTrack, TrackView};
 pub use viewport::{Viewport, views};
 
 #[cfg(test)]
