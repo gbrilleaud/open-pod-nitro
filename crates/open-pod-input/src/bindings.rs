@@ -4,7 +4,7 @@
 use std::fmt;
 
 use open_pod_math::Fixed;
-use open_pod_physics::{AnalogControls, Axis, Input};
+use open_pod_options::{AnalogControls, Axis, Input};
 use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, Trigger};

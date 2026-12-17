@@ -23,13 +23,13 @@ use open_pod_math::{Fixed, FixedVec3};
 
 pub use lines::AiTrack;
 
+use crate::Difficulty;
 use crate::car::{CHASSIS, Car};
 use crate::gearbox::Driver;
 use crate::graph::{Graph, GraphPosition};
-use crate::input::{AnalogControls, Input};
 use crate::script::{Action, DriverEvent, Effect};
-use crate::setup::Difficulty;
 use crate::world::CollisionWorld;
+use crate::{AnalogControls, Input};
 use brain::{Choice, Handler, Mind, Relations, Seen};
 use lines::Advance;
 use open_pod_formats::track::{Constraint, LineKind};

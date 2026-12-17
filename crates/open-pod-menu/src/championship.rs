@@ -708,7 +708,7 @@ impl FrontEnd {
                 let overall = &self.championship.overall;
                 let first = self.championship.mine.first().copied();
                 let leads = overall.first().copied() == first
-                    || (self.views == open_pod_physics::Views::Split
+                    || (self.views == open_pod_options::Views::Split
                         && overall.get(1) == self.championship.mine.get(1));
                 if self.championship.last_race() && leads {
                     states[QUIT] = OptionState::Disabled;
@@ -952,7 +952,7 @@ mod tests {
     fn a_won_championship_opens_the_mirrored_tracks() {
         use crate::MirrorUnlocks;
         use crate::navigation::tests::front_end;
-        use open_pod_physics::Difficulty;
+        use open_pod_options::Difficulty;
         let Some(mut fe) = front_end() else {
             return;
         };
@@ -1220,7 +1220,7 @@ mod tests {
         let Some(mut fe) = front_end() else {
             return;
         };
-        fe.views = open_pod_physics::Views::Split;
+        fe.views = open_pod_options::Views::Split;
         fe.mode = GameMode::Championship;
         for (order, quit) in [
             ([1, 2, 0], OptionState::Selectable),

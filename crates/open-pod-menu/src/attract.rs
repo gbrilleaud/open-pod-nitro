@@ -10,7 +10,7 @@
 //! Idle time counts on the main menu, and anywhere during the records tour. A focus change or the
 //! activate key held starts it again. A key or click during the tour ends the tour once let go.
 
-use open_pod_physics::Views;
+use open_pod_options::Views;
 
 use crate::choice::{DemoChoice, Outcome, Showing};
 use crate::front_end::{FrontEnd, MenuInput};

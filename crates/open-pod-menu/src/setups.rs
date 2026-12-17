@@ -10,7 +10,7 @@
 
 use open_pod_formats::menu::OptionKind;
 use open_pod_formats::setup_slots::SetupSlots;
-use open_pod_physics::DamageMode;
+use open_pod_options::DamageMode;
 
 use crate::choice::{Outcome, RaceTrack};
 use crate::edit::{Edit, Ending, Filter, Purpose};

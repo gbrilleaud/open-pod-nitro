@@ -16,7 +16,7 @@ use open_pod_formats::records::Records;
 use open_pod_formats::track::TrackDirection;
 use open_pod_hud::{TextSize, time};
 use open_pod_math::Fixed;
-use open_pod_physics::{Difficulty, RunKind};
+use open_pod_options::{Difficulty, RunKind};
 
 use crate::front_end::FrontEnd;
 use crate::menu_id::MenuId;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::Fixed;
 
-use crate::input::{AnalogControls, Input};
+use crate::{AnalogControls, Input};
 
 /// The simulation step, the game's own 1/60 s. The game ties a tick to a rendered frame and its
 /// smallest time step is 10.7 ms, so above 93 FPS it runs too fast. Here ticks are independent of

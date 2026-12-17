@@ -13,7 +13,7 @@
 use open_pod_formats::menu::OptionKind;
 use open_pod_hud::Players;
 use open_pod_input::Player;
-use open_pod_physics::Gearbox;
+use open_pod_options::Gearbox;
 
 use crate::front_end::FrontEnd;
 use crate::function::Function;
@@ -171,7 +171,7 @@ impl FrontEnd {
     /// Who drives the run and in which car: with two players the racer's, in split screen
     /// player 1's, else the car menu's.
     pub(crate) fn driver(&self) -> (Player, PlayerCar) {
-        if self.views == open_pod_physics::Views::Split {
+        if self.views == open_pod_options::Views::Split {
             return (Player::One, self.turns.cars[Player::One.index()]);
         }
         match self.turns.players {

@@ -13,7 +13,7 @@
 use open_pod_formats::menu::{Align, Frame, Label, Links, MenuOption, OptionKind};
 use open_pod_formats::track::TrackDirection;
 use open_pod_hud::{FontId, TextSize};
-use open_pod_physics::{DamageMode, Difficulty};
+use open_pod_options::{DamageMode, Difficulty};
 use serde::{Deserialize, Serialize};
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack, Ranking};

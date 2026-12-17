@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::{Fixed, FixedVec3, exp2};
 
+use crate::Input;
 use crate::car::{Car, PARTS, WHEELS};
-use crate::input::Input;
 
 /// Share of the yaw torque removed.
 const YAW_TORQUE_REMOVED: Fixed = Fixed::from_raw(61_440);

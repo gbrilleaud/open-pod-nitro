@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::{Fixed, FixedVec3};
 
+use crate::Input;
 use crate::car::{CHASSIS, Car, PARTS, WHEELS};
-use crate::input::Input;
 
 /// Slope hold works up to this speed.
 const SLOPE_HOLD_SPEED: Fixed = Fixed::from_int(10);

@@ -5,9 +5,9 @@ use open_pod_math::{Fixed, FixedVec3};
 use crate::car::{CHASSIS, Car, FaceRef, PARTS, WHEELS};
 use crate::gearbox::Driver;
 use crate::graph::Graph;
-use crate::input::{AnalogControls, Axis, Input};
 use crate::skid::Rolling;
 use crate::world::{CollisionWorld, FaceShape};
+use crate::{AnalogControls, Axis, Input};
 
 /// Whether the wrong-way detection runs for a car.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

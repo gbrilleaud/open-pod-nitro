@@ -122,7 +122,7 @@ pub(crate) mod tests {
     use open_pod_formats::car::CarSettings;
     use open_pod_formats::setup_slots::SetupSlots;
     use open_pod_hud::HudFonts;
-    use open_pod_physics::{DamageMode, Difficulty};
+    use open_pod_options::{DamageMode, Difficulty};
 
     use super::*;
     use crate::choice::{CarChoice, Catalog, Intro, Settings, SoundSettings, Start, TrackChoice};
@@ -167,9 +167,9 @@ pub(crate) mod tests {
             language: open_pod_data::Language::English,
             track: None,
             car: None,
-            camera: open_pod_physics::CameraMode::ChaseFar,
+            camera: open_pod_options::CameraMode::ChaseFar,
             split: crate::Split::Horizontal,
-            split_cameras: [open_pod_physics::CameraMode::SplitNear; 2],
+            split_cameras: [open_pod_options::CameraMode::SplitNear; 2],
             graphics: crate::GraphicsSettings::default(),
             // Most tests drive the mirrored tracks: open at every difficulty.
             mirrors: crate::MirrorUnlocks::NONE

@@ -9,7 +9,7 @@ use open_pod_formats::track::TrackDirection;
 use open_pod_frame::TextDraw;
 use open_pod_hud::{FontId, Players, TextSize};
 use open_pod_input::Player;
-use open_pod_physics::{DamageMode, Difficulty, Gearbox, RunKind, Views};
+use open_pod_options::{DamageMode, Difficulty, Gearbox, RunKind, Views};
 
 use crate::choice::{GhostChoice, Outcome, RaceChoice, RaceTrack, SecondCar};
 use crate::edit::{self, Edit, Ending, Filter, Purpose};

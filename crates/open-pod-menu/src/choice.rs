@@ -11,7 +11,7 @@ use open_pod_frame::Split;
 use open_pod_hud::Players;
 use open_pod_input::Player;
 use open_pod_math::Fixed;
-use open_pod_physics::{CameraMode, DamageMode, Difficulty, Gearbox, RunKind};
+use open_pod_options::{CameraMode, DamageMode, Difficulty, Gearbox, RunKind};
 
 /// A track of the menus (`CIRCUITS.BIN`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -382,5 +382,5 @@ pub struct DemoChoice {
     /// The track, by its place in the catalog.
     pub track: usize,
     /// One view, or split screen's two.
-    pub views: open_pod_physics::Views,
+    pub views: open_pod_options::Views,
 }

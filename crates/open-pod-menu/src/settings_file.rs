@@ -39,7 +39,7 @@
 use std::path::PathBuf;
 
 use open_pod_data::Language;
-use open_pod_physics::{CameraMode, DamageMode, Difficulty};
+use open_pod_options::{CameraMode, DamageMode, Difficulty};
 use serde::{Deserialize, Serialize};
 
 use crate::choice::{Dolby, Intro, MAX_VOLUME, MirrorUnlocks, Settings, SoundSettings, Stereo};

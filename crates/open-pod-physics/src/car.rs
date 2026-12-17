@@ -4,7 +4,7 @@ use open_pod_math::{Fixed, FixedVec3};
 
 use crate::beacons::BeaconCrossing;
 use crate::collide::Hull;
-use crate::damage::{Damage, DamageMode, WheelBase};
+use crate::damage::{Damage, WheelBase};
 use crate::gearbox::Shift;
 use crate::graph::GraphPosition;
 use crate::script::Effect;
@@ -13,6 +13,7 @@ use crate::smoke::TyreSmoke;
 use crate::sound::{CarSoundEvent, SoundState};
 use crate::steering::Assist;
 use crate::tick::WrongWayCheck;
+use crate::{DamageMode, Gearbox};
 
 /// The wheels: front right, rear right, front left, rear left.
 pub const WHEELS: usize = open_pod_formats::car::WHEELS;
@@ -33,41 +34,6 @@ const DOWN_PERCENT: i64 = 3_014_656;
 const DOWN_NEUTRAL_PERCENT: i64 = 655_360;
 const UP_NEUTRAL_PERCENT: i64 = 1_310_720;
 const PERCENT_DIVISOR: i64 = 6_553_600;
-/// The automatic gearbox's mode bit.
-pub(crate) const AUTOMATIC: u8 = 4;
-/// The manual gearbox's mode, as the car menu sets it (`CONDUITE_MANUAUTO`).
-const MANUAL: u8 = 2;
-
-/// Who changes gear.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Gearbox {
-    /// The car.
-    #[default]
-    Automatic,
-    /// The driver.
-    Manual,
-}
-
-impl Gearbox {
-    /// The racer's byte, which becomes the car's `gearMode`.
-    #[must_use]
-    pub const fn mode(self) -> u8 {
-        match self {
-            Self::Automatic => AUTOMATIC,
-            Self::Manual => MANUAL,
-        }
-    }
-
-    /// The gearbox of a racer's byte: automatic if its bit is set.
-    #[must_use]
-    pub const fn from_mode(mode: u8) -> Self {
-        if mode & AUTOMATIC == 0 {
-            Self::Manual
-        } else {
-            Self::Automatic
-        }
-    }
-}
 /// The search counter of the first car as the executable loads it. The game never sets it: only its
 /// phase matters, for which part searches the whole track when.
 const SEARCH_COUNTER_START: u32 = 1_712_372_446;

@@ -20,8 +20,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use open_pod_audio::{Command, Mixer, Music, Surround};
+use open_pod_device::AudioOutput;
 use open_pod_menu::{Dolby, MAX_VOLUME, SoundSettings, Stereo};
-use open_pod_render::AudioOutput;
 
 use crate::music::MusicSound;
 

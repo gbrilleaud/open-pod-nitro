@@ -3,7 +3,7 @@ use open_pod_formats::car::{Gear, Transmission};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::{Car, WHEELS};
-use crate::input::{Axis, Input};
+use crate::{Axis, Input};
 
 /// Delay of a queued shift, 0.229 s.
 const SHIFT_DELAY: Fixed = Fixed::from_raw(15_000);

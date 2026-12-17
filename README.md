@@ -364,6 +364,7 @@ crates/open-pod-formats  pure parsers of the data formats
 crates/open-pod-data     access to the game's DATA directory
 crates/open-pod-mesh     render-agnostic geometry: meshes, texture atlas, car and track scenes
 crates/open-pod-physics  car physics, collisions, race timing and AI, bit for bit
+crates/open-pod-options  the driver's controls and the race's options
 crates/open-pod-audio    the game's sounds and a mixer
 crates/open-pod-input    bindings of keys and pads to driving actions
 crates/open-pod-hud      the in-race HUD, as text draws
@@ -373,6 +374,7 @@ crates/open-pod-video    the game's films through FFmpeg
 crates/open-pod-net      network races: messages, the UDP link, lockstep
 crates/open-pod-iroh     network races over the internet through iroh
 crates/open-pod-render   raylib adapter: GPU upload, cameras, drawing
+crates/open-pod-device   raylib adapter: the audio output
 apps/game                the game (open-pod)
 apps/car-viewer          the car viewer
 apps/track-viewer        the track viewer

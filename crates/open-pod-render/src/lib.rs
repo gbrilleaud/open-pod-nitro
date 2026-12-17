@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! raylib adapter for the POD tools.
 //!
-//! This is the only library crate that knows about raylib. It uploads the renderer-agnostic
+//! With `open-pod-device`, the only library crates that know about raylib. It uploads the renderer-agnostic
 //! output of [`open_pod_mesh`] to the GPU ([`GpuScene`], [`GpuTrack`], [`GpuModel`],
 //! [`GpuTexture`]) and provides an [`OrbitCamera`], a [`FlyCamera`] and a few debug-drawing
 //! helpers. Applications combine these with their
 //! own window loop; nothing here owns the window.
 
-mod audio;
 mod camera;
 pub mod convert;
 pub mod draw;
@@ -23,7 +22,6 @@ mod sprite;
 mod track;
 mod viewport;
 
-pub use audio::AudioOutput;
 pub use camera::OrbitCamera;
 pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};

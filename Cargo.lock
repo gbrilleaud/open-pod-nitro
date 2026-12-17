@@ -2462,6 +2462,7 @@ dependencies = [
  "log",
  "open-pod-audio",
  "open-pod-data",
+ "open-pod-device",
  "open-pod-formats",
  "open-pod-frame",
  "open-pod-hud",
@@ -2501,6 +2502,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pod-device"
+version = "1.2.6"
+dependencies = [
+ "log",
+ "raylib",
+]
+
+[[package]]
 name = "open-pod-formats"
 version = "1.2.6"
 dependencies = [
@@ -2531,7 +2540,7 @@ name = "open-pod-input"
 version = "1.2.6"
 dependencies = [
  "open-pod-math",
- "open-pod-physics",
+ "open-pod-options",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -2566,7 +2575,7 @@ dependencies = [
  "open-pod-hud",
  "open-pod-input",
  "open-pod-math",
- "open-pod-physics",
+ "open-pod-options",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -2593,6 +2602,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pod-options"
+version = "1.2.6"
+dependencies = [
+ "open-pod-math",
+]
+
+[[package]]
 name = "open-pod-pbdf"
 version = "1.2.6"
 dependencies = [
@@ -2607,6 +2623,7 @@ dependencies = [
  "open-pod-data",
  "open-pod-formats",
  "open-pod-math",
+ "open-pod-options",
 ]
 
 [[package]]

@@ -3,9 +3,9 @@ use open_pod_formats::common::{FaceIndices, Mesh};
 use open_pod_formats::track::{RepairZone, Track};
 use open_pod_math::{Fixed, FixedVec3};
 
+use crate::Difficulty;
 use crate::beacons::{ScriptedBeacon, scripted_beacons};
 use crate::graph::Graph;
-use crate::setup::Difficulty;
 
 /// Distance tested beyond the radius before the exact test.
 pub(crate) const BOUNDS_MARGIN: Fixed = Fixed::from_raw(150_000);

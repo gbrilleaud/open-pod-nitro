@@ -13,7 +13,7 @@ use open_pod_formats::championship_save::{
 };
 use open_pod_formats::menu::OptionKind;
 use open_pod_formats::track::TrackDirection;
-use open_pod_physics::{DamageMode, Difficulty, Gearbox};
+use open_pod_options::{DamageMode, Difficulty, Gearbox};
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack, Standing, overall_order, score};
 use crate::edit::{Edit, Ending, Filter, Purpose};
@@ -164,7 +164,7 @@ impl FrontEnd {
         }
         self.set_state(LOAD, OptionState::Disabled);
         // Split screen loads none: the lobby's Load does nothing (`MJ_CHOIX_LOAD`).
-        if self.views == open_pod_physics::Views::Single {
+        if self.views == open_pod_options::Views::Single {
             self.championship_files.request = Some(ChampionshipRequest::Slots(self.file_names()));
         }
     }
@@ -275,7 +275,7 @@ impl FrontEnd {
         let championship = &self.championship;
         let done = championship.done;
         // A single player's.
-        self.views == open_pod_physics::Views::Single
+        self.views == open_pod_options::Views::Single
             && championship.kind.saves()
             && done > 0
             && (done + 1).is_multiple_of(SAVE_EVERY)

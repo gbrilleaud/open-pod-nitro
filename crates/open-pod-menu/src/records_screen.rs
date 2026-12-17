@@ -13,7 +13,7 @@
 use open_pod_formats::track::TrackDirection;
 use open_pod_hud::{TextSize, time};
 use open_pod_math::Fixed;
-use open_pod_physics::Difficulty;
+use open_pod_options::Difficulty;
 
 use crate::front_end::FrontEnd;
 use crate::function::Function;

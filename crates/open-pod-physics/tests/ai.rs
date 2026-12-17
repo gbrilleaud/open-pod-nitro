@@ -141,7 +141,7 @@ fn a_driver_held_through_the_countdown_drives_off_forward() {
     );
     car.apply_setup(&Setup::generate(
         &loaded.params,
-        &difficulty.computer_settings(),
+        &open_pod_physics::computer_settings(difficulty),
         difficulty,
     ));
     car.place(slot.position, slot.forward, &world);
@@ -221,7 +221,7 @@ fn race_a_grid(track_id: &str, ticks: u32, laps: usize) {
             );
             car.apply_setup(&Setup::generate(
                 &loaded.params,
-                &difficulty.computer_settings(),
+                &open_pod_physics::computer_settings(difficulty),
                 difficulty,
             ));
             car.hull = Hull::of(&loaded.models);

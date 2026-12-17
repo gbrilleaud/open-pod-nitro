@@ -17,7 +17,7 @@
 
 use open_pod_formats::menu::{NO_IMAGE, OptionKind};
 use open_pod_formats::track::TrackDirection;
-use open_pod_physics::{DamageMode, Difficulty};
+use open_pod_options::{DamageMode, Difficulty};
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack, MOST_RACES, Ranking};
 use crate::dissolve::{Change, Dissolve, Preview};

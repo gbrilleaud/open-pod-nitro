@@ -10,7 +10,7 @@ use open_pod_formats::car::CarSettings;
 use open_pod_formats::menu::{Frame, Menu, MenuFile, MenuOption, OptionKind};
 use open_pod_hud::HudFonts;
 
-use open_pod_physics::Gearbox;
+use open_pod_options::Gearbox;
 
 use crate::choice::{Catalog, Outcome, Settings, Start};
 use crate::edit::{Edit, EditKey, Ending};
@@ -214,7 +214,7 @@ pub struct FrontEnd {
     /// Two players taking turns in Time Attack.
     pub(crate) turns: crate::turns::Turns,
     /// Split screen: Multi Player's Split.
-    pub(crate) views: open_pod_physics::Views,
+    pub(crate) views: open_pod_options::Views,
     /// The championship.
     pub(crate) championship: crate::championship::Championship,
     /// Its saves.
@@ -310,7 +310,7 @@ impl FrontEnd {
             car: start.car,
             gearbox: Gearbox::Automatic,
             turns: crate::turns::Turns::new(start.car),
-            views: open_pod_physics::Views::Single,
+            views: open_pod_options::Views::Single,
             championship: crate::championship::Championship::default(),
             championship_files: crate::championship_files::ChampionshipFiles::default(),
             track_list: crate::track_list::TrackList::default(),
@@ -439,12 +439,12 @@ impl FrontEnd {
     }
 
     /// The race camera the player left a race with, kept for the next.
-    pub fn set_camera(&mut self, camera: open_pod_physics::CameraMode) {
+    pub fn set_camera(&mut self, camera: open_pod_options::CameraMode) {
         self.settings.camera = camera;
     }
 
     /// The split screen's cameras the last race ended with, kept for the next.
-    pub fn set_split_cameras(&mut self, cameras: [open_pod_physics::CameraMode; 2]) {
+    pub fn set_split_cameras(&mut self, cameras: [open_pod_options::CameraMode; 2]) {
         self.settings.split_cameras = cameras;
     }
 

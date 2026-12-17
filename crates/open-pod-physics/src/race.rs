@@ -11,6 +11,7 @@ use std::ops::Range;
 use open_pod_formats::track::Track;
 use open_pod_math::{Fixed, FixedVec3};
 
+use crate::RunKind;
 use crate::graph::{Graph, GraphPosition};
 use crate::script::{Action, Effect, Timing};
 
@@ -24,17 +25,6 @@ const SIDE_BY_SIDE: Fixed = Fixed::from_int(60);
 const OTHER_LEVEL: Fixed = Fixed::from_int(5);
 /// Seconds from the last finish to the end of the race.
 const END_COUNTDOWN: Fixed = Fixed::from_int(3);
-
-/// What kind of run a race is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunKind {
-    /// A race: the clock runs from "GO!".
-    Race,
-    /// Time Attack over the race's laps: the clock starts at the line.
-    TimeAttack,
-    /// Free practice: lap after lap, timed from the line, never finished.
-    FreePractice,
-}
 
 /// What the race tells the player, as the game shows it in the middle of the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

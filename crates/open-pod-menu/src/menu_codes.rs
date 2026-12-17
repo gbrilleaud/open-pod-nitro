@@ -4,7 +4,7 @@
 
 use open_pod_formats::car::CarSettings;
 use open_pod_input::Player;
-use open_pod_physics::Views;
+use open_pod_options::Views;
 
 use crate::codes::{Code, Context, Key, Typed};
 use crate::edit::EditKey;
@@ -164,7 +164,7 @@ impl FrontEnd {
 
 #[cfg(test)]
 mod tests {
-    use open_pod_physics::{DamageMode, Difficulty};
+    use open_pod_options::{DamageMode, Difficulty};
 
     use super::*;
     use crate::navigation::tests::front_end;

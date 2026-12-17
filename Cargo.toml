@@ -19,7 +19,9 @@ open-pod-formats = { path = "crates/open-pod-formats" }
 open-pod-data = { path = "crates/open-pod-data" }
 open-pod-mesh = { path = "crates/open-pod-mesh" }
 open-pod-render = { path = "crates/open-pod-render" }
+open-pod-device = { path = "crates/open-pod-device" }
 open-pod-physics = { path = "crates/open-pod-physics" }
+open-pod-options = { path = "crates/open-pod-options" }
 open-pod-audio = { path = "crates/open-pod-audio" }
 open-pod-hud = { path = "crates/open-pod-hud" }
 open-pod-input = { path = "crates/open-pod-input" }

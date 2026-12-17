@@ -22,7 +22,7 @@ use open_pod_menu::{
     SecondResult, Settings, Showing, SoundSettings, Start, Stereo, TrackChoice, TrackInfoTexts,
     Transport,
 };
-use open_pod_physics::{DamageMode, Difficulty, Gearbox, RunKind};
+use open_pod_options::{DamageMode, Difficulty, Gearbox, RunKind};
 
 const MAIN: MenuId = MenuId::Main;
 const EXIT: MenuId = MenuId::Exit;
@@ -129,9 +129,9 @@ fn front_end_with(sound: SoundSettings) -> Option<(FrontEnd, MenuFile)> {
         language: open_pod_data::Language::English,
         track: None,
         car: None,
-        camera: open_pod_physics::CameraMode::ChaseFar,
+        camera: open_pod_options::CameraMode::ChaseFar,
         split: open_pod_menu::Split::Horizontal,
-        split_cameras: [open_pod_physics::CameraMode::SplitNear; 2],
+        split_cameras: [open_pod_options::CameraMode::SplitNear; 2],
         graphics: open_pod_menu::GraphicsSettings::default(),
         mirrors: all_mirrors(),
         lan_port: DEFAULT_LAN_PORT,

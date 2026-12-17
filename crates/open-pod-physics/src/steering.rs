@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::Fixed;
 
+use crate::Input;
 use crate::car::{CHASSIS, Car};
-use crate::input::Input;
 
 /// Rear-left wheel, whose slide the assist watches.
 const REAR_LEFT: usize = 3;

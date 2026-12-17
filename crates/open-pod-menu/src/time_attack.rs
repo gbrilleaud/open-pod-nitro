@@ -6,7 +6,7 @@
 //! ```
 
 use open_pod_formats::menu::OptionKind;
-use open_pod_physics::RunKind;
+use open_pod_options::RunKind;
 
 use crate::attack_results;
 use crate::choice::Outcome;

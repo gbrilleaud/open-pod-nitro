@@ -19,7 +19,7 @@
 use open_pod_formats::records::Records;
 use open_pod_hud::{FontId, HudFonts, TextSize, time};
 use open_pod_math::Fixed;
-use open_pod_physics::RunKind;
+use open_pod_options::RunKind;
 
 use open_pod_frame::{Span, TextDraw, Tint};
 

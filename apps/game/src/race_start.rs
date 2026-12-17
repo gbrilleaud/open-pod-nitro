@@ -201,7 +201,7 @@ pub(crate) fn start_session_on(
             .iter()
             .map(|(competitor, car)| {
                 let settings = match run.play {
-                    Play::Alone => difficulty.computer_settings(),
+                    Play::Alone => open_pod_physics::computer_settings(difficulty),
                     Play::Network => open_pod_physics::NETWORK_COMPUTER_SETTINGS,
                 };
                 (race_car(car, &settings, difficulty, damage), *competitor)

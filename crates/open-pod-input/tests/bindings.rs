@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use open_pod_input::{
     Action, Bindings, Command, Direction, Key, Pad, PadAxis, PadButton, Player, Snapshot, Source,
 };
-use open_pod_physics::{AnalogControls, Axis, Input};
+use open_pod_options::{AnalogControls, Axis, Input};
 
 /// Keys down, and those pressed this frame.
 #[derive(Default)]

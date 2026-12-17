@@ -511,7 +511,7 @@ pub(crate) fn records(
     w.label(&texts.virtual_lap[1], right, bottom + h);
     w.centred_at(&time::finished(sum), right, bottom + 2 * h + VIRTUAL_GAP);
 
-    if run.kind == open_pod_physics::RunKind::TimeAttack {
+    if run.kind == open_pod_options::RunKind::TimeAttack {
         w.label(&texts.best_total, left, bottom);
         if let Some(best) = run.records.totals.first() {
             let line = format!("{} {}", time::finished(best.total), best.name);

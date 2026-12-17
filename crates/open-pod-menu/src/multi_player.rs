@@ -10,7 +10,7 @@
 //! ```
 
 use open_pod_formats::menu::OptionKind;
-use open_pod_physics::Views;
+use open_pod_options::Views;
 
 use crate::edit::{self, Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
