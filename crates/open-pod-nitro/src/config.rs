@@ -38,6 +38,13 @@
 //! cars = true                  # they light the cars too
 //! shadows = true               # ray-traced shadows (`nitro-gl43` build only; else no effect)
 //! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
+//!
+//! [bloom]                      # a glow around bright lights
+//! enabled = true               # off: the game's picture
+//! intensity = 1.0              # 0 (none) to 4
+//! threshold = 0.75             # from which brightness a pixel glows, 0.3 to 1
+//! everywhere = false           # false: in tunnels and very dark views only
+//!
 //! [skies]
 //! pack = "packs/skies"         # a pack of skies only, ahead of [textures]'s pack for the skies
 //! mode = "pack"                # every track: "original", "pack" (a pack's picture if any) or
@@ -73,6 +80,7 @@ use std::path::{Path, PathBuf};
 use open_pod_input::{Key, PadButton};
 use serde::{Deserialize, Serialize};
 
+use crate::bloom::BloomSettings;
 use crate::fonts::FontSettings;
 use crate::impacts::ImpactSettings;
 use crate::sounds::SoundSettings;
@@ -128,6 +136,8 @@ pub struct NitroConfig {
     pub skies: SkySettings,
     /// Nitro's own sounds: the nitro's rush, the cracks and grinds of the hits.
     pub sounds: SoundSettings,
+    /// A glow around the bright lights, the tunnels' first.
+    pub bloom: BloomSettings,
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
@@ -572,6 +582,8 @@ impl NitroConfig {
         notes.extend(impact_notes);
         let (sounds, sound_notes) = config.sounds.checked();
         notes.extend(sound_notes);
+        let (bloom, bloom_notes) = config.bloom.checked();
+        notes.extend(bloom_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -584,6 +596,7 @@ impl NitroConfig {
             impacts,
             skies: config.skies,
             sounds,
+            bloom,
         }
     }
 
