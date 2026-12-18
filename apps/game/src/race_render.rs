@@ -546,8 +546,13 @@ impl RaceRenderer {
             let mut d3 = d.begin_mode3D(shot.camera);
             (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1);
             self.sky.draw(&mut d3, shot.eye, seconds);
-            self.track
-                .draw(&mut d3, |_| true, drawn, open_pod_render::FillMode::Solid);
+            self.track.draw(
+                &mut d3,
+                |_| true,
+                drawn,
+                open_pod_render::FillMode::Solid,
+                Culling::Frustum(&params.frustum),
+            );
             for (skid_marks, _) in &mut self.trails {
                 skid_marks.draw(&mut d3);
             }

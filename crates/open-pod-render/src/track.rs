@@ -8,6 +8,7 @@ use open_pod_mesh::{
 use raylib::prelude::*;
 
 use crate::convert::vec3;
+use crate::frustum::{BoundingSphere, Culling};
 use crate::gpu::Switch;
 use crate::lit::{LitLocations, SpecularView};
 use crate::{FillMode, Filtering, GpuModel, GpuTexture, RenderError};
@@ -435,12 +436,20 @@ void main() {
 /// raylib meshes index vertices with `u16`.
 const MAX_VERTICES: usize = u16::MAX as usize;
 
+/// A track layer on the GPU, or a piece of it.
+struct TrackLayer {
+    kind: LayerKind,
+    sector: usize,
+    /// Around the whole layer, in world space: layers do not move.
+    bounds: BoundingSphere,
+    model: GpuModel,
+}
+
 /// A [`TrackScene`] uploaded to the GPU: one texture per atlas, each layer split into models
 /// small enough for 16-bit indices, the animated objects and every variant of the animated
 /// faces.
 pub struct GpuTrack {
-    /// Per model: its layer's kind and sector.
-    layers: Vec<(LayerKind, usize, GpuModel)>,
+    layers: Vec<TrackLayer>,
     /// Per animated object, its pieces, whether it is drawn (a single play can end) and the
     /// sector it is drawn with (`None`: any).
     objects: Vec<(Vec<GpuModel>, bool, Option<usize>)>,
@@ -643,9 +652,13 @@ impl GpuTrack {
                     upload_pieces(rl, thread, &layer.mesh, texture, &shader)?
                 }
             };
-            for model in models {
-                layers.push((layer.kind, layer.sector, model));
-            }
+            let bounds = BoundingSphere::around(&layer.mesh.positions);
+            layers.extend(models.into_iter().map(|model| TrackLayer {
+                kind: layer.kind,
+                sector: layer.sector,
+                bounds,
+                model,
+            }));
         }
         let mut upload_lit = |mesh: &TriMesh, lit: &DynamicLighting, texture: &GpuTexture| {
             upload_lit_pieces(rl, thread, (mesh, lit), texture, &objects_lit.shader)
@@ -765,20 +778,21 @@ impl GpuTrack {
 
     /// Draws the layers of the kinds `shows` and the route sectors `sectors` accepts. Animated
     /// faces belong to the road toggle, animated objects and moving decorations to the
-    /// decoration toggle; each is drawn with its sector.
+    /// decoration toggle; each is drawn with its sector. `culling` leaves out layers only: the
+    /// rest are few.
     pub fn draw(
         &self,
         d: &mut impl RaylibDraw3D,
         shows: impl Fn(LayerKind) -> bool,
         sectors: impl Fn(usize) -> bool,
         fill: FillMode,
+        culling: Culling<'_>,
     ) {
-        let drawn = self
-            .layers
-            .iter()
-            .filter(|(kind, sector, _)| shows(*kind) && sectors(*sector));
-        for (_, _, model) in drawn {
-            model.draw(d, fill);
+        let drawn = (self.layers.iter())
+            .filter(|layer| shows(layer.kind) && sectors(layer.sector))
+            .filter(|layer| culling.keeps(layer.bounds));
+        for layer in drawn {
+            layer.model.draw(d, fill);
         }
         if shows(LayerKind::Road) {
             let faces = self.faces.iter().zip(&self.face_variant);

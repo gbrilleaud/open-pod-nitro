@@ -300,6 +300,7 @@ fn draw_preview(
             |_| true,
             |_| true,
             open_pod_render::FillMode::Solid,
+            Culling::Off,
         );
     }
     Viewport::restore(screen);
