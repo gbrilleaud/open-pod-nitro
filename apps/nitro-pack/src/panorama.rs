@@ -143,6 +143,10 @@ pub(crate) fn assemble(args: &AssembleArgs) -> Result<()> {
             continue;
         }
         let band = read_png(&dir.join(BAND_FILE))?;
+        if coverage(&band) == 0.0 {
+            println!("{id}\tskipped: no scenery in the band");
+            continue;
+        }
         let padded_size = read_png(&dir.join(COLOR_FILE))?;
         let geometry = (padded_size.width(), padded_size.height());
         let color = to_hd(&read_png(&color_path)?, geometry)
@@ -153,7 +157,12 @@ pub(crate) fn assemble(args: &AssembleArgs) -> Result<()> {
             &blurred(&luminance(&alpha), args.mask_blur),
             args.mask_contrast,
         );
-        let hd = with_alpha(&color, &alpha);
+        // The edge's colours from the scenery within, never from what the enlarger made of the
+        // sky around it.
+        let inside: Vec<u8> = (alpha.iter())
+            .map(|&a| if a >= 128 { u8::MAX } else { 0 })
+            .collect();
+        let hd = with_alpha(&bled(&with_alpha(&color, &inside)), &alpha);
         let name = format!("{}{}", args.prefix, id.to_ascii_lowercase());
         let path = args.out.join("panoramas").join(format!("{name}.png"));
         write_png(&path, &hd)?;
@@ -166,11 +175,12 @@ pub(crate) fn assemble(args: &AssembleArgs) -> Result<()> {
             write_png(&sheets.join(format!("{name}.png")), &sheet(&band, &hd))?;
         }
         println!(
-            "{id}\t{}\tscenery {:.3} → {:.3}, seam {:.1} (columns {:.1})",
+            "{id}\t{}\tscenery {:.3} → {:.3}, seam {:.1} (game's {:.1}), columns {:.1}",
             path.display(),
             coverage(&band),
             coverage(&hd),
             seam(&hd),
+            seam(&band),
             column_step(&hd),
         );
     }
@@ -613,6 +623,25 @@ mod tests {
         // Symmetric about the step.
         assert!(alpha[49] < 128 && alpha[50] > 128);
         assert!((u32::from(alpha[49]) + u32::from(alpha[50])).abs_diff(255) <= 1);
+    }
+
+    #[test]
+    fn edges_take_their_colour_from_within() {
+        // Scenery (red) on the left half; the enlarger's sky (blue) beyond.
+        let mut color = RgbaImage::filled(8, 2, [0, 0, 255, 255]);
+        let mut inside = vec![0u8; 16];
+        for y in 0..2 {
+            for x in 0..4 {
+                color.row_mut(y)[x] = [255, 0, 0, 255];
+                inside[y * 8 + x] = 255;
+            }
+        }
+        let alpha: Vec<u8> = (0..16)
+            .map(|k| [255, 255, 255, 255, 100, 0, 0, 0][k % 8])
+            .collect();
+        let hd = with_alpha(&bled(&with_alpha(&color, &inside)), &alpha);
+        assert_eq!(hd.get(4, 0), [255, 0, 0, 100]);
+        assert_eq!(hd.get(3, 1), [255, 0, 0, 255]);
     }
 
     #[test]
