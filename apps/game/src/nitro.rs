@@ -163,14 +163,16 @@ pub(crate) struct PlacedLights {
     pub(crate) shadows: bool,
 }
 
-/// The placed lights of the track of file name `track` (`docs/nitro/raytracing-study.md`):
-/// `[lighting]`'s file if it names one, else the first of the race's packs to have
-/// `lights/<TRACK>.toml`. None with `[lighting]` off, without a file, for a file of another
-/// track, or an unreadable one (logged): the track keeps the game's light.
+/// The placed lights of `track`, of file name `name` (`docs/nitro/raytracing-study.md`): the
+/// first lights file for it among `[lighting]`'s (a file, or a folder's `<TRACK>.toml`) and the
+/// race's packs' `lights/<TRACK>.toml`; else, with `[lighting] game_lights`, the track's own
+/// lights. None with `[lighting]` off, or without either: the track keeps the game's light. A
+/// file of another track, or an unreadable one (logged), is passed over.
 pub(crate) fn placed_lamps<S: AssetSource>(
     data: &GameData<S>,
     hd: &HdPack,
-    track: &str,
+    track: &Track,
+    name: &str,
 ) -> PlacedLights {
     use open_pod_nitro::lights::{self, LightShape, LightsFile};
 
@@ -179,28 +181,54 @@ pub(crate) fn placed_lamps<S: AssetSource>(
     if !settings.enabled || settings.intensity <= 0.0 {
         return PlacedLights::default();
     }
-    let chosen = dir.as_deref().and_then(|dir| settings.file_path(dir));
-    let path = chosen.or_else(|| {
-        (hd.packs.iter())
-            .map(|pack| lights::pack_file(pack.root(), track))
-            .find(|path| path.is_file())
-    });
-    let Some(path) = path else {
-        return PlacedLights::default();
-    };
-    let file = match LightsFile::load(&path) {
-        Ok(file) => file,
-        Err(e) => {
-            log::warn!("Nitro: placed lights not used: {e}");
-            return PlacedLights::default();
+    let theirs = (dir.as_deref())
+        .and_then(|dir| settings.file_path(dir))
+        .map(|path| {
+            if path.is_dir() {
+                lights::folder_file(&path, name)
+            } else {
+                path
+            }
+        });
+    let packs = (hd.packs.iter()).map(|pack| lights::pack_file(pack.root(), name));
+    let found = (theirs.into_iter().chain(packs))
+        .filter(|path| path.is_file())
+        .find_map(|path| match LightsFile::load(&path) {
+            Ok(file) if file.is_for(name) => Some((file, path.display().to_string())),
+            Ok(file) => {
+                log::info!(
+                    "Nitro: placed lights of {} are for {}, not {name}",
+                    path.display(),
+                    file.track
+                );
+                None
+            }
+            Err(e) => {
+                log::warn!("Nitro: placed lights not used: {e}");
+                None
+            }
+        });
+    let (file, source) = match found {
+        Some(found) => found,
+        None if settings.game_lights => {
+            let own = LightsFile::from_track(track, name);
+            if !own.left_out.is_empty() {
+                let faint = (own.left_out.iter())
+                    .filter(|(_, why)| *why == lights::LeftOut::TooFaint)
+                    .count();
+                log::info!(
+                    "Nitro: {} of {name}'s own lights left out: {} out of their sectors' reach, \
+                     {faint} too faint",
+                    own.left_out.len(),
+                    own.left_out.len() - faint
+                );
+            }
+            (own.file, "the track's own lights".to_owned())
         }
+        None => return PlacedLights::default(),
     };
-    if !file.is_for(track) {
-        log::info!(
-            "Nitro: placed lights of {} are for {}, not {track}",
-            path.display(),
-            file.track
-        );
+    if file.lights.is_empty() {
+        log::info!("Nitro: no placed lights on {name} ({source})");
         return PlacedLights::default();
     }
     let lamps: Vec<_> = (file.lights.iter())
@@ -219,9 +247,8 @@ pub(crate) fn placed_lamps<S: AssetSource>(
         })
         .collect();
     log::info!(
-        "Nitro: {} placed lights on {track} from {}",
-        lamps.len(),
-        path.display()
+        "Nitro: {} placed lights on {name} from {source}",
+        lamps.len()
     );
     PlacedLights {
         lamps,

@@ -372,6 +372,13 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      niveaux, ajout sous le HUD). Essayé en course sur Beltane (halo visible dans le tunnel,
      image inchangée dehors) ; +0,33 à +0,39 ms par image en 1440p. Non testé : écran partagé,
      autres pistes, Linux. Installé pour essai dans `H:\POD_RUST\POD-Nitro-rt`.
+     Lampes du jeu sur toutes les pistes (18/12/2026, `feature/nitro-lights-all`, étude §5.4) :
+     sans fichier, une piste prend les lampes de son fichier du jeu (`[lighting] game_lights`,
+     vrai), réglées comme Beltane pour les cônes, adoucies pour les grandes sphères ; écartées :
+     celles copiées d'une autre piste (hors de portée de leur secteur) et les trop faibles.
+     `file` accepte un dossier ; `nitro-pack lights --all`. 7 pistes de POD Gold sur 29 gardent
+     des lampes ; essayé sur Zed, Galleria, Roc, Bank, Sewer : effet discret à nul hors de
+     Beltane. Suite utile : lampes posées à la main (phase 4) ou devinées depuis les textures.
   13. étincelles et débris des chocs (16/12/2026, `claude/nitro-sparks-149084` sur
      `feature/nitro-essai`, roadmap §3 première partie) : contacts exposés en lecture seule par
      `open-pod-physics::touch` (`Car::wall_touches` après le tick, `car_touch` avant
