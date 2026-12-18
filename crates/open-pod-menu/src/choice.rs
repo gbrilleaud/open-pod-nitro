@@ -35,7 +35,7 @@ pub struct CarChoice {
     pub name: String,
     /// Its file stem: `AV1`.
     pub file: String,
-    /// The sprite id its preview's pictures count from: the big picture, then the small dim
+    /// The sprite id its preview's images count from: the big image, then the small dim
     /// and bright ones (`MIMG\<car>.IMG`). It goes where the car goes.
     pub preview: i32,
     /// The settings of its file: what Default restores (`AS_MODELE_DEFAUT`).
@@ -81,7 +81,7 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// The intro at start (`PlayIntroAtStart`).
     pub intro: Intro,
-    /// The texts', pictures' and films' language (`Language`, set by the installer).
+    /// The texts', images' and films' language (`Language`, set by the installer).
     pub language: Language,
     /// The track last taken by the track menu's OK, by file stem (`Player1DefaultCircuit`).
     pub track: Option<String>,

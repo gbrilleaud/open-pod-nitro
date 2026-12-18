@@ -297,7 +297,7 @@ fn alderon_matches_the_python_reference() {
 }
 
 /// The front end's files: 37 menus with 806 options, three fonts, every listed track and car with a
-/// file and a preview, every menu's pictures.
+/// file and a preview, every menu's images.
 #[test]
 fn menu_files_load() {
     let Some(root) = data_dir() else { return };

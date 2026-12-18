@@ -48,8 +48,8 @@ pub(crate) const FUNCTIONS: [Function; 5] = [
     Function::GraphicsBack,
 ];
 
-/// Pictures borrowed from other screens, as (menu, its picture, the sprite id here).
-pub const BORROWED_PICTURES: [(i32, i32, i32); 10] = [
+/// Images borrowed from other screens, as (menu, its image, the sprite id here).
+pub const BORROWED_IMAGES: [(i32, i32, i32); 10] = [
     (
         MenuId::Options.id(),
         OPTIONS_SCREEN,
@@ -67,11 +67,11 @@ pub const BORROWED_PICTURES: [(i32, i32, i32); 10] = [
 ];
 /// The pause menu's background (its id in the file): the bare plate.
 const SCREEN_PLATE: i32 = 0;
-/// The bare plate, for screens drawn on it whose own pictures are loaded (the connection
+/// The bare plate, for screens drawn on it whose own images are loaded (the connection
 /// screen's).
 pub(crate) const PLATE: i32 = BORROWED + SCREEN_BASE + SCREEN_PLATE;
 /// Menu 10's screen, borrowed.
-pub(crate) const OPTIONS_PICTURE: i32 = BORROWED + OPTIONS_SCREEN;
+pub(crate) const OPTIONS_IMAGE: i32 = BORROWED + OPTIONS_SCREEN;
 /// Menu 13's BACK and OK, borrowed: shown, pressed.
 pub(crate) const BORROWED_BACK: [i32; 2] = [
     BORROWED + CONTROLS_BASE + BACK[0],
@@ -95,7 +95,7 @@ const OK: [i32; 2] = [83, 50];
 /// Menu 10's screen: its part makes the value field.
 const OPTIONS_SCREEN: i32 = 22;
 
-/// A picture cut in three: its ends kept, a clean strip of its middle stretched between them.
+/// An image cut in three: its ends kept, a clean strip of its middle stretched between them.
 pub(crate) struct Slices {
     pub(crate) part: Part,
     /// The ends' width.
@@ -118,7 +118,7 @@ const FIELD: Slices = Slices {
 /// The stretched strip's width.
 const STRIP: i32 = 8;
 
-/// `slices` of picture `id` filling `frame`, its height scaled to the frame's.
+/// `slices` of image `id` filling `frame`, its height scaled to the frame's.
 pub(crate) fn sliced(id: i32, slices: &Slices, frame: &Frame) -> [SpriteDraw; 3] {
     let Slices { part, end, strip } = *slices;
     let (width, height) = (frame.right - frame.left, frame.bottom - frame.top);
@@ -142,7 +142,7 @@ pub(crate) fn sliced(id: i32, slices: &Slices, frame: &Frame) -> [SpriteDraw; 3]
     ]
 }
 
-/// `part` of picture `id` filling `frame`: its corners kept, its edges and middle stretched.
+/// `part` of image `id` filling `frame`: its corners kept, its edges and middle stretched.
 ///
 /// ```text
 ///  ┌c┬───────┬c┐
@@ -429,7 +429,7 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
         ),
         (OK_FRAME, OK, Function::GraphicsOk.id(), (MORE_OPTION, back)),
     ] {
-        let picture = |id: i32| BORROWED + CONTROLS_BASE + id;
+        let image = |id: i32| BORROWED + CONTROLS_BASE + id;
         options.push(MenuOption {
             frame,
             label: label("", Align::Left),
@@ -444,7 +444,7 @@ fn rows_menu(background: i32, sound: i32) -> Menu {
             repeats: false,
             state: OptionState::Selectable,
             kind: OptionKind::Image {
-                images: [picture(images[0]), picture(images[0]), picture(images[1])],
+                images: [image(images[0]), image(images[0]), image(images[1])],
             },
         });
     }
@@ -469,7 +469,7 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
     front_end.add_menu(rows_menu(background, sound));
 }
 
-/// The options' pulse (menu 10), fitted to the borrowed pictures: their − and + as there; BACK and
+/// The options' pulse (menu 10), fitted to the borrowed images: their − and + as there; BACK and
 /// OK as menu 13 insets them.
 const LESS_BORDER: [i32; 4] = [1, 3, 2, 5];
 const MORE_BORDER: [i32; 4] = [0, 1, 3, 5];
@@ -489,7 +489,7 @@ pub(crate) fn border(menu: MenuId, option: usize) -> Option<crate::focus::Border
     ))
 }
 
-/// The menu whose screen file a menu's pictures come from.
+/// The menu whose screen file a menu's images come from.
 pub(crate) const fn screen(menu: MenuId) -> i32 {
     match menu {
         MenuId::Graphics => SCREEN,
@@ -638,7 +638,7 @@ impl FrontEnd {
                 kind: ModelKind::StylePreview(self.graphics.editing.style),
             }],
             MenuId::Cars if self.car_models() => vec![ModelView {
-                frame: self.option(crate::handlers::cars::PICTURE).frame,
+                frame: self.option(crate::handlers::cars::IMAGE).frame,
                 kind: ModelKind::Car(
                     self.catalog.cars[self.car].file.clone(),
                     self.finish(self.car),
@@ -928,7 +928,7 @@ mod tests {
         );
     }
 
-    /// With models, the car choice asks for the car's in its picture's place, the picture gone.
+    /// With models, the car choice asks for the car's in its image's place, the image gone.
     #[test]
     fn the_car_choice_shows_a_model() {
         let Some(mut fe) = front_end() else {
@@ -936,13 +936,13 @@ mod tests {
         };
         fe.settings.graphics.cars = CarView::Model;
         fe.enter(MenuId::Cars);
-        let picture = fe.option(crate::handlers::cars::PICTURE).frame;
+        let image = fe.option(crate::handlers::cars::IMAGE).frame;
         let preview = fe.catalog.cars[fe.car].preview;
         let frame = fe.frame();
         assert_eq!(
             fe.model_views(),
             [ModelView {
-                frame: picture,
+                frame: image,
                 kind: ModelKind::Car(
                     fe.catalog.cars[fe.car].file.clone(),
                     crate::CarFinish::Plain

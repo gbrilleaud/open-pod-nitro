@@ -87,7 +87,7 @@ fn every_car_builds_a_plausible_scene() {
     }
 }
 
-/// ALIEN's wheel side faces are squares around a round tyre picture. Their corner texel is
+/// ALIEN's wheel side faces are squares around a round tyre image. Their corner texel is
 /// black (palette index 0 / RGB565 `0`) and must stay opaque: the faces do not set the
 /// "transparent" bit. Hitting black in BV4 also pins down its 256-texel UV space.
 #[test]

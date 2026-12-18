@@ -9,8 +9,8 @@ use open_pod_formats::championship_save::ChampionshipSave;
 use open_pod_formats::common::TextureChapter;
 use open_pod_formats::dictionary::Dictionary;
 use open_pod_formats::hud::{FontFile, Layout};
+use open_pod_formats::image::MenuImage;
 use open_pod_formats::menu::MenuFile;
-use open_pod_formats::picture::Picture;
 use open_pod_formats::records::Records;
 use open_pod_formats::setup_slots::SetupSlots;
 use open_pod_formats::sound::SoundBank;
@@ -32,7 +32,7 @@ const CAR_EXTENSION: &str = "BV";
 /// A track file's extension before its variant digit: `.BL3`, `.BL4`.
 const TRACK_EXTENSION: &str = "BL";
 const SOUND_EXTENSION: &str = "MEG";
-const PICTURE_EXTENSION: &str = "IMG";
+const IMAGE_EXTENSION: &str = "IMG";
 const HUD_LAYOUT: &str = "BINARY/SCRIPTS/HABI.BIN";
 /// The eight cars of the menus and the race, in slot order. The car-swap screen rewrites it and
 /// [`BONUS_CARS`], here in the save folder.
@@ -47,7 +47,7 @@ const MENU_FONTS: &str = "BINARY/POLICES/FNT_MENU.BP3";
 /// The tracks of the menus.
 const TRACK_LIST: &str = "BINARY/SCRIPTS/CIRCUITS.BIN";
 /// Menu screens per language, previews of tracks and cars.
-const PICTURE_DIR: &str = "BINARY/MIMG";
+const IMAGE_DIR: &str = "BINARY/MIMG";
 const DICTIONARY_DIR: &str = "BINARY/DICOS";
 const RECORDS_DIR: &str = "RECORDS";
 /// A car's saved setups, `<car>.prb` (category 10).
@@ -596,25 +596,25 @@ impl<S: AssetSource> GameData<S> {
             .map_err(|source| DataError::Io { path, source })
     }
 
-    /// The pictures of a menu screen, by menu id; `None` if the menu has none.
+    /// The images of a menu screen, by menu id; `None` if the menu has none.
     pub fn load_menu_screen(
         &self,
         language: Language,
         menu: i32,
-    ) -> Result<Option<Vec<Picture>>, DataError> {
+    ) -> Result<Option<Vec<MenuImage>>, DataError> {
         let language = self.available_language(language);
-        self.pictures(&format!(
-            "{PICTURE_DIR}/{}/{menu}.{PICTURE_EXTENSION}",
+        self.images(&format!(
+            "{IMAGE_DIR}/{}/{menu}.{IMAGE_EXTENSION}",
             language.folder()
         ))
     }
 
-    /// The preview pictures of a track or car, by file stem; `None` if it has none.
-    pub fn load_preview(&self, name: &str) -> Result<Option<Vec<Picture>>, DataError> {
-        self.pictures(&format!("{PICTURE_DIR}/{name}.{PICTURE_EXTENSION}"))
+    /// The preview images of a track or car, by file stem; `None` if it has none.
+    pub fn load_preview(&self, name: &str) -> Result<Option<Vec<MenuImage>>, DataError> {
+        self.images(&format!("{IMAGE_DIR}/{name}.{IMAGE_EXTENSION}"))
     }
 
-    fn pictures(&self, path: &str) -> Result<Option<Vec<Picture>>, DataError> {
+    fn images(&self, path: &str) -> Result<Option<Vec<MenuImage>>, DataError> {
         let data = match self.source.read(path) {
             Ok(data) => data,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -625,7 +625,7 @@ impl<S: AssetSource> GameData<S> {
                 });
             }
         };
-        open_pod_formats::picture::parse(&data)
+        open_pod_formats::image::parse(&data)
             .map(Some)
             .map_err(|source| DataError::Format {
                 path: path.to_owned(),

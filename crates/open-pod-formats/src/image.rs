@@ -12,14 +12,14 @@ use open_pod_pbdf::Reader;
 
 use crate::{FormatError, Result};
 
-/// The palette number of 16-bit pictures.
+/// The palette number of 16-bit images.
 const DIRECT: u16 = 65_535;
 const PALETTE_SIZE: usize = 256;
 const IMAGE_SIZE: usize = 16;
 
-/// A picture: its sprite id and its pixels.
+/// An image: its sprite id and its pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Picture {
+pub struct MenuImage {
     /// Its id: the slot it fills in the game's sprite table, before any base.
     pub id: u16,
     /// Width in pixels.
@@ -30,8 +30,8 @@ pub struct Picture {
     pub pixels: Vec<[u8; 3]>,
 }
 
-/// Parses a file of pictures.
-pub fn parse(bytes: &[u8]) -> Result<Vec<Picture>> {
+/// Parses a file of images.
+pub fn parse(bytes: &[u8]) -> Result<Vec<MenuImage>> {
     let mut r = Reader::new(bytes);
     let count = r.count(IMAGE_SIZE)?;
     let data_size = usize::try_from(r.i32()?).map_err(|_| FormatError::invalid("data size", -1))?;
@@ -43,8 +43,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Picture>> {
             let height = usize::from(r.u16()?);
             let id = r.u16()?;
             r.skip(2)?;
-            let offset = usize::try_from(r.i32()?)
-                .map_err(|_| FormatError::invalid("picture offset", -1))?;
+            let offset =
+                usize::try_from(r.i32()?).map_err(|_| FormatError::invalid("image offset", -1))?;
             let palette = r.u16()?;
             r.skip(2)?;
             Ok((width, height, id, offset, palette))
@@ -65,7 +65,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Picture>> {
             let pixels = if palette == DIRECT {
                 let bytes = data
                     .get(offset..offset + width * height * 2)
-                    .ok_or_else(|| FormatError::invalid("picture data", id))?;
+                    .ok_or_else(|| FormatError::invalid("image data", id))?;
                 bytes
                     .as_chunks::<2>()
                     .0
@@ -75,14 +75,14 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Picture>> {
             } else {
                 let colors = palettes
                     .get(usize::from(palette))
-                    .ok_or_else(|| FormatError::invalid("picture palette", palette))?;
+                    .ok_or_else(|| FormatError::invalid("image palette", palette))?;
                 data.get(offset..offset + width * height)
-                    .ok_or_else(|| FormatError::invalid("picture data", id))?
+                    .ok_or_else(|| FormatError::invalid("image data", id))?
                     .iter()
                     .map(|&index| colors[usize::from(index)])
                     .collect()
             };
-            Ok(Picture {
+            Ok(MenuImage {
                 id,
                 width,
                 height,
@@ -108,7 +108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_palettised_and_direct_pictures() {
+    fn reads_palettised_and_direct_images() {
         let mut w = Writer::new();
         w.i32(2).i32(2 + 2).i32(1);
         w.u16(2).u16(1).u16(6).u16(0).i32(0).u16(0).u16(0);
@@ -120,9 +120,9 @@ mod tests {
         }
         w.bytes(&[1, 0]).u16(992); // red, black; green
 
-        let pictures = parse(&w.into_bytes()).unwrap();
-        assert_eq!(pictures[0].id, 6);
-        assert_eq!(pictures[0].pixels, [[255, 0, 0], [0, 0, 0]]);
-        assert_eq!((pictures[1].id, pictures[1].pixels[0]), (281, [0, 255, 0]));
+        let images = parse(&w.into_bytes()).unwrap();
+        assert_eq!(images[0].id, 6);
+        assert_eq!(images[0].pixels, [[255, 0, 0], [0, 0, 0]]);
+        assert_eq!((images[1].id, images[1].pixels[0]), (281, [0, 255, 0]));
     }
 }

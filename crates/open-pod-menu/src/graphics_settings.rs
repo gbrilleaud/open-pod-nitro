@@ -185,7 +185,7 @@ impl AssetGroups {
 /// What the car choice shows of a car.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CarView {
-    /// The car's picture.
+    /// The car's image.
     Portrait,
     /// Its model, turning.
     #[default]
@@ -205,7 +205,7 @@ pub struct GraphicsSettings {
     pub frame_rate: FrameRate,
     /// The races' assets and look.
     pub style: Style,
-    /// The car choice's picture.
+    /// The car choice's image.
     pub cars: CarView,
 }
 

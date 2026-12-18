@@ -36,7 +36,7 @@ const MOST_COUNTDOWN: u8 = 100;
 const COUNTDOWN_FONT: FontId = FontId(2);
 const COUNTDOWN_AT: (i32, i32) = (124, 399);
 
-/// The team boxes' variables (19–26) and their pictures' numbers (0 none, 1–4).
+/// The team boxes' variables (19–26) and their images' numbers (0 none, 1–4).
 const TEAM_POLY: usize = 19;
 
 /// The host's row: its ready box is M.
@@ -615,7 +615,7 @@ impl FrontEnd {
     }
 
     /// `MJ_NOM_COMMUNICATION` (118): a name chosen as a recipient, or not. The host's M ticked (its
-    /// ready box, option 53: pictures M and X), another machine's name is thrown out instead; M
+    /// ready box, option 53: images M and X), another machine's name is thrown out instead; M
     /// clears and takes the focus.
     pub(crate) fn click_name(&mut self, row: usize) {
         let own = self.net.room.mine.contains(&(row as u8));

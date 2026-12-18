@@ -240,7 +240,7 @@ const LAP_DIFFERENCE_RISE: (i32, i32) = (8, -4);
 const SECTOR_DIFFERENCE_RISE: (i32, i32) = (12, 0);
 const TOTAL_DIFFERENCE_RISE: i32 = 4;
 
-/// The `LAP n` digits of the ghost page, pictures 3–5 of its screen, drawn over the background's in
+/// The `LAP n` digits of the ghost page, images 3–5 of its screen, drawn over the background's in
 /// the lap rows, the chosen lap's first. Places matched on the background.
 pub(crate) const LAP_DIGITS: [i32; 3] = [3, 4, 5];
 pub(crate) const LAP_DIGIT_PLACES: [(i32, i32); 3] = [(188, 73), (189, 271), (189, 308)];

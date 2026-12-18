@@ -284,7 +284,7 @@ pub struct Panorama {
     pub tan_start: f32,
     /// Tangent of the upper band elevation.
     pub tan_end: f32,
-    /// How the page stores the picture.
+    /// How the page stores the image.
     pub layout: PanoramaLayout,
 }
 
@@ -306,7 +306,7 @@ impl Panorama {
             return None;
         }
         // u = ((angle + π)·131_072/π + 131_072)/2 + 512. The span word is u >> 1, the filler
-        // The filler addresses word >> 8 << 8 | (word & 192) | h. So one picture spans one turn.
+        // The filler addresses word >> 8 << 8 | (word & 192) | h. So one image spans one turn.
         let turn = (angle + std::f32::consts::PI) / std::f32::consts::PI;
         let u = (f32::midpoint(turn * PANORAMA_HALF_TURN, PANORAMA_HALF_TURN) + PANORAMA_U_OFFSET)
             as i64;
@@ -715,7 +715,7 @@ mod tests {
 
     #[test]
     fn bl4_panorama_is_four_upright_strips() {
-        // BL4 stores the same picture upright: strip k holds the k-th quarter of the turn,
+        // BL4 stores the same image upright: strip k holds the k-th quarter of the turn,
         // 64 texels high with the band's top at the strip's top.
         let pano = Panorama {
             layout: PanoramaLayout::Strips,
@@ -733,7 +733,7 @@ mod tests {
         assert_eq!(pano.texel(0.0, -0.1), None);
         assert_eq!(pano.texel(0.0, 0.6), None);
         let y = pano.texel(0.0, 0.0).unwrap().1;
-        // The picture spans one turn: opposite directions show different rows.
+        // The image spans one turn: opposite directions show different rows.
         assert_ne!(pano.texel(std::f32::consts::PI - 0.01, 0.0).unwrap().1, y);
         assert_eq!(pano.texel(std::f32::consts::TAU, 0.0).unwrap().1, y);
     }

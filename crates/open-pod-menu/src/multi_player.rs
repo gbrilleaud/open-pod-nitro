@@ -61,7 +61,7 @@ mod options {
 }
 
 /// *Port:* the screen's own background has every connection painted on, the inert ones too;
-/// it is drawn on the graphics screen's bare plate instead, with the buttons' own pictures,
+/// it is drawn on the graphics screen's bare plate instead, with the buttons' own images,
 /// the controls screen's BACK and OK, and Options' volume box as the port's field.
 mod layout {
     use open_pod_formats::menu::Frame;
@@ -69,7 +69,7 @@ mod layout {
     use crate::graphics::Slices;
     use open_pod_frame::{Part, SpriteDraw};
 
-    /// SPLIT, NETWORK, INTERNET: their pictures' size, a step apart, centred on the screen.
+    /// SPLIT, NETWORK, INTERNET: their images' size, a step apart, centred on the screen.
     const BUTTON: (i32, i32) = (100, 33);
     const STEP: i32 = 50;
     /// As OK's right inset.
@@ -122,7 +122,7 @@ mod layout {
 
     /// The port's field.
     pub(super) fn field() -> [SpriteDraw; 3] {
-        crate::graphics::sliced(crate::graphics::OPTIONS_PICTURE, &FIELD, &FIELD_FRAME)
+        crate::graphics::sliced(crate::graphics::OPTIONS_IMAGE, &FIELD, &FIELD_FRAME)
     }
 }
 

@@ -114,7 +114,7 @@ const RACE_CODES: [(&str, Code); 8] = [
     ("MAP", Code::Map),
     ("LABEL", Code::Labels),
 ];
-/// The menus' codes. The original's `BIGVIDEO` (no picture change on 3dfx), `DEBUG` (empty),
+/// The menus' codes. The original's `BIGVIDEO` (no image change on 3dfx), `DEBUG` (empty),
 /// `GAMA`, `DUPLEX`, `BOUGIE` and `MIPMAP` (3dfx hardware) are not in.
 const MENU_CODES: [(&str, Code); 5] = [
     ("ROCKET", Code::Rocket),

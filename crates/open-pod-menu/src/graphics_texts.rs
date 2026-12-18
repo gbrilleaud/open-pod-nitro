@@ -12,7 +12,7 @@ use crate::{Resolution, Split};
 pub(crate) struct Words {
     /// The screen's title.
     pub(crate) graphics: &'static str,
-    /// The connection screen's title (menu 53): main menu's button's words (picture 280).
+    /// The connection screen's title (menu 53): main menu's button's words (image 280).
     pub(crate) multi_player: &'static str,
     /// The rows: mode, resolution, V-Sync, FPS limit, style, split, car choice.
     pub(crate) rows: [&'static str; 7],

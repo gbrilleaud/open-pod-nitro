@@ -44,11 +44,11 @@ mod options {
     pub(super) const SLOTS: std::ops::Range<usize> = 5..13;
 }
 
-/// A car's small pictures, after its big one in the preview file (`MIMG\<car>.IMG`).
+/// A car's small images, after its big one in the preview file (`MIMG\<car>.IMG`).
 const DIM: i32 = 1;
 const BRIGHT: i32 = 2;
-/// The bonus car's bright picture, drawn each frame at this top-left corner.
-const BONUS_PICTURE: (i32, i32) = (260, 330);
+/// The bonus car's bright image, drawn each frame at this top-left corner.
+const BONUS_IMAGE: (i32, i32) = (260, 330);
 
 /// The screen's state.
 #[derive(Clone, Debug, Default)]
@@ -91,7 +91,7 @@ impl FrontEnd {
         self.car_swap.before = files(&self.catalog.cars);
         for slot in 0..self.slot_count() {
             let preview = self.catalog.cars[slot].preview;
-            self.set_slot_pictures(slot, pictures(preview, [DIM, BRIGHT, BRIGHT]));
+            self.set_slot_images(slot, images(preview, [DIM, BRIGHT, BRIGHT]));
         }
 
         if self.catalog.bonus_cars.is_empty() {
@@ -116,7 +116,7 @@ impl FrontEnd {
     fn choose_car_slot(&mut self) {
         if let Some(chosen) = self.car_swap.chosen {
             let preview = self.catalog.cars[chosen].preview;
-            self.set_slot_pictures(chosen, pictures(preview, [DIM, BRIGHT, DIM]));
+            self.set_slot_images(chosen, images(preview, [DIM, BRIGHT, DIM]));
         }
         let Some(slot) = self.focus.checked_sub(options::SLOTS.start) else {
             return;
@@ -129,7 +129,7 @@ impl FrontEnd {
         self.car_swap.chosen = Some(slot);
         self.set_state(options::REPLACE, OptionState::Selectable);
         let preview = self.catalog.cars[slot].preview;
-        self.set_slot_pictures(slot, pictures(preview, [DIM, DIM, BRIGHT]));
+        self.set_slot_images(slot, images(preview, [DIM, DIM, BRIGHT]));
     }
 
     /// `NLC_FLECHE_GAUCHE` / `DROITE`: the previous or next bonus car, wrapping.
@@ -150,7 +150,7 @@ impl FrontEnd {
             &mut self.catalog.bonus_cars[bonus],
         );
         let preview = self.catalog.cars[slot].preview;
-        self.set_slot_pictures(slot, pictures(preview, [DIM, BRIGHT, DIM]));
+        self.set_slot_images(slot, images(preview, [DIM, BRIGHT, DIM]));
         self.set_state(options::REPLACE, OptionState::Hidden);
         self.set_state(options::RESET, OptionState::Selectable);
     }
@@ -172,16 +172,16 @@ impl FrontEnd {
         };
         let bonus = pool.iter().filter(|car| !shipped(car)).cloned().collect();
 
-        let pictures: Vec<[i32; 3]> = (0..self.slot_count())
-            .map(|slot| self.slot_pictures(slot))
+        let images: Vec<[i32; 3]> = (0..self.slot_count())
+            .map(|slot| self.slot_images(slot))
             .collect();
         let old: Vec<i32> = self.catalog.cars.iter().map(|car| car.preview).collect();
         self.catalog.cars = race;
         self.catalog.bonus_cars = bonus;
-        // The slots keep how they show, with their new car's pictures.
-        for (slot, images) in pictures.into_iter().enumerate() {
+        // The slots keep how they show, with their new car's images.
+        for (slot, images) in images.into_iter().enumerate() {
             let preview = self.catalog.cars[slot].preview;
-            self.set_slot_pictures(slot, images.map(|id| id - old[slot] + preview));
+            self.set_slot_images(slot, images.map(|id| id - old[slot] + preview));
         }
         self.car_swap.bonus = 0;
         self.set_state(options::RESET, OptionState::Hidden);
@@ -215,12 +215,12 @@ impl FrontEnd {
         self.car_swap.left.take()
     }
 
-    /// The bonus car's picture.
-    pub(crate) fn bonus_picture(&self, menu: MenuId) -> Option<SpriteDraw> {
+    /// The bonus car's image.
+    pub(crate) fn bonus_image(&self, menu: MenuId) -> Option<SpriteDraw> {
         let car = (menu == MenuId::CarSwap)
             .then(|| self.catalog.bonus_cars.get(self.car_swap.bonus))
             .flatten()?;
-        let (x, y) = BONUS_PICTURE;
+        let (x, y) = BONUS_IMAGE;
         Some(SpriteDraw {
             id: car.preview + BRIGHT,
             x,
@@ -249,15 +249,15 @@ impl FrontEnd {
         self.catalog.cars.len().min(options::SLOTS.len())
     }
 
-    fn slot_pictures(&self, slot: usize) -> [i32; 3] {
+    fn slot_images(&self, slot: usize) -> [i32; 3] {
         match self.option(options::SLOTS.start + slot).kind {
             OptionKind::Image { images } => images,
             _ => [0; 3],
         }
     }
 
-    /// A slot's pictures: unlit when disabled, unlit, pressed (type 9).
-    fn set_slot_pictures(&mut self, slot: usize, images: [i32; 3]) {
+    /// A slot's images: unlit when disabled, unlit, pressed (type 9).
+    fn set_slot_images(&mut self, slot: usize, images: [i32; 3]) {
         self.option_mut(options::SLOTS.start + slot).kind = OptionKind::Image { images };
     }
 }
@@ -266,7 +266,7 @@ fn files(cars: &[CarChoice]) -> Vec<String> {
     cars.iter().map(|car| car.file.clone()).collect()
 }
 
-/// A slot's pictures: its car's, by their places in the preview (`DIM`, `BRIGHT`).
-fn pictures(preview: i32, places: [i32; 3]) -> [i32; 3] {
+/// A slot's images: its car's, by their places in the preview (`DIM`, `BRIGHT`).
+fn images(preview: i32, places: [i32; 3]) -> [i32; 3] {
     places.map(|place| preview + place)
 }

@@ -13,7 +13,7 @@ use crate::{focus, graph, results};
 use open_pod_formats::menu::OptionState;
 
 /// The car menu's texts: font 2, the setup values in their boxes, the car's name over the
-/// picture, the player's name in the Players box.
+/// image, the player's name in the Players box.
 const CAR_FONT: FontId = FontId(2);
 const VALUE_BOXES: [Frame; 5] = [
     Frame {
@@ -59,7 +59,7 @@ const CURSOR_ROOM: usize = 32;
 const LABEL_MARGIN: i32 = 5;
 
 impl FrontEnd {
-    /// The frame to draw. Poly buttons keep the picture they last showed, as the game stores it in
+    /// The frame to draw. Poly buttons keep the image they last showed, as the game stores it in
     /// the option.
     pub fn frame(&mut self) -> MenuFrame {
         if self.help == crate::help::Help::Shown {
@@ -96,12 +96,11 @@ impl FrontEnd {
                 part: None,
                 size: None,
             };
-            let picture = self.option_picture(index, light);
-            // With models, the car's model stands in its picture's place.
-            let model = menu == MenuId::Cars
-                && index == crate::handlers::cars::PICTURE
-                && self.car_models();
-            if let Some(id) = picture.filter(|&id| id >= 0 && !model) {
+            let image = self.option_image(index, light);
+            // With models, the car's model stands in its image's place.
+            let model =
+                menu == MenuId::Cars && index == crate::handlers::cars::IMAGE && self.car_models();
+            if let Some(id) = image.filter(|&id| id >= 0 && !model) {
                 frame.sprites.push(at(id));
             }
 
@@ -135,12 +134,12 @@ impl FrontEnd {
         frame
     }
 
-    /// The picture an option shows, by its kind, state and light; `None` for none.
-    fn option_picture(&self, index: usize, light: Light) -> Option<i32> {
+    /// The image an option shows, by its kind, state and light; `None` for none.
+    fn option_image(&self, index: usize, light: Light) -> Option<i32> {
         let option = self.option(index);
         let lit = light == Light::Lit;
         match &option.kind {
-            OptionKind::Image { images } => image_picture(*images, option.state, light),
+            OptionKind::Image { images } => button_image(*images, option.state, light),
             OptionKind::SubMenuImage { images, .. } => {
                 if option.state == OptionState::Checked {
                     lit.then_some(images[1])
@@ -190,7 +189,7 @@ impl FrontEnd {
             frame.spans.extend(page.spans);
         }
         frame.sprites.extend(self.ghost_lap_digits(menu));
-        frame.sprites.extend(self.bonus_picture(menu));
+        frame.sprites.extend(self.bonus_image(menu));
         frame.texts.extend(self.track_menu_title(menu));
         frame.texts.extend(self.track_info_texts(menu));
         frame.texts.extend(self.records_texts(menu));
@@ -302,7 +301,7 @@ impl FrontEnd {
         })
     }
 
-    /// A poly button's picture: its value's, or with the light the next value's when the value ends
+    /// A poly button's image: its value's, or with the light the next value's when the value ends
     /// in 0.
     fn update_poly(&mut self, index: usize) {
         let OptionKind::Poly(poly) = &self.option(index).kind else {
@@ -320,7 +319,7 @@ impl FrontEnd {
             .filter(|_| value % 10 == 0)
             .map(|v| (v.value, v.image));
         let own = poly.values[at].image;
-        let picture = if index == self.focus {
+        let image = if index == self.focus {
             match state {
                 OptionState::Selectable => Some(match next {
                     Some((next_value, image)) if lit && next_value == value + 1 => image,
@@ -333,10 +332,10 @@ impl FrontEnd {
         } else {
             Some(own)
         };
-        if let Some(picture) = picture
+        if let Some(image) = image
             && let OptionKind::Poly(poly) = &mut self.option_mut(index).kind
         {
-            poly.default_image = picture;
+            poly.default_image = image;
         }
     }
 }
@@ -359,9 +358,9 @@ enum Light {
     Unlit,
 }
 
-/// An image button's picture by state and light: shown only its first; disabled first or
+/// An image button's image by state and light: shown only its first; disabled first or
 /// second; selectable second or third; pressed third when lit.
-fn image_picture(images: [i32; 3], state: OptionState, light: Light) -> Option<i32> {
+fn button_image(images: [i32; 3], state: OptionState, light: Light) -> Option<i32> {
     use OptionState::{Checked, Disabled, Selectable, Shown};
     let lit = light == Light::Lit;
     match (state, lit) {

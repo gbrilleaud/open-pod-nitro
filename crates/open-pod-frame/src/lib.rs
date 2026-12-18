@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What the front end draws, without a renderer: a menu frame's pictures, tinted rectangles,
+//! What the front end draws, without a renderer: a menu frame's images, tinted rectangles,
 //! texts and pixel rows on the 640×480 screen, and how split screen shares the window. The
 //! menus produce these; a renderer draws them.
 
 use open_pod_hud::{FontId, TextSize};
 
-/// A picture at its top-left corner.
+/// An image at its top-left corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpriteDraw {
     /// Its sprite id.
@@ -16,13 +16,13 @@ pub struct SpriteDraw {
     pub y: i32,
     /// Drawn as is, or flipped left to right.
     pub mirror: SpriteMirror,
-    /// Only this part of the picture, at `(x, y)`; the whole picture when `None`.
+    /// Only this part of the image, at `(x, y)`; the whole image when `None`.
     pub part: Option<Part>,
     /// Scaled to this width and height; as large as the part when `None`.
     pub size: Option<(i32, i32)>,
 }
 
-/// A rectangle of a picture, in its pixels as stored (before any flip).
+/// A rectangle of an image, in its pixels as stored (before any flip).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part {
     /// Left edge.
@@ -35,7 +35,7 @@ pub struct Part {
     pub height: i32,
 }
 
-/// Whether a picture is flipped: the track menu's preview of a mirrored track is.
+/// Whether an image is flipped: the track menu's preview of a mirrored track is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SpriteMirror {
     /// As is.
@@ -93,11 +93,11 @@ pub struct Tint {
 /// A frame of the front end, drawn in this order: sprites, tints, texts, spans, cursor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenuFrame {
-    /// The menu: its screen file holds the pictures.
+    /// The menu: its screen file holds the images.
     pub menu: i32,
-    /// The pictures, background first.
+    /// The images, background first.
     pub sprites: Vec<SpriteDraw>,
-    /// Tinted rectangles over the pictures.
+    /// Tinted rectangles over the images.
     pub tints: Vec<Tint>,
     /// The texts.
     pub texts: Vec<TextDraw>,

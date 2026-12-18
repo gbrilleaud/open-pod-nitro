@@ -11,15 +11,15 @@ use open_pod_data::{
 };
 use open_pod_formats::AssetVariant;
 use open_pod_formats::car_list::CarListEntry;
-use open_pod_formats::picture::Picture;
+use open_pod_formats::image::MenuImage;
 use open_pod_formats::records::Records;
 use open_pod_hud::HudFonts;
 use open_pod_input::{Key, Source as InputSource};
 use open_pod_menu::{
-    Action, AssetGroups, Assets, BORROWED_PICTURES, CarChoice, CarLists, Catalog, ChampionshipRace,
+    Action, AssetGroups, Assets, BORROWED_IMAGES, CarChoice, CarLists, Catalog, ChampionshipRace,
     ChampionshipRequest, Columns, ControlTexts, EditKey, FrontEnd, GhostLine, GhostTransfer,
-    LOADING_SCREEN, LoadingBar, MenuId, MenuInput, MusicPlayer, Outcome, PLAYER_PICTURE_MENU,
-    PLAYER_PICTURES, RaceChoice, RaceResults, RaceTrack, RecordCell, RecordRow, RecordsOrigin,
+    LOADING_SCREEN, LoadingBar, MenuId, MenuInput, MusicPlayer, Outcome, PLAYER_IMAGE_MENU,
+    PLAYER_IMAGES, RaceChoice, RaceResults, RaceTrack, RecordCell, RecordRow, RecordsOrigin,
     RecordsRequest, ResultTexts, Settings, SoundSettings, Start, TEST_TRACK, TrackChoice,
     TrackInfoTexts, TrackRecordsRequest, loading_done, loading_frame,
 };
@@ -41,7 +41,7 @@ use crate::{RaceMode, RaceSetup, SecondPlayer};
 const SCREEN_WIDTH: f32 = 640.0;
 const SCREEN_HEIGHT: f32 = 480.0;
 /// A track's previews take sprite ids from `627 + 3·track`, a car's from `600 + 3·slot`; a bonus
-/// car's from here, clear of every screen's (up to 504), track's and the player pictures'.
+/// car's from here, clear of every screen's (up to 504), track's and the player images'.
 /// The game loads one bonus car's at a time, at 624.
 const TRACK_PREVIEWS: i32 = 627;
 const CAR_PREVIEWS: i32 = 600;
@@ -85,7 +85,7 @@ enum LoadingShown {
     Meeting,
 }
 
-/// The front end with its pictures.
+/// The front end with its images.
 pub(crate) struct Menus {
     front_end: FrontEnd,
     gpu: GpuMenu,
@@ -140,7 +140,7 @@ struct NetworkLobby {
     seated: Option<crate::net_meet::Seated>,
 }
 
-/// Testing: the frames drawn before the screenshot, so the pictures are in.
+/// Testing: the frames drawn before the screenshot, so the images are in.
 const SCREENSHOT_FRAMES: u32 = 10;
 
 /// Plays the menus' `FIX.MEG` events without a place (source 1).
@@ -187,9 +187,9 @@ impl Menus {
             rl,
             thread,
             &font_file,
-            previews.iter().map(|(id, picture)| (*id, picture)),
+            previews.iter().map(|(id, image)| (*id, image)),
         )
-        .context("menu pictures")?;
+        .context("menu images")?;
 
         let dictionary = data.load_dictionary(language, MENU_TEXTS)?;
         let text = |key: &str| dictionary.text(RESULT_SECTION, key).to_owned();
@@ -509,7 +509,7 @@ impl Menus {
         }
     }
 
-    /// The menu's frame on the screen: its pictures, texts and 3-D views.
+    /// The menu's frame on the screen: its images, texts and 3-D views.
     fn draw_menu<S: AssetSource>(
         &mut self,
         rl: &mut RaylibHandle,
@@ -519,9 +519,9 @@ impl Menus {
         let frame = self.front_end.frame();
         let views = self.front_end.model_views();
         if self.gpu.screen() != Some(frame.menu)
-            && let Some(pictures) = data.load_menu_screen(self.language, frame.menu)?
+            && let Some(images) = data.load_menu_screen(self.language, frame.menu)?
         {
-            self.gpu.set_screen(rl, thread, frame.menu, &pictures)?;
+            self.gpu.set_screen(rl, thread, frame.menu, &images)?;
         }
         let style = self.front_end.settings().graphics.style;
         self.views.prepare(rl, thread, data, &views, style);
@@ -629,17 +629,17 @@ impl Menus {
         save_settings(data, &self.saved);
     }
 
-    /// Shows the loading screen: its picture, the bar empty.
+    /// Shows the loading screen: its image, the bar empty.
     pub(crate) fn open_loading<S: AssetSource>(
         &mut self,
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         data: &GameData<S>,
     ) -> Result<Loading> {
-        let pictures = data
+        let images = data
             .load_preview(&LOADING_SCREEN.to_string())?
-            .context("no loading picture")?;
-        self.gpu.set_screen(rl, thread, LOADING_SCREEN, &pictures)?;
+            .context("no loading image")?;
+        self.gpu.set_screen(rl, thread, LOADING_SCREEN, &images)?;
         let language = self.front_end.settings().language;
         let waiting = data
             .load_dictionary(language, open_pod_data::GAME_TEXTS)?
@@ -1298,43 +1298,43 @@ fn holds<'a>(list: &[String], mut files: impl Iterator<Item = &'a String>) -> bo
     files.all(|file| list.iter().any(|id| id.eq_ignore_ascii_case(file)))
 }
 
-/// The pictures the menus show besides their screens': every track's and car's preview, and
-/// menu 11's player pictures, which the controls screen borrows.
+/// The images the menus show besides their screens': every track's and car's preview, and
+/// menu 11's player images, which the controls screen borrows.
 fn previews<S: AssetSource>(
     data: &GameData<S>,
     catalog: &Catalog,
     language: Language,
-) -> Result<Vec<(i32, Picture)>> {
-    let mut previews: Vec<(i32, Picture)> = Vec::new();
+) -> Result<Vec<(i32, MenuImage)>> {
+    let mut previews: Vec<(i32, MenuImage)> = Vec::new();
     let tracks = (catalog.tracks.iter().enumerate())
         .map(|(index, t)| (TRACK_PREVIEWS + PREVIEW_STRIDE * index as i32, &t.file));
     let cars = (catalog.cars.iter().chain(&catalog.bonus_cars)).map(|c| (c.preview, &c.file));
     for (base, file) in tracks.chain(cars) {
-        for picture in data.load_preview(file)?.unwrap_or_default() {
-            previews.push((base + i32::from(picture.id), picture));
+        for image in data.load_preview(file)?.unwrap_or_default() {
+            previews.push((base + i32::from(image.id), image));
         }
     }
-    // The pictures the graphics screens borrow from other menus.
-    let mut menus: Vec<i32> = BORROWED_PICTURES.iter().map(|&(menu, ..)| menu).collect();
+    // The images the graphics screens borrow from other menus.
+    let mut menus: Vec<i32> = BORROWED_IMAGES.iter().map(|&(menu, ..)| menu).collect();
     menus.dedup();
     for menu in menus {
-        for picture in data.load_menu_screen(language, menu)?.unwrap_or_default() {
-            if let Some(&(.., id)) = BORROWED_PICTURES
+        for image in data.load_menu_screen(language, menu)?.unwrap_or_default() {
+            if let Some(&(.., id)) = BORROWED_IMAGES
                 .iter()
-                .find(|&&(from, file_id, _)| from == menu && file_id == i32::from(picture.id))
+                .find(|&&(from, file_id, _)| from == menu && file_id == i32::from(image.id))
             {
-                previews.push((id, picture));
+                previews.push((id, image));
             }
         }
     }
-    // Menu 11's player pictures, which the controls screen borrows.
-    let pictures = data.load_menu_screen(language, PLAYER_PICTURE_MENU)?;
-    for picture in pictures.unwrap_or_default() {
-        if let Some(&(_, id)) = PLAYER_PICTURES
+    // Menu 11's player images, which the controls screen borrows.
+    let images = data.load_menu_screen(language, PLAYER_IMAGE_MENU)?;
+    for image in images.unwrap_or_default() {
+        if let Some(&(_, id)) = PLAYER_IMAGES
             .iter()
-            .find(|&&(file_id, _)| file_id == i32::from(picture.id))
+            .find(|&&(file_id, _)| file_id == i32::from(image.id))
         {
-            previews.push((id, picture));
+            previews.push((id, image));
         }
     }
     Ok(previews)

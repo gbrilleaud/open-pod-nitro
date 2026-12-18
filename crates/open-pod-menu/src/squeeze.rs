@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The track menu preview's change (PODX3DFX): the old picture squeezed to a strip, the strip to
-//! its middle; the new one's strip widened, then the picture grown back, as a set switching
+//! The track menu preview's change (PODX3DFX): the old image squeezed to a strip, the strip to
+//! its middle; the new one's strip widened, then the image grown back, as a set switching
 //! channel.
 //!
 //! ```text
@@ -9,8 +9,8 @@
 //!  └──────────┘   to 5 high  ──────────   to under 50    (new)                 │ new  │
 //! ```
 //!
-//! A frame each: the rows' height steps by 15 (the picture sampled to it), the strip's width by 50;
-//! the picture stands centred in its 288×167 place.
+//! A frame each: the rows' height steps by 15 (the image sampled to it), the strip's width by 50;
+//! the image stands centred in its 288×167 place.
 
 use open_pod_formats::track::TrackDirection;
 
@@ -26,10 +26,10 @@ const ROW_STEP: i32 = 15;
 const COLUMN_STEP: i32 = 50;
 /// The strip's rows.
 const STRIP: i32 = 5;
-/// The new picture's strip samples its rows over 50 (`k·167/50`).
+/// The new image's strip samples its rows over 50 (`k·167/50`).
 const NEW_STRIP_SPREAD: i32 = 50;
 
-/// Squeezing the old picture or growing the new one (1, −1).
+/// Squeezing the old image or growing the new one (1, −1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Way {
     #[default]
@@ -51,23 +51,23 @@ enum Axis {
 pub(crate) struct Squeeze {
     way: Way,
     axis: Axis,
-    /// The picture's size.
+    /// The image's size.
     width: i32,
     height: i32,
-    /// The picture the rows show, and the next one.
+    /// The image the rows show, and the next one.
     shown: Option<Preview>,
     next: Option<Preview>,
     /// The source rows of the drawing's first rows, which the strip keeps.
     first_rows: [i32; STRIP as usize],
 }
 
-/// A row of a picture sampled to `height` (16.16 steps).
+/// A row of an image sampled to `height` (16.16 steps).
 fn sampled(row: i32, height: i32) -> i32 {
     ((i64::from(row) * ((i64::from(HEIGHT) << 16) / i64::from(height))) >> 16) as i32
 }
 
 impl Squeeze {
-    /// The picture at once (the menu's init).
+    /// The image at once (the menu's init).
     pub(crate) fn at_once(preview: Preview) -> Self {
         Self {
             width: WIDTH,
@@ -77,7 +77,7 @@ impl Squeeze {
         }
     }
 
-    /// The picture asked for: a change starts when it differs.
+    /// The image asked for: a change starts when it differs.
     pub(crate) fn show(&mut self, preview: Preview) {
         let target = self.next.or(self.shown);
         if target != Some(preview) {
@@ -107,7 +107,7 @@ impl Squeeze {
                 if self.width - COLUMN_STEP > 0 {
                     self.width -= COLUMN_STEP;
                 } else {
-                    // The new picture's strip.
+                    // The new image's strip.
                     self.way = Way::Growing;
                     self.shown = self.next.take().or(self.shown);
                     for (row, source) in self.first_rows.iter_mut().enumerate() {
@@ -137,12 +137,12 @@ impl Squeeze {
     pub(crate) fn sprites(
         &self,
         (left, top): (i32, i32),
-        picture: impl Fn(usize) -> i32,
+        image: impl Fn(usize) -> i32,
     ) -> Vec<SpriteDraw> {
         let Some(Preview { track, direction }) = self.shown else {
             return Vec::new();
         };
-        let id = picture(track);
+        let id = image(track);
         let mirror = match direction {
             TrackDirection::Forward => SpriteMirror::None,
             TrackDirection::Mirrored => SpriteMirror::Horizontal,
@@ -164,7 +164,7 @@ impl Squeeze {
                 part: None,
                 size: None,
             }],
-            // The picture sampled to its rows.
+            // The image sampled to its rows.
             (_, Axis::Rows) => vec![SpriteDraw {
                 id,
                 x,
@@ -173,7 +173,7 @@ impl Squeeze {
                 part: Some(whole),
                 size: Some((self.width, self.height)),
             }],
-            // The strip: a row of the picture each, to the width.
+            // The strip: a row of the image each, to the width.
             (_, Axis::Columns) => (self.first_rows.iter().enumerate())
                 .map(|(row, &source)| SpriteDraw {
                     id,
@@ -247,13 +247,13 @@ mod tests {
         }
     }
 
-    /// Rows down by 15 to under 16, a strip of 5; columns down by 50; the new picture's strip
-    /// out again, then its rows: 35 frames, the new picture still and whole.
+    /// Rows down by 15 to under 16, a strip of 5; columns down by 50; the new image's strip
+    /// out again, then its rows: 35 frames, the new image still and whole.
     #[test]
     fn a_change_squeezes_out_and_grows_in() {
         let mut squeeze = Squeeze::at_once(preview(1));
         squeeze.show(preview(1));
-        assert!(!squeeze.moving(), "the same picture");
+        assert!(!squeeze.moving(), "the same image");
         squeeze.show(preview(4));
         let mut sizes = Vec::new();
         while squeeze.moving() {

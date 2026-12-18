@@ -99,7 +99,7 @@ impl FrontEnd {
             Code::Save if menu == MenuId::Standings => {
                 self.set_state(crate::championship::SAVE_OPTION, OptionState::Selectable);
             }
-            // *Port:* the original sets the button's picture only, so it can be chosen from the
+            // *Port:* the original sets the button's image only, so it can be chosen from the
             // screen's next visit; here the track menu's mirror button and the lobby's REVERSE
             // at once.
             Code::Mirrored => {

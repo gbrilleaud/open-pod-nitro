@@ -136,7 +136,7 @@ uniform int extended;
 out vec4 finalColor;
 const float PI = 3.14159265;
 const float LAST_ROW = 63.0;
-// Extended: band rows over which the picture's edges fade into the sky.
+// Extended: band rows over which the image's edges fade into the sky.
 const float EDGE_FADE = 6.0;
 // Page texel of position p along the horizon and height h, wrapped along the horizon.
 // BL3: row p / 4, column p % 4, height along x from the lower edge.

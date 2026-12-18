@@ -277,11 +277,11 @@ impl FrontEnd {
             let checkbox = self.option_mut(BOXES[slot]);
             checkbox.state = box_state;
             if let OptionKind::CheckBox {
-                images: pictures,
+                images: shown_images,
                 checked,
             } = &mut checkbox.kind
             {
-                *pictures = images;
+                *shown_images = images;
                 *checked = picked;
             }
         }

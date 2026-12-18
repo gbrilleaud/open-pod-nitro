@@ -586,7 +586,7 @@ fn options_set_the_music_volume() {
     assert_eq!(volumes(&fe), (100, 100));
 }
 
-/// Stereo and the intro toggle by their pictures; Dolby's boxes check one or the other.
+/// Stereo and the intro toggle by their images; Dolby's boxes check one or the other.
 #[test]
 fn options_toggle_stereo_dolby_and_intro() {
     const INTRO: usize = 6;
@@ -641,7 +641,7 @@ fn keys_walk_the_links() {
 }
 
 #[test]
-fn the_main_menu_shows_its_pictures() {
+fn the_main_menu_shows_its_images() {
     let Some((mut fe, _)) = front_end() else {
         return;
     };
@@ -655,7 +655,7 @@ fn the_main_menu_shows_its_pictures() {
     assert!(ids.contains(&361));
 }
 
-/// F1 shows the help screen, `61.IMG`'s one picture, while a menu key stays down; let go, the menu
+/// F1 shows the help screen, `61.IMG`'s one image, while a menu key stays down; let go, the menu
 /// is back as it was.
 #[test]
 fn f1_shows_the_help_while_held() {
@@ -712,7 +712,7 @@ fn focus_frame_and_glove() {
     assert_eq!((glove.x, glove.y, glove.text.as_str()), (300, 340, "#"));
 }
 
-/// The pressed picture shows only while the button is held, never on hover; the option runs when it
+/// The pressed image shows only while the button is held, never on hover; the option runs when it
 /// is let go.
 #[test]
 fn buttons_press_while_held_and_run_on_release() {
@@ -1330,7 +1330,7 @@ fn free_practice_shows_its_pages_then_the_main_menu() {
     for text in ["14\"00", "L2", "00'59\"00"] {
         assert!(texts.iter().any(|t| t == text), "{text} not in {texts:?}");
     }
-    // Page 0 on the grid, picture 0; pages 10 and 100 on the statistics, picture 3.
+    // Page 0 on the grid, image 0; pages 10 and 100 on the statistics, image 3.
     let background = |fe: &mut FrontEnd| fe.frame().sprites[0].id;
     assert_eq!(background(&mut fe), 0);
     click(&mut fe, &menus, OK);
@@ -1345,8 +1345,8 @@ fn free_practice_shows_its_pages_then_the_main_menu() {
     assert_eq!(fe.menu_id(), MAIN);
 }
 
-/// Three laps' pause: option 2 quits to Time Attack's menu, pictures 14/15; asked with its warning
-/// (option 10, picture 13); YES ends the race there, without results (loop mode 7).
+/// Three laps' pause: option 2 quits to Time Attack's menu, images 14/15; asked with its warning
+/// (option 10, image 13); YES ends the race there, without results (loop mode 7).
 #[test]
 fn three_laps_pause_quits_to_time_attack() {
     const QUIT_MODE: usize = 2;
@@ -1530,7 +1530,7 @@ fn three_laps_race_no_ghosts() {
 }
 
 /// A ghost run's results, menu 5: page 0 the laps beside the ghost's and their differences, then
-/// pages 10 and 100 on the statistics picture (10), then Time Attack's menu; Continue races again.
+/// pages 10 and 100 on the statistics image (10), then Time Attack's menu; Continue races again.
 #[test]
 fn a_ghost_run_shows_its_pages_then_time_attack() {
     use ghost_options::*;
@@ -1874,7 +1874,7 @@ fn two_players_take_turns() {
     let named = |fe: &mut FrontEnd, name: &str| fe.frame().texts.iter().any(|t| t.text == name);
     time_attack_menu(&mut fe, &menus);
     click(&mut fe, &menus, THREE_LAPS);
-    // A box shows when its picture is drawn at its place.
+    // A box shows when its image is drawn at its place.
     let shown = |fe: &mut FrontEnd, option: usize| {
         let menu = menus
             .menus
@@ -2206,14 +2206,14 @@ fn a_championship_saves_after_four_races_and_loads_back() {
 
 const CONTROLS: MenuId = MenuId::Controls;
 
-/// Menu 13's rows of the six actions' sources, and its device pictures: pad, keyboard.
+/// Menu 13's rows of the six actions' sources, and its device images: pad, keyboard.
 mod controls {
     pub(super) const OPTIONS_BUTTON: usize = 5;
     pub(super) const ACCELERATE: usize = 0;
     pub(super) const BACK: usize = 6;
     pub(super) const OK: usize = 7;
-    pub(super) const PAD_PICTURE: i32 = 51;
-    pub(super) const KEYBOARD_PICTURE: i32 = 53;
+    pub(super) const PAD_IMAGE: i32 = 51;
+    pub(super) const KEYBOARD_IMAGE: i32 = 53;
 }
 
 /// The options' Controls button, on the controls screen.
@@ -2224,12 +2224,12 @@ fn controls_screen() -> Option<(FrontEnd, MenuFile)> {
     Some((fe, menus))
 }
 
-fn shows_picture(fe: &mut FrontEnd, id: i32) -> bool {
+fn shows_image(fe: &mut FrontEnd, id: i32) -> bool {
     fe.frame().sprites.iter().any(|s| s.id == id)
 }
 
 /// Options → Controls opens the controls screen at once (menu 11's device choice is left
-/// out): player 1's six sources, the keyboard's picture.
+/// out): player 1's six sources, the keyboard's image.
 #[test]
 fn the_controls_screen_shows_player_1() {
     let Some((mut fe, _)) = controls_screen() else {
@@ -2240,8 +2240,8 @@ fn the_controls_screen_shows_player_1() {
     for name in ["Up", "Down", "A", "Z", "Left", "Right"] {
         assert!(shown.iter().any(|t| t == name), "{name} in {shown:?}");
     }
-    assert!(shows_picture(&mut fe, controls::KEYBOARD_PICTURE));
-    assert!(!shows_picture(&mut fe, controls::PAD_PICTURE));
+    assert!(shows_image(&mut fe, controls::KEYBOARD_IMAGE));
+    assert!(!shows_image(&mut fe, controls::PAD_IMAGE));
 }
 
 /// An action waits for its source, `?` in its row; the game hands it in. OK keeps the
@@ -2319,7 +2319,7 @@ fn reserved_keys_are_refused() {
     assert!(!fe.capturing());
 }
 
-/// The player button, above Accelerate, shows player 2's sources; a pad's picture for a pad.
+/// The player button, above Accelerate, shows player 2's sources; a pad's image for a pad.
 #[test]
 fn the_player_button_switches_players() {
     let Some((mut fe, menus)) = controls_screen() else {
@@ -2341,7 +2341,7 @@ fn the_player_button_switches_players() {
         button: PadButton::RightTrigger,
     });
     assert!(texts(&mut fe).iter().any(|t| t == "Pad RT"));
-    assert!(shows_picture(&mut fe, controls::PAD_PICTURE));
+    assert!(shows_image(&mut fe, controls::PAD_IMAGE));
 }
 
 /// The screen names sources in the game's language: the original's key names, directions
@@ -2415,22 +2415,22 @@ fn the_car_swap_replaces_a_slot() {
     };
     car_swap(&mut fe, &menus);
     let (race, bonus) = (fe.catalog().cars.clone(), fe.catalog().bonus_cars.clone());
-    let bonus_picture = |fe: &mut FrontEnd| {
+    let bonus_image = |fe: &mut FrontEnd| {
         fe.frame()
             .sprites
             .iter()
             .find(|sprite| (sprite.x, sprite.y) == (260, 330))
             .map(|sprite| sprite.id)
     };
-    assert_eq!(bonus_picture(&mut fe), Some(bonus[0].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(bonus[0].preview + 2));
 
     click(&mut fe, &menus, swap::FIRST_SLOT + 2);
     click(&mut fe, &menus, swap::NEXT);
-    assert_eq!(bonus_picture(&mut fe), Some(bonus[1].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(bonus[1].preview + 2));
     click(&mut fe, &menus, swap::REPLACE);
     assert_eq!(fe.catalog().cars[2], bonus[1]);
     assert_eq!(fe.catalog().bonus_cars[1], race[2]);
-    assert_eq!(bonus_picture(&mut fe), Some(race[2].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(race[2].preview + 2));
 
     click(&mut fe, &menus, swap::QUIT);
     assert_eq!(fe.menu_id(), CARS);

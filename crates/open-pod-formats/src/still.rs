@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The films' still pictures (§6): a `.BBM` still and the credits' pages in `CREDITS.BVB`, both
+//! The films' still images (§6): a `.BBM` still and the credits' pages in `CREDITS.BVB`, both
 //! Windows DIBs in a PBDF file.
 //!
 //! ```text
@@ -14,12 +14,12 @@ use crate::{FormatError, Result};
 
 const KEY: PbdfKey = PbdfKey(3898);
 const BLOCK_SIZE: usize = 8192;
-/// A page without a picture.
-const NO_PICTURE: &str = "NEANT";
+/// A page without an image.
+const NO_IMAGE: &str = "NEANT";
 const HEADER_SIZE: usize = 40;
 /// `biClrUsed` in the header.
 const COLOURS_USED: usize = 32;
-/// A page without a picture: its name and end frame.
+/// A page without an image: its name and end frame.
 const SMALLEST_PAGE: usize = 5;
 const FULL_PALETTE: usize = 256;
 const ROW_ALIGN: usize = 4;
@@ -42,14 +42,14 @@ pub struct Still {
     pub milliseconds: u32,
     /// The flag choosing a white or a black background *(which is which: not traced)*.
     pub background: u8,
-    /// The picture.
+    /// The image.
     pub bitmap: Bitmap,
 }
 
 /// A credits page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreditPage {
-    /// Its picture, if any.
+    /// Its image, if any.
     pub bitmap: Option<Bitmap>,
     /// The film frame that ends it when the film has sound.
     pub end_frame: u32,
@@ -73,7 +73,7 @@ pub fn parse_credit_pages(bytes: &[u8]) -> Result<Vec<CreditPage>> {
     let count = r.count(SMALLEST_PAGE)?;
     (0..count)
         .map(|_| {
-            let bitmap = if r.pstring()? == NO_PICTURE {
+            let bitmap = if r.pstring()? == NO_IMAGE {
                 None
             } else {
                 Some(dib(&mut r)?)
@@ -185,7 +185,7 @@ mod tests {
     const RED: [u8; 3] = [255, 0, 0];
     const BLUE: [u8; 3] = [0, 0, 255];
 
-    /// The bottom row comes first in the file; both depths give the same picture.
+    /// The bottom row comes first in the file; both depths give the same image.
     #[test]
     fn a_still_reads_top_row_first() {
         for bits in [8, 24] {
@@ -206,9 +206,9 @@ mod tests {
         }
     }
 
-    /// "NEANT" pages have no picture.
+    /// "NEANT" pages have no image.
     #[test]
-    fn credit_pages_may_have_no_picture() {
+    fn credit_pages_may_have_no_image() {
         let mut payload = Writer::new();
         payload.u32(2);
         payload.u8(5).bytes(&pstring("NEANT")).u32(10);

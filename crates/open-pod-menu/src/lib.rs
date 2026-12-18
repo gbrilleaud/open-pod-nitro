@@ -3,7 +3,7 @@
 //!
 //! The menus are `BETAMNU.BIN`'s: [`FrontEnd`] keeps the current menu and focus, takes the player's
 //! input, runs the functions behind the options and says what a frame shows, as sprite ids, texts
-//! and rows on the 640×480 screen. A renderer draws them with the menu's `.IMG` pictures and
+//! and rows on the 640×480 screen. A renderer draws them with the menu's `.IMG` images and
 //! `FNT_MENU.BP3`.
 //!
 //! ```text
@@ -65,11 +65,11 @@ pub use choice::{
     TrackChoice,
 };
 pub use control_texts::ControlTexts;
-pub use controls::{PLAYER_PICTURE_MENU, PLAYER_PICTURES};
+pub use controls::{PLAYER_IMAGE_MENU, PLAYER_IMAGES};
 pub use edit::EditKey;
 pub use front_end::{Action, FrontEnd, MenuInput};
 pub use ghost_menu::GhostTransfer;
-pub use graphics::{BORROWED_PICTURES, ModelKind, ModelView};
+pub use graphics::{BORROWED_IMAGES, ModelKind, ModelView};
 pub use graphics_settings::{
     AssetGroups, Assets, CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync,
     WindowMode, resolutions,

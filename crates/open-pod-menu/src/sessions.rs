@@ -92,7 +92,7 @@ const NOTICE_FONT: FontId = TEXT_FONT;
 const NOTICE_AT: (i32, i32) = (320, 348);
 
 /// The key panel: over the rows and their buttons, drawn from the first row's box (its frame
-/// `PANEL_CORNER` pixels) in the screen's picture.
+/// `PANEL_CORNER` pixels) in the screen's image.
 const PANEL: Frame = Frame {
     top: 140,
     bottom: 336,

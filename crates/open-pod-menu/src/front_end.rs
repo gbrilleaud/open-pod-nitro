@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The menu loop's state: the current menu, the focus, input and activation.
 //!
-//! The menus are the file's, copied: handlers change states, pictures, texts and links in place, as
+//! The menus are the file's, copied: handlers change states, images, texts and links in place, as
 //! the game patches its loaded menus, and the changes last until the game ends.
 
 use std::collections::HashMap;

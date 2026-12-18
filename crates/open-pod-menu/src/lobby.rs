@@ -5,7 +5,7 @@
 //! ```text
 //!  GAME            centre: the players' rows, or the track's preview        TRACK
 //!  SINGLE                  ┌──────────────────────────┐                     1 □  BELTANE
-//!  CHPSHIP                 │ preview (MIMG picture 0) │                     2 □  ROC
+//!  CHPSHIP                 │ preview (MIMG image 0) │                     2 □  ROC
 //!  DUEL                    │ name, laps   DELETE ADD  │                     … boxes, race list
 //!  NORMAL RANDOM           │              END         │
 //!  CUSTOM POINTS           └──────────────────────────┘
@@ -203,7 +203,7 @@ pub(crate) struct Lobby {
     pub(crate) reverse: TrackDirection,
     /// RANDOM's choice is open: the states it saved.
     pub(crate) random_choice: Option<Vec<OptionState>>,
-    /// The preview's picture and its change.
+    /// The preview's image and its change.
     pub(crate) dissolve: Dissolve,
     /// Time not yet stepped into the dissolve.
     elapsed_ms: u32,
@@ -396,7 +396,7 @@ impl FrontEnd {
         self.show_races();
     }
 
-    /// The kind and its three buttons' pictures.
+    /// The kind and its three buttons' images.
     pub(crate) fn set_kind(&mut self, kind: ChampionshipKind) {
         self.lobby.kind = kind;
         let lit = |on: bool| if on { poly::ON } else { poly::OFF };
@@ -535,7 +535,7 @@ impl FrontEnd {
         }
     }
 
-    /// The race list: each race's handwritten name, mirrored when it is (MIMG pictures 1, 2;
+    /// The race list: each race's handwritten name, mirrored when it is (MIMG images 1, 2;
     /// the original's `258`, `259 + 3·track`).
     pub(crate) fn show_races(&mut self) {
         let races = self.lobby.races.clone();
@@ -650,7 +650,7 @@ impl FrontEnd {
         self.set_state(options::END, shown(OptionState::Selectable));
         self.set_state(options::ADD, shown(edits));
         self.set_state(options::DELETE, shown(edits));
-        // The picture is the dissolve's to draw.
+        // The image is the dissolve's to draw.
         let preview = self.lobby.preview.filter(|_| track);
         let option = self.option_mut(options::PREVIEW);
         option.state = if preview.is_some() {
@@ -841,7 +841,7 @@ impl FrontEnd {
         }
     }
 
-    /// The preview's picture, whole or in blocks, over the plate (option 77).
+    /// The preview's image, whole or in blocks, over the plate (option 77).
     pub(crate) fn lobby_preview(&self, menu: MenuId) -> Vec<SpriteDraw> {
         if menu != MenuId::Lobby
             || self.lobby.centre != Centre::Track
@@ -1324,7 +1324,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Another box over a shown track: the old picture falls out in blocks, the new one rises in;
+    /// Another box over a shown track: the old image falls out in blocks, the new one rises in;
     /// the arrow takes the preview to the next page's.
     #[test]
     fn the_preview_dissolves_and_the_arrow_takes_it_along() {

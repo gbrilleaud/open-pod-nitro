@@ -286,7 +286,7 @@ pub(crate) mod tests {
             }
         }
         // As in the original, the links lead to neither the track names (they link only
-        // among themselves: the mouse picks them) nor the track's or the car's picture.
+        // among themselves: the mouse picks them) nor the track's or the car's image.
         let names = (29..=40).chain([42]).chain(47..=50).collect();
         assert_eq!(missing, [("tracks", names), ("cars", vec![6])]);
     }

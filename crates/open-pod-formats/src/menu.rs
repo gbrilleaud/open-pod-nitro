@@ -67,7 +67,7 @@ pub struct Menu {
     pub options: Vec<MenuOption>,
 }
 
-/// A picture id that shows nothing.
+/// An image id that shows nothing.
 pub const NO_IMAGE: i32 = -1;
 
 /// The menus' screen width, in pixels.
@@ -192,36 +192,36 @@ pub enum OptionKind {
         /// The menu.
         menu: i32,
     },
-    /// 4: a picture that is checked or not.
+    /// 4: an image that is checked or not.
     CheckBox {
         /// Checked.
         checked: bool,
-        /// The pictures.
+        /// The images.
         images: [i32; 2],
     },
     /// 7: a text box.
     EditBox(EditText),
-    /// 9: a picture: off, on, pushed.
+    /// 9: an image: off, on, pushed.
     Image {
-        /// The pictures; [`NO_IMAGE`] for none.
+        /// The images; [`NO_IMAGE`] for none.
         images: [i32; 3],
     },
-    /// 10: the picture of a variable's value.
+    /// 10: the image of a variable's value.
     Poly(Poly),
-    /// 11: a picture that opens a menu.
+    /// 11: an image that opens a menu.
     SubMenuImage {
-        /// Unlit and lit pictures.
+        /// Unlit and lit images.
         images: [i32; 2],
         /// The menu.
         menu: i32,
     },
-    /// 12: a text box on a picture.
+    /// 12: a text box on an image.
     ImageEditBox {
         /// The text.
         text: EditText,
-        /// The pictures.
+        /// The images.
         images: [i32; 2],
-        /// Set: the second picture shows.
+        /// Set: the second image shows.
         set: bool,
     },
     /// 13: a text box of several lines.
@@ -239,14 +239,14 @@ pub struct EditText {
     pub text: String,
 }
 
-/// A poly button: a picture and a function for each value of a variable.
+/// A poly button: an image and a function for each value of a variable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Poly {
     /// The variable (Syroot's `PolyVarId`).
     pub variable: i32,
-    /// The values, the picture and the function of each.
+    /// The values, the image and the function of each.
     pub values: Vec<PolyValue>,
-    /// The picture until a value matches.
+    /// The image until a value matches.
     pub default_image: i32,
 }
 
@@ -255,7 +255,7 @@ pub struct Poly {
 pub struct PolyValue {
     /// The value.
     pub value: i32,
-    /// Its picture.
+    /// Its image.
     pub image: i32,
     /// The function activating runs at this value.
     pub function: u16,

@@ -13,14 +13,14 @@
 //! *Port:* loading takes no time, so the bar follows a clock, a pixel at a time where the original
 //! jumps 12 steps of 38 px.
 
-use open_pod_formats::picture::rgb555;
+use open_pod_formats::image::rgb555;
 use open_pod_hud::{FontId, HudFonts, TextSize};
 
 use open_pod_frame::{MenuFrame, Span, SpriteDraw, SpriteMirror, TextDraw};
 
-/// The picture's file, `MIMG\62.IMG`, and its one picture.
+/// The image's file, `MIMG\62.IMG`, and its one image.
 pub const LOADING_SCREEN: i32 = 62;
-const PICTURE: i32 = 0;
+const IMAGE: i32 = 0;
 
 /// The bar: 12 steps of `38` px, one after each loaded part.
 const FULL_WIDTH: u32 = 12 * 38;
@@ -71,7 +71,7 @@ pub fn loading_frame(
     let mut frame = MenuFrame {
         menu: LOADING_SCREEN,
         sprites: vec![SpriteDraw {
-            id: PICTURE,
+            id: IMAGE,
             x: 0,
             y: 0,
             mirror: SpriteMirror::None,

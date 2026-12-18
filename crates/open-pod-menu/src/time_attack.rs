@@ -51,13 +51,13 @@ const GHOST_PAGE_BUTTONS: std::ops::RangeInclusive<usize> = 1..=4;
 /// The ghost results' lap buttons (options 1–3), each pressed or not by its poly variable.
 const GHOST_LAP_BUTTONS: std::ops::RangeInclusive<usize> = 1..=3;
 const GHOST_LAP_VARIABLES: [usize; 3] = [39, 40, 41];
-/// The ghost results' statistics picture.
-const GHOST_STATISTICS_PICTURE: i32 = 10;
+/// The ghost results' statistics image.
+const GHOST_STATISTICS_IMAGE: i32 = 10;
 pub(crate) const RECORDS_PAGE: i32 = 10;
 pub(crate) const ALL_TIME_PAGE: i32 = 100;
-/// Free practice's statistics picture, the screen file's second: pages 10 and 100 stand on it, page
+/// Free practice's statistics image, the screen file's second: pages 10 and 100 stand on it, page
 /// 0 on the grid.
-const FREE_STATISTICS_PICTURE: i32 = 3;
+const FREE_STATISTICS_IMAGE: i32 = 3;
 
 /// Menu 18's GO.
 pub(crate) const GO_OPTION: usize = options::GO;
@@ -103,8 +103,8 @@ impl AttackRun {
         }
     }
 
-    /// Its button's pictures, raised and chosen.
-    fn pictures(self) -> ([i32; 2], [i32; 2]) {
+    /// Its button's images, raised and chosen.
+    fn images(self) -> ([i32; 2], [i32; 2]) {
         match self {
             Self::ThreeLaps => ([185, 186], [187; 2]),
             Self::Free => ([188, 189], [190; 2]),
@@ -316,10 +316,10 @@ impl FrontEnd {
     pub(crate) fn results_background(&self, menu: MenuId) -> Option<i32> {
         match menu {
             MenuId::FreeResults => {
-                (self.poly[FREE_PAGE_VARIABLE] != 0).then_some(FREE_STATISTICS_PICTURE)
+                (self.poly[FREE_PAGE_VARIABLE] != 0).then_some(FREE_STATISTICS_IMAGE)
             }
             MenuId::GhostResults => {
-                (self.poly[GHOST_PAGE_VARIABLE] != 0).then_some(GHOST_STATISTICS_PICTURE)
+                (self.poly[GHOST_PAGE_VARIABLE] != 0).then_some(GHOST_STATISTICS_IMAGE)
             }
             _ => None,
         }
@@ -375,7 +375,7 @@ impl FrontEnd {
     fn choose_run(&mut self, run: AttackRun) {
         self.drop_run();
         self.mode = GameMode::TimeAttack(Some(run));
-        self.set_pictures(run.option(), run.pictures().1);
+        self.set_images(run.option(), run.images().1);
         match run {
             AttackRun::Ghosts => self.offer_ghosts(),
             AttackRun::ThreeLaps | AttackRun::Free => self.withdraw_ghosts(),
@@ -411,7 +411,7 @@ impl FrontEnd {
     /// The chosen kind's button raised again.
     fn drop_run(&mut self) {
         if let GameMode::TimeAttack(Some(run)) = self.mode {
-            let raised = run.pictures().0;
+            let raised = run.images().0;
             let option = &mut self.menu_mut(MenuId::TimeAttack).options[run.option()];
             if let OptionKind::Image { images } = &mut option.kind {
                 images[1..].copy_from_slice(&raised);
@@ -419,9 +419,9 @@ impl FrontEnd {
         }
     }
 
-    fn set_pictures(&mut self, option: usize, pictures: [i32; 2]) {
+    fn set_images(&mut self, option: usize, new: [i32; 2]) {
         if let OptionKind::Image { images } = &mut self.option_mut(option).kind {
-            images[1..].copy_from_slice(&pictures);
+            images[1..].copy_from_slice(&new);
         }
     }
 }

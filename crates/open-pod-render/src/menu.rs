@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The front end on screen: a menu frame's pictures, texts and graph rows on the 640×480
+//! The front end on screen: a menu frame's images, texts and graph rows on the 640×480
 //! screen, scaled to the window's height and centred.
 
 use std::collections::HashMap;
 
 use open_pod_formats::hud::FontFile;
+use open_pod_formats::image::MenuImage;
 use open_pod_formats::menu;
-use open_pod_formats::picture::Picture;
 use open_pod_frame::{MenuFrame, Part, SpriteDraw, SpriteMirror, Tint};
 use open_pod_hud::{HudFonts, OPAQUE};
 use open_pod_mesh::RgbaImage;
@@ -17,12 +17,12 @@ use crate::{Filtering, GpuHud, GpuTexture, RenderError, SpriteShader};
 const SCREEN_WIDTH: f32 = menu::SCREEN_WIDTH as f32;
 const SCREEN_HEIGHT: f32 = menu::SCREEN_HEIGHT as f32;
 
-/// The front end's pictures and glyph pages in GPU memory.
+/// The front end's images and glyph pages in GPU memory.
 pub struct GpuMenu {
     glyphs: GpuHud,
     /// Track and car previews by sprite id: they stay loaded.
     previews: HashMap<i32, GpuTexture>,
-    /// The current menu's screen file: its id and pictures.
+    /// The current menu's screen file: its id and images.
     screen: Option<(i32, HashMap<i32, GpuTexture>)>,
     sprites: SpriteShader,
 }
@@ -33,11 +33,11 @@ impl GpuMenu {
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         fonts: &FontFile,
-        previews: impl IntoIterator<Item = (i32, &'a Picture)>,
+        previews: impl IntoIterator<Item = (i32, &'a MenuImage)>,
     ) -> Result<Self, RenderError> {
         let previews = previews
             .into_iter()
-            .map(|(id, picture)| Ok((id, texture(rl, thread, picture)?)))
+            .map(|(id, image)| Ok((id, texture(rl, thread, image)?)))
             .collect::<Result<_, RenderError>>()?;
         Ok(Self {
             glyphs: GpuHud::upload(rl, thread, fonts)?,
@@ -59,11 +59,11 @@ impl GpuMenu {
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         menu: i32,
-        pictures: &[Picture],
+        images: &[MenuImage],
     ) -> Result<(), RenderError> {
-        let textures = pictures
+        let textures = images
             .iter()
-            .map(|picture| Ok((i32::from(picture.id), texture(rl, thread, picture)?)))
+            .map(|image| Ok((i32::from(image.id), texture(rl, thread, image)?)))
             .collect::<Result<_, RenderError>>()?;
         self.screen = Some((menu, textures));
         Ok(())
@@ -191,15 +191,15 @@ fn draw_tints(
     }
 }
 
-/// A picture as a crisp texture: the game blits them unscaled.
+/// An image as a crisp texture: the game blits them unscaled.
 fn texture(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
-    picture: &Picture,
+    source: &MenuImage,
 ) -> Result<GpuTexture, RenderError> {
-    let mut image = RgbaImage::filled(picture.width, picture.height, [0; 4]);
-    if picture.width > 0 {
-        for (y, row) in picture.pixels.chunks_exact(picture.width).enumerate() {
+    let mut image = RgbaImage::filled(source.width, source.height, [0; 4]);
+    if source.width > 0 {
+        for (y, row) in source.pixels.chunks_exact(source.width).enumerate() {
             for (pixel, &[r, g, b]) in image.row_mut(y).iter_mut().zip(row) {
                 *pixel = [r, g, b, OPAQUE];
             }

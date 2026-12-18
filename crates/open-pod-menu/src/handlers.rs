@@ -84,7 +84,7 @@ const GO_SECOND_PLAYER: i32 = 0;
 /// The gearbox button (`PV_MENU20_MANUAUTO`): 0 automatic, 10 manual.
 const GEARBOX_VARIABLE: usize = 1;
 const GEARBOX_MANUAL: i32 = 10;
-/// The track menu's mirror button (`PV_MENU17_MIRROR`): 0 its picture and function 66, 10
+/// The track menu's mirror button (`PV_MENU17_MIRROR`): 0 its image and function 66, 10
 /// blank when locked.
 pub(crate) const MIRROR_VARIABLE: usize = 48;
 pub(crate) const MIRROR_AVAILABLE: i32 = 0;
@@ -116,7 +116,7 @@ pub(crate) mod tracks {
     pub(crate) const NAMES: [usize; 16] = [
         29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 47, 48, 49, 50,
     ];
-    /// A shown track's box picture.
+    /// A shown track's box image.
     pub(crate) const BOX_IMAGES: [i32; 16] = [
         237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 267, 268, 269, 270,
     ];
@@ -133,7 +133,7 @@ pub(crate) mod tracks {
     /// Plates over the championship's buttons.
     pub(crate) const COVERS: [usize; 3] = [44, 45, 46];
     pub(crate) const MIRROR: usize = 59;
-    /// A track's preview: its file's first picture, at `627 + 3·track`.
+    /// A track's preview: its file's first image, at `627 + 3·track`.
     pub(crate) const PREVIEW_BASE: i32 = 627;
     pub(crate) const PREVIEW_STRIDE: i32 = 3;
 }
@@ -147,7 +147,7 @@ pub(crate) mod cars {
     pub(crate) const CHOOSING: [usize; 3] = [1, NEXT, PREVIOUS];
     /// The hot-seat timer, hidden with one player.
     pub(super) const TIMER: usize = 8;
-    pub(crate) const PICTURE: usize = 6;
+    pub(crate) const IMAGE: usize = 6;
     pub(super) const SWAP: usize = 7;
 }
 
@@ -205,9 +205,9 @@ mod pause {
     pub(super) const NO: usize = 7;
     /// "Really quit to main menu?", "… to championship?", "… to Time Attack?".
     pub(super) const WARNINGS: [usize; 3] = [8, 9, 10];
-    /// The quit to Time Attack's pictures.
+    /// The quit to Time Attack's images.
     pub(super) const TIME_ATTACK_QUIT: [i32; 3] = [14, 14, 15];
-    /// The quit to the championship's pictures.
+    /// The quit to the championship's images.
     pub(super) const CHAMPIONSHIP_QUIT: [i32; 3] = [3, 3, 4];
 }
 
@@ -581,19 +581,19 @@ impl FrontEnd {
     }
 
     /// `INACTIVE_RESUME_GAME_DS_PAUSE_LINK`, one player: the panel, Resume, the two quits, and in
-    /// Time Attack the quit to its menu (pictures 14/15); no question.
+    /// Time Attack the quit to its menu (images 14/15); no question.
     fn init_pause(&mut self) {
         self.set_state(pause::PANEL, OptionState::Disabled);
         self.set_state(pause::RESUME, OptionState::Selectable);
-        let quit_pictures = match self.mode {
+        let quit_images = match self.mode {
             GameMode::TimeAttack(_) => Some(pause::TIME_ATTACK_QUIT),
             GameMode::Championship => Some(pause::CHAMPIONSHIP_QUIT),
             GameMode::SingleRace => None,
         };
-        if let Some(pictures) = quit_pictures {
+        if let Some(quit) = quit_images {
             self.set_state(pause::QUIT_MODE, OptionState::Selectable);
             if let OptionKind::Image { images } = &mut self.option_mut(pause::QUIT_MODE).kind {
-                *images = pictures;
+                *images = quit;
             }
         } else {
             self.set_state(pause::QUIT_MODE, OptionState::Hidden);
@@ -751,7 +751,7 @@ impl FrontEnd {
     /// The mirror button: with the difficulty's mirrored tracks open it shows, and ADD and Back
     /// lead to it; locked it is blank, and they lead to each other.
     pub(crate) fn show_mirror_button(&mut self) {
-        let (picture, state, add_right, back_left) = if self.mirrors_unlocked() {
+        let (image, state, add_right, back_left) = if self.mirrors_unlocked() {
             (
                 MIRROR_AVAILABLE,
                 OptionState::Selectable,
@@ -766,7 +766,7 @@ impl FrontEnd {
                 tracks::ADD,
             )
         };
-        self.poly[MIRROR_VARIABLE] = picture;
+        self.poly[MIRROR_VARIABLE] = image;
         self.set_state(tracks::MIRROR, state);
         self.option_mut(tracks::ADD).links.right = add_right as i16;
         self.option_mut(tracks::BACK).links.left = back_left as i16;
@@ -883,7 +883,7 @@ impl FrontEnd {
         let count = self.catalog.tracks.len();
         let shown = (count - self.page).min(tracks::PER_PAGE);
         for slot in 0..tracks::PER_PAGE {
-            // Name state, name, box state, box pictures.
+            // Name state, name, box state, box images.
             let (name_state, name, box_state, images) = if slot < shown {
                 let name = self.catalog.tracks[self.page + slot].name.clone();
                 let images = [tracks::BOX_IMAGES[slot]; 2];
@@ -902,11 +902,11 @@ impl FrontEnd {
             let checkbox = self.option_mut(tracks::BOXES[slot]);
             checkbox.state = box_state;
             if let OptionKind::CheckBox {
-                images: pictures,
+                images: shown_images,
                 checked,
             } = &mut checkbox.kind
             {
-                *pictures = images;
+                *shown_images = images;
                 *checked = false;
             }
         }
@@ -1009,10 +1009,8 @@ impl FrontEnd {
     }
 
     fn show_car(&mut self) {
-        let picture = self.catalog.cars[self.car].preview;
-        self.option_mut(cars::PICTURE).kind = OptionKind::Image {
-            images: [picture; 3],
-        };
+        let image = self.catalog.cars[self.car].preview;
+        self.option_mut(cars::IMAGE).kind = OptionKind::Image { images: [image; 3] };
     }
 
     fn show_gearbox(&mut self) {
@@ -1383,7 +1381,7 @@ impl FrontEnd {
     }
 }
 
-/// A track's preview picture.
+/// A track's preview image.
 pub(crate) fn track_preview(track: usize) -> i32 {
     tracks::PREVIEW_BASE + tracks::PREVIEW_STRIDE * track as i32
 }

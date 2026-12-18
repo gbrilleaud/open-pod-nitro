@@ -4,7 +4,7 @@
 //!
 //! ```text
 //!  music (3), effects (4) ──▶ the chosen volume: box 13, − 20, + 19
-//!  stereo (16), intro (6): a picture per value of their variable, 0 or 10; a click flips it
+//!  stereo (16), intro (6): an image per value of their variable, 0 or 10; a click flips it
 //!  Dolby: on (14) and off (15), one checked
 //! ```
 
@@ -58,7 +58,7 @@ pub(crate) enum ChosenVolume {
 /// The stereo button's variable and the intro's.
 const STEREO_VARIABLE: usize = 42;
 const INTRO_VARIABLE: usize = 43;
-/// Their values: the first picture (reversed stereo, the intro shown), the second.
+/// Their values: the first image (reversed stereo, the intro shown), the second.
 const FIRST: i32 = 0;
 const SECOND: i32 = 10;
 
@@ -131,7 +131,7 @@ impl FrontEnd {
         }
     }
 
-    /// The settings as the menu shows them: the chosen volume's text, Dolby's boxes, the pictures'
+    /// The settings as the menu shows them: the chosen volume's text, Dolby's boxes, the images'
     /// variables.
     fn show_sound(&mut self) {
         let sound = self.settings.sound;

@@ -87,9 +87,9 @@ mod standings {
     pub(super) const QUESTION: usize = 12;
     pub(super) const YES: usize = 13;
     pub(super) const NO: usize = 14;
-    /// The panel's pictures, shown on page 0.
+    /// The panel's images, shown on page 0.
     pub(super) const PANEL: [usize; 3] = [0, 6, 8];
-    /// Pictures 22 and 23, always hidden.
+    /// Images 22 and 23, always hidden.
     pub(super) const UNUSED: [usize; 2] = [16, 17];
     pub(super) const COUNT: usize = 18;
 }
@@ -739,7 +739,7 @@ impl FrontEnd {
         }
     }
 
-    /// What menus 20, 21 and 60 draw over their pictures: the track's preview and the tracks'
+    /// What menus 20, 21 and 60 draw over their images: the track's preview and the tracks'
     /// names; the standings' pages.
     pub(crate) fn championship_extras(&self, menu: MenuId, frame: &mut MenuFrame) {
         if self.mode != GameMode::Championship {

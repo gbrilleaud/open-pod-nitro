@@ -40,8 +40,8 @@ pub(crate) mod options {
     pub(crate) const BEST_LAPS: [usize; super::RANKS] = [25, 26, 27, 28, 29];
 }
 
-/// The rank buttons' pictures, unchosen and chosen.
-const RANK_PICTURES: [([i32; 2], i32); RANKS] = [
+/// The rank buttons' images, unchosen and chosen.
+const RANK_IMAGES: [([i32; 2], i32); RANKS] = [
     ([199, 200], 201),
     ([202, 203], 204),
     ([205, 206], 207),
@@ -284,10 +284,10 @@ impl FrontEnd {
     fn choose_rank(&mut self, rank: usize, pick: Pick) {
         let chosen = pick == Pick::Chosen;
         self.ghosts.chosen[rank] = chosen;
-        let (raised, picked) = RANK_PICTURES[rank];
-        let pictures = if chosen { [picked; 2] } else { raised };
+        let (raised, picked) = RANK_IMAGES[rank];
+        let chosen_images = if chosen { [picked; 2] } else { raised };
         if let OptionKind::Image { images } = &mut self.attack_option(options::RANKS[rank]).kind {
-            images[1..].copy_from_slice(&pictures);
+            images[1..].copy_from_slice(&chosen_images);
         }
     }
 
