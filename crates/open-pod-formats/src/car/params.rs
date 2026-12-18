@@ -165,7 +165,7 @@ pub struct PartParams {
 }
 
 /// Drive layout.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Transmission {
     /// All four wheels driven.
     FourWheel,

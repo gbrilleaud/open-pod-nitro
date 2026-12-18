@@ -10,7 +10,7 @@ const SHIFT: u32 = 16;
 const MASK: u32 = 0x7FFF;
 
 /// A `rand` state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rand {
     state: u32,
 }

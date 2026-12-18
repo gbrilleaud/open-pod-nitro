@@ -6,7 +6,7 @@ const AUTOMATIC: u8 = 4;
 const MANUAL: u8 = 2;
 
 /// Who changes gear.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Gearbox {
     /// The car.
     #[default]

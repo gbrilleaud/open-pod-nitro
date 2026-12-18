@@ -14,7 +14,7 @@ const ASSIST_SPEED: Fixed = Fixed::from_int(8);
 const ASSIST_SLIDE: Fixed = Fixed::from_raw(6000);
 
 /// The counter-steer assist's state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Assist {
     /// Not steering.
     #[default]

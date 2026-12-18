@@ -171,7 +171,7 @@ pub struct EventRef {
 }
 
 /// A timing event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Timing {
     /// `P-Chrono Inter`: a sector ends, if the beacon is the expected one.
     Checkpoint,
@@ -181,7 +181,7 @@ pub enum Timing {
 
 /// An event the computer drivers answer. The game rewrites their parameters at load: the drivers'
 /// tables key them by event ([`crate::AiTrack`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DriverEvent {
     /// `Troncon`: a section begins.
     Section,
@@ -192,7 +192,7 @@ pub enum DriverEvent {
 }
 
 /// Who drives a human's car.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Controller {
     /// The player: `Fin Dep L`, the end of a rolling start.
     Human,
@@ -201,7 +201,7 @@ pub enum Controller {
 }
 
 /// A sound event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrackSound {
     /// `Son Source`: an event of the track bank, at the beacon's first corner.
     AtBeacon(u16),
@@ -223,11 +223,11 @@ pub enum TrackSound {
 
 /// An animation placement named by an event, by its number
 /// ([`open_pod_formats::track::Animations::numbered`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AnimationTarget(pub usize);
 
 /// What an event does to an animation. Without a target, it is the animation that ran the event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnimationEvent {
     /// `Relance Anim`: back to frame 0, playing.
     Restart,
@@ -248,7 +248,7 @@ pub enum AnimationEvent {
 }
 
 /// An effect of an event, for who carries it out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Lap and sector timing.
     Timing(Timing),
@@ -269,7 +269,7 @@ pub enum Action {
 }
 
 /// A beacon crossing's effect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Effect {
     /// The crossing.
     pub crossing: BeaconCrossing,
@@ -369,7 +369,7 @@ pub struct Script {
 
 /// What the scripts change as they run: the macros' chains, the conditions' draws, the
 /// animations' shuttle, the hidden shortcuts. Part of the race's state: a rollback restores it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ScriptState {
     macros: Vec<Option<usize>>,
     rand: Rand,

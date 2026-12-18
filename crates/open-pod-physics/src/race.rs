@@ -508,7 +508,7 @@ fn gap_to_finished(leader: &Progress, racer: &Progress) -> Fixed {
 }
 
 /// The race order: ranks change only when a racer's crossing counts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Ranking {
     /// Racers by rank, the leader first.
     order: Vec<usize>,

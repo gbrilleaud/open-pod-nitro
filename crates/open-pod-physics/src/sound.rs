@@ -14,7 +14,7 @@ const SQUEAL_DELAY_STEP: u8 = 2;
 
 /// A sound a tick fires, by its slot in the car's `.vfx` block. The gear slots do nothing: no car
 /// has gear sounds. The throttle's events are only in the first release's bank.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CarSoundEvent {
     /// The tyres squeal.
@@ -42,7 +42,7 @@ pub enum CarSoundEvent {
 }
 
 /// Which of the throttle's sounds was started last (bits 2 and 4).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 enum ThrottleSound {
     #[default]
     None,
@@ -51,7 +51,7 @@ enum ThrottleSound {
 }
 
 /// Which sounds run, and the delay of the brake squeal.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Hash)]
 #[allow(clippy::struct_excessive_bools)] // One flag per sound, as in the game's flag byte.
 pub(crate) struct SoundState {
     /// Ticks of skidding before the squeal, and of rolling before it ends.

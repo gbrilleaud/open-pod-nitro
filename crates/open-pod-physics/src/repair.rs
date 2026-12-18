@@ -45,7 +45,7 @@ const PULSE_LEVEL_SHIFT: u32 = 13;
 ///         │   /  \    /  \
 /// level 0 ┼──/    \──/    \──   one swing up and down a second
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RepairPulse {
     /// Its time, 0 to 0.5 s; kept between zones.
     pub timer: Fixed,

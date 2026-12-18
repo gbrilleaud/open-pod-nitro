@@ -44,7 +44,7 @@ const CHASSIS_COUNTER_START: u32 = 2_441_700_872;
 const INERTIA_DIVISOR: Fixed = Fixed::from_int(12);
 
 /// A face a part stands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FaceRef {
     /// Index of the sector.
     pub sector: usize,
@@ -53,7 +53,7 @@ pub struct FaceRef {
 }
 
 /// A wheel or the chassis point.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub struct Part {
     /// World position.
     pub pos: FixedVec3,
@@ -122,7 +122,7 @@ pub struct Part {
 }
 
 /// One car's physics state.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Car {
     /// Four wheels and the chassis point.
     pub parts: [Part; PARTS],

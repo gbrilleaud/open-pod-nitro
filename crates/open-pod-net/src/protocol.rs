@@ -18,8 +18,9 @@ use crate::roster::Refusal;
 
 /// The first bytes of every datagram.
 pub const MAGIC: [u8; 4] = *b"POD2";
-/// The protocol's version: raised whenever a message or the simulation changes.
-pub const VERSION: u16 = 2;
+/// The protocol's version: raised whenever a message, the simulation or its digest
+/// ([`Message::Check`]) changes.
+pub const VERSION: u16 = 3;
 const HEADER: usize = MAGIC.len() + size_of::<u16>();
 
 /// What machines tell each other. Times are microseconds on the sender's clock

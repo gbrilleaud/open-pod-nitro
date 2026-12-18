@@ -957,6 +957,37 @@ fn a_put_back_cuts_the_view_behind_the_car() {
     assert!(gap.dot(car.rot[0]) < Fixed::ZERO, "{gap:?}");
 }
 
+/// The least difference, anywhere in the simulation, changes the checksum: machines out of step
+/// are told at once. The scripts: `a_rollback_takes_a_reveal_back`.
+#[test]
+fn the_least_difference_changes_the_checksum() {
+    /// A change of one unit, and its name.
+    type Change = (&'static str, fn(&mut Session));
+    let changes: [Change; 6] = [
+        ("a car's place", |s| s.cars[7].pos.x += Fixed::from_raw(1)),
+        ("a wheel's speed", |s| {
+            s.cars[0].parts[3].vel.z += Fixed::from_raw(1);
+        }),
+        // BELTANE has no objects: one slot more.
+        ("an object", |s| s.decorations.objects.moving.push(true)),
+        ("the order", |s| s.ranking = Ranking::new(s.cars.len())),
+        ("the race time", |s| s.race_time += Fixed::from_raw(1)),
+        ("the tick", |s| s.ticks += 1),
+    ];
+    let Some((mut session, _)) = two_humans() else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let saved = session.snapshot();
+    let before = session.checksum();
+    for (name, change) in changes {
+        change(&mut session);
+        assert_ne!(session.checksum(), before, "{name}");
+        session.restore(&saved);
+        assert_eq!(session.checksum(), before, "{name}, taken back");
+    }
+}
+
 /// A rollback's ground: the state saved, ticks run on wrong controls, the state restored
 /// and the ticks run again on the right ones give the race of the right ones. What the
 /// ticks run again tell is dropped: their first run told it.

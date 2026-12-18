@@ -5,7 +5,7 @@
 use open_pod_math::Fixed;
 
 /// What a crossing does to the camera of the car that crossed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CameraEvent {
     /// `Camera Plafond`: the height may not exceed this.
     Ceiling(Fixed),

@@ -30,7 +30,7 @@ const LOWEST: i32 = -i32::MAX;
 const HIGHEST: i32 = i32::MAX;
 
 /// A car's collision model, from its intact meshes.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Hull {
     /// The box of all pieces.
     pub prism: Prism,

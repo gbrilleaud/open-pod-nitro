@@ -2,7 +2,7 @@
 use crate::{Difficulty, RunKind};
 
 /// How hits damage a car (`Damage` in `Ubi.ini`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DamageMode {
     /// No damage.
     #[default]

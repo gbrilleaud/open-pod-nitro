@@ -5,7 +5,7 @@ use open_pod_pbdf::Reader;
 use crate::{Parse, ParseContext, Result};
 
 /// Bounding box of an object part (28 bytes).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Prism {
     /// Half extents along X, Y and Z.
     pub extent: FixedVec3,

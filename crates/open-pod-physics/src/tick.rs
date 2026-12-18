@@ -10,7 +10,7 @@ use crate::world::{CollisionWorld, FaceShape};
 use crate::{AnalogControls, Axis, Input};
 
 /// Whether the wrong-way detection runs for a car.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum WrongWayCheck {
     /// Counting checks driven the wrong way.
     #[default]

@@ -35,7 +35,7 @@ pub fn wheel_half_widths(models: &CarModels) -> [Fixed; WHEELS] {
 }
 
 /// How far a ribbon has got (values as in the game).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RibbonState {
     /// No mark being laid.
@@ -49,7 +49,7 @@ pub enum RibbonState {
 }
 
 /// A wheel's strip of quads.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Ribbon {
     /// Where its vertices and quads are.
     pub trail: Trail,
@@ -123,7 +123,7 @@ impl Rolling {
 }
 
 /// The marks of a human's car; the others leave none.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct SkidMarks {
     /// One ribbon per wheel.
     pub ribbons: [Ribbon; WHEELS],

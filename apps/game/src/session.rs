@@ -124,7 +124,7 @@ struct Outbox {
 }
 
 /// The simulation's digest: the cars, the moving objects, the order, the chains' state and the
-/// clock. It hashes their debug text, which holds every field, so nothing is left out by mistake.
+/// clock. Their `Hash` is derived, so it takes every field: nothing is left out by mistake.
 fn digest(
     cars: &[Car],
     objects: &TrackObjects,
@@ -135,8 +135,7 @@ fn digest(
 ) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hasher = DefaultHasher::new();
-    let text = format!("{cars:?}{objects:?}{ranking:?}{script_state:?}{race_time:?}{ticks}");
-    text.hash(&mut hasher);
+    (cars, objects, ranking, script_state, race_time, ticks).hash(&mut hasher);
     hasher.finish()
 }
 

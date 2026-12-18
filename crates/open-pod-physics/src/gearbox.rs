@@ -8,7 +8,7 @@ use crate::{Axis, Input};
 /// Delay of a queued shift, 0.229 s.
 const SHIFT_DELAY: Fixed = Fixed::from_raw(15_000);
 /// A gear change waiting for its delay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shift {
     /// One gear up.
     Up,

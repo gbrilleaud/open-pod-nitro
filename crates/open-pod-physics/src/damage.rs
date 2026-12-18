@@ -129,7 +129,7 @@ enum Wear {
 }
 
 /// A body piece: its state and what is left of its hit points.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Piece {
     /// 0 intact, 1 dented, 2 wrecked: the mesh shown.
     pub state: u8,
@@ -138,7 +138,7 @@ pub struct Piece {
 }
 
 /// A zone hit at least once: the HUD's mark, its level the states it went through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Mark {
     /// Its zone.
     pub zone: Zone,
@@ -147,7 +147,7 @@ pub struct Mark {
 }
 
 /// A wheel's grip and drag as set up, which repair goes back to.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct WheelBase {
     /// Longitudinal grip.
     pub grip_x: Fixed,
@@ -159,7 +159,7 @@ pub struct WheelBase {
 
 /// Whether hits count: the `CRASH` code turns them off, for a race. The race then also leaves out
 /// the car and object collisions.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Collisions {
     /// Hits count.
     #[default]
@@ -169,7 +169,7 @@ pub enum Collisions {
 }
 
 /// A car's damage.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Damage {
     /// How hits count.
     pub mode: DamageMode,

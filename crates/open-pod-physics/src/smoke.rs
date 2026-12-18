@@ -48,7 +48,7 @@ const LOWEST_BRIGHTNESS: i32 = 2000;
 const UNUSED_DRAWS: usize = 32;
 
 /// How far a plume has got (values as in the game).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum PlumeState {
     /// Not smoking.
@@ -60,7 +60,7 @@ pub enum PlumeState {
 }
 
 /// A wheel's smoke: rings of vertices that drift apart and fade.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Plume {
     /// Where its vertices and quads are.
     pub trail: Trail,
@@ -115,7 +115,7 @@ impl Plume {
 }
 
 /// The smoke of a human's car; the others make none.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct TyreSmoke {
     /// One plume per wheel.
     pub plumes: [Plume; WHEELS],

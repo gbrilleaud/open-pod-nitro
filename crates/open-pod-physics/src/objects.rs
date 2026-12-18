@@ -35,7 +35,7 @@ const GRIP_LIMIT: i32 = 8;
 const RESTING_CONTACTS: usize = 2;
 
 /// A normal an object rests on: a face's, or one an object hit stored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NormalRef {
     /// A face of a sector.
     Face {
@@ -57,7 +57,7 @@ struct Sinking {
 }
 
 /// A plane an object meets: a point on it and its normal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Plane {
     /// The face's first corner, or the contact point.
     pub point: FixedVec3,
@@ -66,7 +66,7 @@ pub struct Plane {
 }
 
 /// A collision sphere of an object (64 bytes).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sphere {
     /// Radius.
     pub radius: Fixed,
@@ -90,7 +90,7 @@ pub struct Sphere {
 }
 
 /// A decoration that can be pushed (208 bytes).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TrackObject {
     /// Its place in the environment's global list, which also picks its model.
     pub placement: usize,
@@ -124,7 +124,7 @@ pub struct TrackObject {
 }
 
 /// The objects of a track.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub struct TrackObjects {
     /// The objects, in the environment's order.
     pub objects: Vec<TrackObject>,

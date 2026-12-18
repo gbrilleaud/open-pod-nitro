@@ -25,7 +25,7 @@ const CHECK_DISTANCE: Fixed = Fixed::from_raw(655_359);
 const START_DISTANCE: Fixed = Fixed::from_int(500);
 
 /// Where a car is on the track graph: an arc and a point on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GraphPosition {
     /// The arc.
     pub arc: usize,
