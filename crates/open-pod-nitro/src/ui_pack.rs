@@ -432,6 +432,57 @@ pub fn font_file_pages(file: &FontFile) -> Vec<((String, usize), RgbaImage)> {
         .collect()
 }
 
+/// The export's folder of the glyph pages' text masks ([`text_masks`]).
+pub const TEXT_DIR: &str = "glyph-text";
+
+/// Where a font file's pages hold letters: white over the letter and digit glyph boxes of the
+/// fonts that write text (those with all ten digits or all 26 capitals), black elsewhere: the
+/// HUD's pictures (panels, dials, position markers), which its fonts also reach through
+/// punctuation characters. A generative retouch keeps the enlarger's letters there.
+#[must_use]
+pub fn text_masks(file: &FontFile) -> Vec<((String, usize), RgbaImage)> {
+    let mut masks: Vec<((String, usize), RgbaImage)> = file
+        .chapters
+        .iter()
+        .flat_map(|chapter| {
+            let size = chapter.chapter.page_size;
+            (0..chapter.chapter.pages.len()).map(move |index| {
+                let black = RgbaImage::filled(size, size, [0, 0, 0, u8::MAX]);
+                ((chapter.name.clone(), index), black)
+            })
+        })
+        .collect();
+    for font in &file.fonts {
+        let has = |range: std::ops::RangeInclusive<u8>| {
+            range
+                .clone()
+                .all(|c| font.glyphs.iter().any(|g| g.character == c))
+        };
+        if !(has(b'0'..=b'9') || has(b'A'..=b'Z')) {
+            continue;
+        }
+        for glyph in &font.glyphs {
+            let character = char::from(glyph.character);
+            if !character.is_ascii_alphanumeric() {
+                continue;
+            }
+            let Some((_, mask)) = masks.iter_mut().find(|((name, page), _)| {
+                name.eq_ignore_ascii_case(&font.chapter) && *page == glyph.page
+            }) else {
+                continue;
+            };
+            let (width, height) = (mask.width() as i32, mask.height() as i32);
+            for y in glyph.top.max(0)..=glyph.bottom.min(height - 1) {
+                let row = mask.row_mut(y as usize);
+                for x in glyph.left.max(0)..=glyph.right.min(width - 1) {
+                    row[x as usize] = [u8::MAX; 4];
+                }
+            }
+        }
+    }
+    masks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -506,6 +557,61 @@ mod tests {
         }
         assert!(deviation(&noise, &original, 4) > 0.1);
         assert_eq!(deviation(&enlarged, &original, 2), 1.0);
+    }
+
+    #[test]
+    fn only_the_letters_of_a_writing_font_are_text() {
+        use open_pod_formats::common::{ColorFormat, TextureChapter};
+        use open_pod_formats::hud::{Font, FontChapter, Glyph};
+        let glyph = |character, left| Glyph {
+            character,
+            page: 0,
+            left,
+            top: 0,
+            right: left + 1,
+            bottom: 1,
+        };
+        let digits = Font {
+            name: "digits".into(),
+            chapter: "hud.PAG".into(),
+            glyphs: (0..10)
+                .map(|i| glyph(b'0' + i, i32::from(i) * 2))
+                .chain([glyph(b'!', 22)])
+                .collect(),
+        };
+        let markers = Font {
+            name: "markers".into(),
+            chapter: "HUD.pag".into(),
+            glyphs: vec![glyph(b'A', 26)],
+        };
+        let file = FontFile {
+            chapters: vec![FontChapter {
+                name: "hud.PAG".into(),
+                chapter: TextureChapter {
+                    regions: Vec::new(),
+                    format: ColorFormat::Rgb565,
+                    page_size: 32,
+                    pages: vec![vec![0; 32 * 32 * 2]],
+                },
+            }],
+            fonts: vec![markers, digits],
+        };
+        let masks = text_masks(&file);
+        assert_eq!(masks.len(), 1);
+        let mask = &masks[0].1;
+        assert_eq!(mask.get(19, 1), [u8::MAX; 4], "the last digit");
+        assert_eq!(mask.get(20, 0), [0, 0, 0, u8::MAX], "beside the digits");
+        assert_eq!(mask.get(4, 2), [0, 0, 0, u8::MAX], "below the glyphs");
+        assert_eq!(
+            mask.get(22, 0),
+            [0, 0, 0, u8::MAX],
+            "a picture behind punctuation"
+        );
+        assert_eq!(
+            mask.get(26, 0),
+            [0, 0, 0, u8::MAX],
+            "a font that does not write"
+        );
     }
 
     #[test]
