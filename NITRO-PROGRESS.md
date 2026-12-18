@@ -366,6 +366,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      (lampes aux ticks ≈ 4 260 à 5 040). Non fait : AO de contact, ombres des voitures,
      pénombre, paquet « Nitro RT » ; non testé : rétroviseur, écran partagé, profil logiciel,
      autres pistes, Linux, réseau entre builds.
+     Phase 2, bloom du tunnel (18/12/2026, `feature/nitro-bloom`, étude §5.3) : `[bloom]`
+     (enabled, intensity, threshold, everywhere ; actif par défaut, seulement dans les tunnels
+     et les vues très sombres), `GpuBloom` (copie de la fenêtre MSAA résolue, seuil, flou sur 6
+     niveaux, ajout sous le HUD). Essayé en course sur Beltane (halo visible dans le tunnel,
+     image inchangée dehors) ; +0,33 à +0,39 ms par image en 1440p. Non testé : écran partagé,
+     autres pistes, Linux. Installé pour essai dans `H:\POD_RUST\POD-Nitro-rt`.
   13. étincelles et débris des chocs (16/12/2026, `claude/nitro-sparks-149084` sur
      `feature/nitro-essai`, roadmap §3 première partie) : contacts exposés en lecture seule par
      `open-pod-physics::touch` (`Car::wall_touches` après le tick, `car_touch` avant

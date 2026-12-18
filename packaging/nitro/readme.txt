@@ -371,12 +371,17 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              que dans un jeu compilé en OpenGL 4.3 (option
                              de compilation nitro-gl43, pas sur macOS) ; le
                              jeu ordinaire (OpenGL 3.3) l'ignore
+  [bloom]     halo lumineux : enabled, intensity (0 à 4), threshold (0.3
+                             à 1), everywhere ; un halo autour des
+                             lumières vives (néons, plafonniers) ; par
+                             défaut seulement dans les tunnels et les vues
+                             très sombres (everywhere = true : partout)
   [skies]     ciels        : pack, mode, dynamic, [skies.tracks] (chap. 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
 
-[boost], [textures], [lighting], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
+[boost], [textures], [lighting], [bloom], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

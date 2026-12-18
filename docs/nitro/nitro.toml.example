@@ -146,6 +146,23 @@ shadows = true                # ombres des lampes par lancer de rayons (murs, pi
 
 
 # --------------------------------------------------------------------------------------------
+#  [bloom] : un halo autour des lumières vives
+# --------------------------------------------------------------------------------------------
+#
+#  Les néons, plafonniers et panneaux lumineux débordent en un halo doux sur ce qui les
+#  entoure, comme dans un jeu récent. Par défaut seulement dans les tunnels (le halo apparaît
+#  et disparaît en une demi-seconde à l'entrée et à la sortie) et dans les vues très sombres :
+#  en plein jour, il délaverait l'image. Le tableau de bord n'est jamais touché.
+
+[bloom]
+enabled = true                # false : l'image du jeu
+intensity = 1.0               # force du halo : 0 (aucun) à 4
+threshold = 0.75              # luminosité à partir de laquelle un pixel rayonne : 0.3 à 1
+                              #   (plus bas : plus de choses rayonnent)
+everywhere = false            # true : partout, même en plein jour
+
+
+# --------------------------------------------------------------------------------------------
 #  [skies] : un pack de ciels à part
 # --------------------------------------------------------------------------------------------
 #

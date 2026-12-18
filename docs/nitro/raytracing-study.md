@@ -285,7 +285,7 @@ rendu (décision de Guillaume).
 | --- | --- | --- | --- |
 | **0** (fait) | Étude ; `nitro-pack lights` ; prototype de lampes placées par pixel | — | — |
 | **1** (fait, §5.1) | Lampes placées propres : `lights.toml` dans le pack HD de la piste, réglage `[lighting]` dans `nitro.toml` (activé, intensité globale), voitures éclairées par les mêmes lampes, lampes par secteur visible, tests | 3 à 5 j | validation des captures du prototype |
-| **2** | Bloom HDR du tunnel (cible RGBA16F, masque émissif) | 2 à 3 j | phase 1 (lampes « émissives ») |
+| **2** (fait, §5.3) | Bloom du tunnel (fait en LDR avec un seuil, sans cible RGBA16F ni masque émissif : voir §5.3) | 2 à 3 j | phase 1 (lampes « émissives ») |
 | **3** | Ombre du soleil en cascade pour les voitures (et option pour la piste) ; les ombres polygonales d'origine restent en mode classique | 4 à 6 j | — |
 | **4** | Mode éditeur de lampes dans la visionneuse ; lampes complètes sur Beltane | 4 à 6 j + 1 j | phase 1 |
 | **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
@@ -435,6 +435,54 @@ Points d'intégration avec l'amont : `TRACK_FS` (bloc `#ifdef NITRO_RT` dans
 `load_track_shader` (passe par `rt::load_track_program`), un champ `rt` et
 `set_placed_shadows` dans `GpuTrack`, un `#[allow(clippy::too_many_lines)]` sur `upload_hd`
 (une ligne de trop). Le reste vit dans `bvh.rs` et `rt.rs`.
+
+### 5.3 Phase 2 réalisée : bloom du tunnel (18/12/2026, `feature/nitro-bloom`)
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-nitro/src/bloom.rs` (nouveau) | `[bloom]` : `enabled` (vrai), `intensity` (1, de 0 à 4), `threshold` (0,75, de 0,3 à 1), `everywhere` (faux) ; 3 tests |
+| `crates/open-pod-nitro/src/config.rs` | la section `[bloom]` dans `NitroConfig` |
+| `crates/open-pod-render/src/bloom.rs` (nouveau) | `GpuBloom` : copie de l'image de la fenêtre après les vues (`rlBlitFramebuffer`, ce qui résout le MSAA 4×), extraction des parties claires (seuil à genou doux sur le canal le plus clair), chaîne de flou « dual filter » sur 6 niveaux (de la demi-taille à 1/64), ajout sur chaque vue en mélange additif ; 2 tests |
+| `apps/game/src/nitro.rs`, `race_loop.rs`, `race_render.rs` | `bloom_look` (lecture de `[bloom]`), `Graphics::set_bloom`, `draw_bloom` entre les vues (rétroviseur compris) et le HUD ; fondu de 0,6 s par vue selon `in_tunnel` de la voiture regardée |
+
+Choix, au regard du plan initial (« cible RGBA16F, masque émissif ») :
+
+- **Pas de rendu de la scène dans une texture.** La fenêtre a un MSAA 4× ; raylib ne sait pas
+  créer de render texture multi-échantillonnée. La scène est donc dessinée comme avant, puis
+  copiée : l'antialiasing est gardé et le chemin de rendu amont n'est pas touché.
+- **LDR et seuil plutôt que HDR et masque émissif.** Le shader de piste borne déjà sa sortie
+  à 1 et aucun pack ne fournit de carte d'émission : les sources du halo sont les pixels les
+  plus clairs de l'image (néons, plafonniers, dalles lumineuses, flaques des lampes placées).
+- **Seulement dans les tunnels, par défaut.** En plein jour, un halo sur tout ce qui est blanc
+  délaverait l'image. Le poids d'une vue est le plus grand de deux termes : son fondu
+  « tunnel » (0 à 1 en 0,6 s selon `Car::in_tunnel`, posé par les balises de tunnel du
+  circuit) et l'obscurité de la vue (luminance moyenne sous 0,07 : plein halo ; au-dessus de
+  0,13 : aucun). La moyenne vient du plus petit niveau de la chaîne, dont l'alpha porte la
+  luminance de l'image, sans mipmaps (raylib journalise leur création à chaque appel).
+  `everywhere = true` met le halo partout.
+
+Essai réel (18/12/2026, Beltane, `--autopilot --drive-ticks 5100`, sauvegardes d'essai copiées
+de `POD-Nitro-rt`, lampes placées actives) : journal `bloom at 1 from 0.75, in tunnels and dark
+views`, pas d'erreur de shader. Captures avant/après (hors dépôt,
+`pod-fork/nitro-captures/bloom-*.png`) : dans le tunnel (ticks 4 500 à 4 860), les dalles
+lumineuses et les plafonniers débordent en halo sur les murs et la route, et les flaques des
+lampes placées rayonnent doucement. Hors tunnel (tick 3 000, néons du passage couvert), l'image
+est inchangée, comme voulu.
+
+**Coût mesuré** (build release `nitro-gl43`, 2560 × 1442, `--no-vsync --frame-stats on`, même
+course) : 1,63 ms par image avec bloom contre 1,30 ms sans sur le tour (613 contre 767 i/s),
+1,76 contre 1,37 ms dans le tunnel : **+0,33 à +0,39 ms**. Les passes de flou tournent aussi
+hors tunnel (le poids de l'obscurité se calcule sur le GPU) ; `enabled = false` les supprime.
+
+Non testé : écran partagé (le code compose vue par vue), profil logiciel, autres pistes (les
+pistes de nuit devraient prendre le halo par le terme d'obscurité), Linux, fenêtre
+redimensionnée en course (les textures sont refaites à la nouvelle taille ; non essayé),
+écran HiDPI. Simulation inchangée.
+
+Points d'intégration avec l'amont : un appel `draw_bloom` avant `hud.draw` dans
+`Graphics::draw` (et un `#[allow(clippy::too_many_lines)]`, une ligne de trop), deux champs
+et `set_bloom` dans `Graphics`, une ligne dans `run_race` ; le reste vit dans les deux
+`bloom.rs`.
 
 ## Sources externes
 

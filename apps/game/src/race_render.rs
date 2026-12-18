@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuParticles, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack,
-    LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
+    BloomLook, CarLook, FlareView, GpuBloom, GpuParticles, GpuScene, GpuSkidMarks, GpuSky,
+    GpuSmoke, GpuTrack, LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
 };
 use raylib::prelude::*;
 
@@ -60,6 +60,10 @@ pub(crate) struct Graphics<'a> {
     animations: AnimationPlayer,
     /// Open-Pod Nitro: the track's placed lights (`[lighting]`, `lights/<TRACK>.toml`).
     placed: crate::nitro::PlacedLights,
+    /// Open-Pod Nitro: the glow of bright lights (`[bloom]`), and by view how far it has faded
+    /// in for a tunnel.
+    bloom: Option<GpuBloom>,
+    bloom_fade: Vec<f32>,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
     /// By human, their view's wrong-way sign.
@@ -346,7 +350,55 @@ impl<'a> Graphics<'a> {
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
             placed: crate::nitro::PlacedLights::default(),
+            bloom: None,
+            bloom_fade: Vec::new(),
         })
+    }
+
+    /// Open-Pod Nitro: the glow of bright lights for this race, if `[bloom]` wants it (its
+    /// pictures cannot be made: none, logged).
+    pub(crate) fn set_bloom(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        look: Option<BloomLook>,
+    ) {
+        self.bloom = look.and_then(|look| {
+            GpuBloom::new(rl, thread, look)
+                .inspect_err(|error| log::warn!("Nitro: no bloom: {error}"))
+                .ok()
+        });
+    }
+
+    /// Open-Pod Nitro: the glow of bright lights over the views, under the HUD. A view's glow
+    /// fades in over [`BLOOM_FADE`] seconds as the car it watches enters a tunnel, out as it
+    /// leaves.
+    fn draw_bloom(
+        &mut self,
+        d: &mut RaylibDrawHandle<'_>,
+        thread: &RaylibThread,
+        session: &Session,
+        viewports: &[Viewport],
+        dt: f32,
+    ) {
+        /// Seconds the glow takes to come or go at a tunnel's ends.
+        const BLOOM_FADE: f32 = 0.6;
+        let Some(bloom) = &mut self.bloom else {
+            return;
+        };
+        self.bloom_fade.resize(session.views.len(), 0.0);
+        let step = (dt / BLOOM_FADE).clamp(0.0, 1.0);
+        for (fade, &human) in self.bloom_fade.iter_mut().zip(&session.views) {
+            let car = session.cars.get(session.watched(human));
+            let target = if car.is_some_and(|car| car.in_tunnel) {
+                1.0
+            } else {
+                0.0
+            };
+            *fade += (target - *fade).clamp(-step, step);
+        }
+        let fades = self.bloom_fade.iter().copied();
+        bloom.draw(d, thread, viewports.iter().copied().zip(fades));
     }
 
     /// Open-Pod Nitro: the track's placed lights; each view draws with the nearest of those its
@@ -473,6 +525,8 @@ impl<'a> Graphics<'a> {
         dt
     }
 
+    // Open-Pod Nitro: one line over the limit with the bloom's call, kept in sequence here.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn draw(
         &mut self,
         rl: &mut RaylibHandle,
@@ -585,6 +639,7 @@ impl<'a> Graphics<'a> {
                 seconds,
             );
         }
+        self.draw_bloom(&mut d, thread, session, &viewports, dt);
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
     }
