@@ -303,6 +303,9 @@ impl<'a> Graphics<'a> {
         let mut sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
         // Open-Pod Nitro: a pack's sky in place of the track's sky plane.
         hd.use_sky(rl, thread, &setup.track, &mut sky);
+        // Open-Pod Nitro: the panorama in front of it, HD or smoothed.
+        let sky_style = look::sky_style(style);
+        hd.use_panorama(rl, thread, &setup.track, &scene.sky, sky_style, &mut sky);
         // The first car may be chromed: player 1's.
         let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()

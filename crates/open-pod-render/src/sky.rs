@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::sprite::SPRITE_VS;
 use glam::{Mat4, Vec2, Vec3};
-use open_pod_mesh::TriMesh;
 use open_pod_mesh::glide_flare::{RAY_GREY, RAY_START_ALPHA, Ray, Sprite};
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::sky::{
     FlareTriangle, HORIZON_SIN, HorizonFill, Panorama, PanoramaLayout, SKY_EDGE_FADE, SKY_NEAR,
     SkyPlane, SkyStyle, SkyTint, SkyView, centred_scale,
 };
+use open_pod_mesh::{RgbaImage, TriMesh};
 use raylib::prelude::*;
 
 use crate::track::filtering;
@@ -125,6 +125,9 @@ void main() {
 ";
 
 /// The background panorama (`open_pod_mesh::sky::Panorama::texel`), in its own colours (light 0xE000).
+/// Open-Pod Nitro: `smoothBand` filters it and redraws its skyline where the filtered alpha crosses
+/// one half, a pixel wide, so the edge of the colour-0 holes runs smooth rather than in blocks;
+/// without, it is drawn exactly as before.
 const PANORAMA_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;
@@ -133,6 +136,7 @@ uniform float tanStart;
 uniform float tanEnd;
 uniform int strips;
 uniform int extended;
+uniform int smoothBand;
 out vec4 finalColor;
 const float PI = 3.14159265;
 const float LAST_ROW = 63.0;
@@ -160,35 +164,91 @@ void main() {
     // Position (u >> 7) & 1023 along the horizon (open_pod_mesh::sky::Panorama::texel).
     float u = ((atan(-dir.z, dir.x) / PI + 1.0) * 131072.0 + 131072.0) / 2.0 + 512.0;
     float position = u / 128.0;
+    // Filtered with its transparency (extended, smooth). Computed on every pixel before any
+    // discard, so that its alpha's screen derivative is defined.
+    vec2 at = vec2(position, max(height, 0.0)) - vec2(0.5);
+    vec2 base = floor(at);
+    vec2 f = at - base;
+    vec4 c = mix(
+        mix(premultiplied(base.x, base.y), premultiplied(base.x + 1.0, base.y), f.x),
+        mix(premultiplied(base.x, base.y + 1.0), premultiplied(base.x + 1.0, base.y + 1.0), f.x),
+        f.y);
+    float edge = max(fwidth(c.a), 1e-4);
+    float alpha = smoothBand != 0 ? clamp((c.a - 0.5) / edge + 0.5, 0.0, 1.0) : c.a;
     if (extended != 0) {
         // Filtered with its transparency, so the skyline is soft. Top and bottom fade out, the
         // bottom just below the band, so its lowest row does not streak.
         if (height > LAST_ROW || height < -EDGE_FADE) {
             discard;
         }
-        vec2 at = vec2(position, max(height, 0.0)) - vec2(0.5);
-        vec2 base = floor(at);
-        vec2 f = at - base;
-        vec4 c = mix(
-            mix(premultiplied(base.x, base.y), premultiplied(base.x + 1.0, base.y), f.x),
-            mix(premultiplied(base.x, base.y + 1.0), premultiplied(base.x + 1.0, base.y + 1.0), f.x),
-            f.y);
-        if (c.a <= 0.0) {
+        if (c.a <= 0.0 || alpha <= 0.0) {
             discard;
         }
         float top = clamp((LAST_ROW - height) / EDGE_FADE, 0.0, 1.0);
         float bottom = clamp((height + EDGE_FADE) / EDGE_FADE, 0.0, 1.0);
-        finalColor = vec4(c.rgb / c.a, c.a * top * bottom);
+        finalColor = vec4(c.rgb / c.a, alpha * top * bottom);
         return;
     }
     if (t < tanStart || t > tanEnd) {
         discard;
     }
-    vec4 c = bandTexel(floor(floor(u) / 128.0), floor(height));
-    if (c.a < 0.5) {
+    if (smoothBand != 0) {
+        if (c.a <= 0.0 || alpha <= 0.0) {
+            discard;
+        }
+        finalColor = vec4(c.rgb / c.a, alpha);
+        return;
+    }
+    vec4 n = bandTexel(floor(floor(u) / 128.0), floor(height));
+    if (n.a < 0.5) {
         discard;
     }
-    finalColor = vec4(c.rgb, 1.0);
+    finalColor = vec4(n.rgb, 1.0);
+}
+";
+
+/// Open-Pod Nitro: an HD band in place of the panorama (`open_pod_mesh::sky::hd_band_uv`), its
+/// colours premultiplied by its alpha: trilinear with mipmaps, its alpha blended over the sky.
+/// The mip level comes from the continuous position along the horizon, so the seam where it
+/// wraps has none of the coarse level a plain `texture()` would take there.
+const PANORAMA_HD_FS: &str = r"#version 330
+in vec3 worldPos;
+uniform sampler2D texture0;
+uniform vec3 eye;
+uniform float tanStart;
+uniform float tanEnd;
+uniform int extended;
+out vec4 finalColor;
+const float PI = 3.14159265;
+const float LAST_ROW = 63.0;
+const float ROWS = 64.0;
+const float EDGE_FADE = 6.0;
+void main() {
+    vec3 dir = worldPos - eye;
+    float t = dir.y / max(length(dir.xz), 1e-4);
+    float height = (t - tanStart) / (tanEnd - tanStart) * LAST_ROW;
+    float u = ((atan(-dir.z, dir.x) / PI + 1.0) * 131072.0 + 131072.0) / 2.0 + 512.0;
+    // One turn is 1024 positions of 128 units.
+    float s = fract(u / 131072.0);
+    float v = (ROWS - height) / ROWS;
+    float shifted = fract(s + 0.5) - 0.5;
+    float dx = abs(dFdx(s)) < abs(dFdx(shifted)) ? dFdx(s) : dFdx(shifted);
+    float dy = abs(dFdy(s)) < abs(dFdy(shifted)) ? dFdy(s) : dFdy(shifted);
+    vec4 c = textureGrad(texture0, vec2(s, v), vec2(dx, dFdx(v)), vec2(dy, dFdy(v)));
+    if (extended != 0) {
+        if (height > LAST_ROW || height < -EDGE_FADE) {
+            discard;
+        }
+        float top = clamp((LAST_ROW - height) / EDGE_FADE, 0.0, 1.0);
+        float bottom = clamp((height + EDGE_FADE) / EDGE_FADE, 0.0, 1.0);
+        c *= top * bottom;
+    } else if (t < tanStart || t > tanEnd) {
+        discard;
+    }
+    if (c.a < 0.5 / 255.0) {
+        discard;
+    }
+    finalColor = vec4(c.rgb / c.a, c.a);
 }
 ";
 
@@ -448,6 +508,24 @@ fn upload_panorama(
     shader.set_shader_value(loc, i32::from(style == SkyStyle::Extended));
     let loc = shader.get_shader_location("strips");
     shader.set_shader_value(loc, i32::from(panorama.layout == PanoramaLayout::Strips));
+    let loc = shader.get_shader_location("smoothBand");
+    shader.set_shader_value(loc, 0);
+    let model = panorama_model(rl, thread, &texture, &shader)?;
+    Ok(Pass {
+        model,
+        eye: shader.get_shader_location("eye"),
+        shader,
+        _texture: texture,
+    })
+}
+
+/// The cylinder around the eye that carries the panorama's pixels.
+fn panorama_model(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    texture: &GpuTexture,
+    shader: &Shader,
+) -> Result<GpuModel, RenderError> {
     let mut mesh = TriMesh::default();
     for k in 0..CYLINDER_SEGMENTS {
         let at = |i: usize| {
@@ -467,13 +545,72 @@ fn upload_panorama(
         );
     }
     let mut model = GpuModel::upload(rl, thread, &mesh, Mat4::IDENTITY)?;
-    model.set_material(&texture, &shader);
-    Ok(Pass {
-        model,
-        eye: shader.get_shader_location("eye"),
-        shader,
-        _texture: texture,
-    })
+    model.set_material(texture, shader);
+    Ok(model)
+}
+
+impl GpuSky {
+    /// Whether the panorama is drawn: the track has one, and the sky in place keeps it.
+    pub fn has_panorama(&self) -> bool {
+        self.panorama.is_some()
+    }
+
+    /// Open-Pod Nitro: the game's panorama filtered, its skyline smooth (`PANORAMA_FS`'s
+    /// `smoothBand`), or as the game draws it. No effect on an HD band.
+    pub fn smooth_panorama(&mut self, on: bool) {
+        if let Some(pass) = &mut self.panorama {
+            let loc = pass.shader.get_shader_location("smoothBand");
+            if loc >= 0 {
+                pass.shader.set_shader_value(loc, i32::from(on));
+            }
+        }
+    }
+
+    /// Open-Pod Nitro: `band` — the track's `panorama` unrolled and enlarged
+    /// (`open_pod_mesh::sky::hd_band_uv`), its colours premultiplied by its alpha — in place of
+    /// the game's panorama, at the same elevations, in the sky `style`. Nothing changes if the
+    /// panorama is not drawn ([`Self::has_panorama`]).
+    pub fn use_hd_panorama(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        panorama: &Panorama,
+        band: &RgbaImage,
+        style: SkyStyle,
+    ) -> Result<(), RenderError> {
+        if self.panorama.is_none() {
+            return Ok(());
+        }
+        let texture = GpuTexture::upload(rl, thread, band, Filtering::Trilinear)?;
+        // Around the turn the band repeats; across, its top and bottom rows must not blend.
+        // SAFETY: plain GL state on a texture this thread created, raylib's context current.
+        #[allow(unsafe_code)]
+        unsafe {
+            raylib::ffi::rlTextureParameters(
+                texture.raw().id,
+                raylib::ffi::RL_TEXTURE_WRAP_T as i32,
+                raylib::ffi::RL_TEXTURE_WRAP_CLAMP as i32,
+            );
+        }
+        let mut shader = rl.load_shader_from_memory(thread, Some(SKY_VS), Some(PANORAMA_HD_FS));
+        for (name, value) in [
+            ("tanStart", panorama.tan_start),
+            ("tanEnd", panorama.tan_end),
+        ] {
+            let loc = shader.get_shader_location(name);
+            shader.set_shader_value(loc, value);
+        }
+        let loc = shader.get_shader_location("extended");
+        shader.set_shader_value(loc, i32::from(style == SkyStyle::Extended));
+        let model = panorama_model(rl, thread, &texture, &shader)?;
+        self.panorama = Some(Pass {
+            model,
+            eye: shader.get_shader_location("eye"),
+            shader,
+            _texture: texture,
+        });
+        Ok(())
+    }
 }
 
 /// A quad as two triangles; the shaders compute everything from the position.

@@ -29,6 +29,10 @@
 //! - `dynamic-skies`: every track's dynamic sky parameters, derived from its sky's colours
 //!   (numbers only: these files may be versioned, unlike everything else written here).
 //!
+//! - `panoramas` / `panorama-assemble`: every track's band of scenery unrolled for an
+//!   enlarger, and the HD bands for a pack's `[[panorama]]` from the enlarged copies
+//!   (`panorama`).
+//!
 //! - `interface-export` / `interface-assemble`: the menus' pictures and the fonts' glyph pages
 //!   (the HUD's cockpit among them) for an interface pack, enlarged by another tool in between
 //!   (`interface`).
@@ -61,6 +65,7 @@ use open_pod_nitro::png_io::write_png;
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
 
 mod mesh_export;
+mod panorama;
 
 /// Event types that open and close a tunnel in the track's beacon chains.
 const TUNNEL_EVENTS: [&str; 2] = ["Tunnel Entree", "Tunnel Sortie"];
@@ -212,6 +217,20 @@ enum Command {
         #[arg(long)]
         replace: bool,
     },
+    /// Write every track's band of scenery (its panorama) unrolled, 1024 × 64, with its colours
+    /// (holes filled) and its mask padded for an enlarger: `<TRACK>/band.png`, `color.png`,
+    /// `mask.png`, and `panoramas.tsv`.
+    Panoramas {
+        /// Folder to write to.
+        #[arg(long)]
+        out: PathBuf,
+        /// Columns of the band's other end put on each side, so the enlarged turn closes.
+        #[arg(long, default_value_t = 32)]
+        pad: usize,
+    },
+    /// Make the HD bands (8192 × 512) and their `[[panorama]]` entries from `panoramas`' folder
+    /// once its colours and masks are enlarged; no game data needed.
+    PanoramaAssemble(panorama::AssembleArgs),
     /// Write every menu picture and every glyph page (menus' and HUD's fonts) as PNG files for
     /// an interface pack: `pictures/`, `glyphs/` (see-through texels bled), `glyph-alpha/`
     /// (their coverage), and `interface.toml`.
@@ -432,6 +451,8 @@ fn main() -> Result<()> {
         } => sky::dynamic_skies(&data, variant, &out, &origin, replace)?,
         Command::Generate(args) => generate(&data, variant, &args)?,
         Command::InterfaceExport { out } => interface::export(&data, &root, &out)?,
+        Command::Panoramas { out, pad } => panorama::export(&data, variant, &out, pad)?,
+        Command::PanoramaAssemble(_) => unreachable!("assembled before the data is looked for"),
         Command::InterfaceAssemble { .. } => {
             unreachable!("assembled before the data is looked for")
         }
@@ -455,6 +476,9 @@ fn print_tunnel(track: &Track) {
 
 /// The commands made from files alone, which need no game data; none for the others.
 fn without_data(command: &Command) -> Option<Result<()>> {
+    if let Command::PanoramaAssemble(args) = command {
+        return Some(panorama::assemble(args));
+    }
     let Command::InterfaceAssemble {
         export,
         from,
@@ -1057,6 +1081,7 @@ fn reference(
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
         skies: Vec::new(),
+        panoramas: Vec::new(),
     };
     for &page in pages {
         if page >= atlas.page_count() {
@@ -1172,6 +1197,7 @@ fn assemble(
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
         skies: Vec::new(),
+        panoramas: Vec::new(),
     };
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)

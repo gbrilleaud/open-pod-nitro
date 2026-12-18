@@ -93,6 +93,77 @@ nitro-pack sky --track BELTANE --from x4 --with-panorama --out sky-beltane-hd
 - `--with-panorama` met la bande de décor dans l'image (agrandie elle aussi) ; l'entrée écrite
   a alors `panorama = false`. Sans, la bande du jeu reste dessinée devant (`panorama = true`).
 
+## 2 bis. Bande de panorama HD et bande d'origine adoucie
+
+La bande de décor du jeu (le « panorama », montagnes et bâtiments en silhouette) fait 1024 × 64
+texels pour un tour complet ; la couleur 0 y est un trou par lequel on voit le ciel. Dessinée au
+plus proche, elle fait des escaliers par-dessus les ciels de pack et le ciel dynamique.
+
+**Bande HD d'un pack.** Une entrée `[[panorama]]` dans `pack.toml` la remplace, dans le pack de
+`[skies]` (prioritaire) ou celui de `[textures]` :
+
+```toml
+[[panorama]]
+track = "BELTANE"                  # nom de fichier de la piste, casse indifférente
+picture = "panoramas/beltane.png"  # PNG RGBA, largeur = 16 × hauteur, de 1024 à 8192 de large
+hash = "3d99ca1b1074bb47"          # facultatif : l'empreinte de la bande du jeu d'origine
+```
+
+- L'image est la bande déroulée et agrandie (`open_pod_mesh::sky::Panorama::band`) : colonne 0 à
+  la position 0 de la bande, ligne 0 en haut, alpha = transparence (0 : le ciel se voit). Elle
+  est posée aux mêmes élévations et dans le même enroulement que celle du jeu
+  (`open_pod_mesh::sky::hd_band_uv`), filtrée en trilinéaire avec mipmaps, l'alpha fondu sur le
+  ciel (couleurs prémultipliées, donc pas de liseré noir).
+- Elle marche devant le ciel du jeu, devant une image de pack avec `panorama = true` et devant
+  le ciel dynamique dont le réglage `panorama = true`. Avec `panorama = false`, il n'y a pas de
+  bande du tout.
+- `hash` (empreinte FNV-1a des texels de la bande, donnée par `nitro-pack panoramas`) réserve
+  l'entrée à la bande d'où elle vient : POD Gold et POD Platinum ont chacun un POMPEII, avec deux
+  bandes différentes ; avec `hash`, les deux entrées cohabitent dans un même pack.
+
+**Bande d'origine adoucie.** Sans bande HD, la bande du jeu peut être filtrée et sa ligne de
+crête redessinée là où l'alpha filtré passe la moitié, sur un pixel de large : les bords des trous
+deviennent des lignes lisses au lieu de blocs (`PANORAMA_FS`, `smoothBand`). Les couleurs, elles,
+sont filtrées en bilinéaire.
+
+Réglages dans `nitro.toml`, `[skies]` :
+
+```toml
+panorama_hd = true       # les bandes HD des packs ([[panorama]]) là où ils en ont une
+panorama_smooth = true   # la bande du jeu adoucie ; false : dessinée exactement comme avant
+```
+
+Les deux valent `true` par défaut. Sans bande HD et avec `panorama_smooth = false`, le rendu est
+celui d'avant, pixel pour pixel (vérifié par le test GPU).
+
+### Fabriquer les bandes HD
+
+```sh
+nitro-pack --data <DATA> panoramas --out work/gold      # <PISTE>/band.png, color.png, mask.png, panoramas.tsv
+realesrgan-ncnn-vulkan -i work/gold/BELTANE/color.png -o work/gold/BELTANE/color-x4.png -n realesrgan-x4plus -t 64
+realesrgan-ncnn-vulkan -i work/gold/BELTANE/mask.png  -o work/gold/BELTANE/mask-x4.png  -n realesrgan-x4plus -t 64
+nitro-pack panorama-assemble --work work/gold --color color-x4.png --mask mask-x4.png \
+    --out pack --sheets planches                        # pack/panoramas/*.png, pack/panoramas.toml
+```
+
+- `panoramas` (sans `--variant`, donc BL4 : la copie GOG n'a pas de BL3) écrit pour chaque piste
+  qui a une bande : la bande déroulée (`band.png`), ses couleurs avec les trous remplis par le
+  décor le plus proche (`color.png`, pour qu'aucun noir ne baigne la crête à l'agrandissement) et
+  son masque (`mask.png`), ces deux derniers prolongés de 32 colonnes de l'autre bout de chaque
+  côté et de 8 lignes en haut et en bas, pour que l'agrandisseur voie la suite et que le tour se
+  referme sans couture.
+- `panorama-assemble` retire ces marges, ramène à 8192 × 512, floute un peu le masque agrandi
+  (`--mask-blur`, 1,5 texel HD) puis raidit son bord (`--mask-contrast`, ×3) : c'est l'alpha. Les
+  couleurs du bord sont reprises de l'intérieur du décor. `--prefix platinum-` sépare les images
+  de deux éditions dans un même pack. Chaque ligne donne la couverture, l'écart au raccord et,
+  pour comparer, celui de la bande du jeu. `--sheets` écrit une planche par piste : la bande du
+  jeu entière, la bande HD entière, puis un gros plan ×8 des deux côte à côte.
+- `--color` accepte aussi une image déjà en 8192 × 512 : c'est ainsi que la passe Qwen
+  (`pod-fork/nitro-work/panoramas/qwen.py`, img2img en tuiles circulaires sur la bande ESRGAN)
+  remplace les couleurs en gardant la silhouette d'ESRGAN.
+
+Ces images viennent de la copie du joueur : usage local, jamais versionnées ni redistribuées.
+
 ## 3. Sources d'images et licences
 
 Vérifié sur la page de licence de chaque source le 14/12/2026, sauf mention « non vérifié ».
@@ -157,3 +228,8 @@ nuages), HDRI avec `panorama = false` (propre). L'image n'est pas dans le dépô
 - Non essayé : écran partagé, style « Software », les autres pistes Platinum, Linux et macOS.
 - Le soleil du jeu reste où le jeu le met, pas sur celui de la photo (à orienter avec `yaw`).
 - Le panorama BL3 (rangé de côté) n'est pas pris agrandi par `nitro-pack sky --from`.
+- Bandes HD et bande adoucie : vérifiées par un test GPU en fenêtre cachée
+  (`cargo test -p open-pod-render --test panorama_gpu -- --ignored`, images avec
+  `PANORAMA_GPU_SHOTS=<dossier>`), **pas en course**. L'aperçu de piste des menus garde la bande
+  du jeu telle quelle. Les bandes HD sont faites d'après la bande BL4 ; le style Optimisé, qui
+  prend la bande BL3 quand elle existe, n'a pas été essayé avec des données BL3.

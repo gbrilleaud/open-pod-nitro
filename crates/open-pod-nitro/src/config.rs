@@ -43,6 +43,8 @@
 //! mode = "pack"                # every track: "original", "pack" (a pack's picture if any) or
 //!                              # "dynamic" (the procedural sky)
 //! dynamic = "dynamic-skies"    # the player's dynamic sky files, relative to the save folder
+//! panorama_hd = true           # the packs' HD bands of scenery ([[panorama]]) where they have one
+//! panorama_smooth = true       # the game's band with a smooth skyline (false: as before)
 //!
 //! [skies.tracks]               # some tracks otherwise
 //! BELTANE = "dynamic"
@@ -189,8 +191,9 @@ impl LightingSettings {
 /// `[skies]`: a pack whose `[[sky]]` entries (`docs/nitro/skies.md`) pass before those of
 /// `[textures]`'s pack, so that skies need not be copied into every texture pack; and which
 /// sky each track takes: the game's, a pack's picture or the dynamic sky
-/// (`docs/nitro/dynamic-sky.md`), never two at once.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// (`docs/nitro/dynamic-sky.md`), never two at once. And how the game's band of scenery, the
+/// panorama, is drawn in front of whichever sky (`docs/nitro/skies.md`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SkySettings {
     /// The pack's folder (with its `pack.toml`), absolute or relative to the save folder. None:
@@ -206,6 +209,25 @@ pub struct SkySettings {
     /// ones), absolute or relative to the save folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dynamic: Option<PathBuf>,
+    /// The packs' HD panorama bands (`[[panorama]]`) in place of the game's, where they have the
+    /// track.
+    pub panorama_hd: bool,
+    /// The game's band, where no HD band replaces it, filtered with its skyline redrawn sharp
+    /// and smooth rather than in blocks. Off: drawn exactly as before.
+    pub panorama_smooth: bool,
+}
+
+impl Default for SkySettings {
+    fn default() -> Self {
+        Self {
+            pack: None,
+            mode: SkyMode::default(),
+            tracks: BTreeMap::new(),
+            dynamic: None,
+            panorama_hd: true,
+            panorama_smooth: true,
+        }
+    }
 }
 
 /// Which sky a track takes.
@@ -848,6 +870,12 @@ mod tests {
         assert_eq!(skies.dynamic_dir(save), save.join("mine"));
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[skies]\nmode = \"stalker\"\n").is_err());
+        // The panorama: HD bands and the smoothed band by default, each switched off alone.
+        assert!(default.panorama_hd && default.panorama_smooth);
+        let config = NitroConfig::from_toml("[skies]\npanorama_smooth = false\n").unwrap();
+        assert!(config.skies.panorama_hd && !config.skies.panorama_smooth);
+        let config = NitroConfig::from_toml("[skies]\npanorama_hd = false\n").unwrap();
+        assert!(!config.skies.panorama_hd && config.skies.panorama_smooth);
         assert!(NitroConfig::from_toml("[skies.tracks]\nBELTANE = \"both\"\n").is_err());
     }
 

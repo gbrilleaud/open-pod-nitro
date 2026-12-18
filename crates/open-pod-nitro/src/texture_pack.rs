@@ -109,6 +109,20 @@ pub enum PackError {
         /// Its height.
         height: usize,
     },
+    /// An HD panorama band is not the game's band enlarged, or too large ([`crate::sky_pack`]).
+    #[error(
+        "{path}: {width} × {height}, a panorama band needs width = 16 × height, from {} to {} wide",
+        crate::sky_pack::MIN_BAND_WIDTH,
+        crate::sky_pack::MAX_BAND_WIDTH
+    )]
+    BandSize {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+    },
     /// A chapter's pages do not agree on their scale.
     #[error("{0}: every page of a chapter must have the same scale")]
     MixedScales(String),
@@ -145,6 +159,9 @@ pub struct Manifest {
     /// Skies in place of the tracks' sky planes ([`crate::sky_pack`]).
     #[serde(default, rename = "sky", skip_serializing_if = "Vec::is_empty")]
     pub skies: Vec<crate::sky_pack::SkyEntry>,
+    /// Open-Pod Nitro: HD bands in place of the tracks' panoramas ([`crate::sky_pack`]).
+    #[serde(default, rename = "panorama", skip_serializing_if = "Vec::is_empty")]
+    pub panoramas: Vec<crate::sky_pack::PanoramaEntry>,
 }
 
 /// One replaced page.
@@ -738,6 +755,7 @@ mod tests {
             pictures: Vec::new(),
             glyph_pages: Vec::new(),
             skies: Vec::new(),
+            panoramas: Vec::new(),
         }
     }
 
