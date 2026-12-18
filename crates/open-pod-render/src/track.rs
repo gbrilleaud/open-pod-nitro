@@ -86,6 +86,9 @@ void main() {
 /// cars' headlights. Its table row (`light::table_row`), or a repair tint's factors, gives the
 /// colour as `VertexMaterial::color` does, by how the vertex takes the light (`vertexTexCoord2.y`:
 /// `open_pod_mesh::VertexLighting`).
+///
+/// A car's wheels turn within its mesh: `vertexTexCoord2.y` also names a vertex's wheel, whose
+/// matrix comes before the body's.
 pub(crate) const LIT_VS: &str = r"#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -121,12 +124,19 @@ uniform vec3 vertexLampShape[MAX_LAMPS];
 // A car in a repair zone: every vertex on these factors instead of its light.
 uniform int tinted;
 uniform ivec3 tintFactors;
+// A car's wheels within its body, in the order of CarPart::WHEELS.
+const int WHEELS = 4;
+uniform mat4 wheelMatrices[WHEELS];
 centroid out vec2 fragTexCoord;
 out vec4 fragColor;
 out vec3 fragAlpha;
 out vec3 fragGrey;
 out float fragDepth;
 out vec3 fragWorld;
+// vertexTexCoord2.y (gpu::vertex_code): the lighting in the low bits, above them the wheel,
+// 1 up; 0 is the body.
+const int LIGHTING_BITS = 2;
+const int LIGHTING_MASK = 3;
 // open_pod_mesh::VertexLighting.
 const int LIGHT_TEXTURE = 1;
 const int LIGHT_COLOR = 2;
@@ -242,8 +252,7 @@ int shaded(int c, int factor) {
     return (min(s, 255) + 1) / 2;
 }
 
-vec4 lit(vec4 color, vec3 p, vec3 normal) {
-    int light = int(vertexTexCoord2.y + 0.5);
+vec4 lit(vec4 color, vec3 p, vec3 normal, int light) {
     if (light != LIGHT_TEXTURE && light != LIGHT_COLOR) {
         return color;
     }
@@ -261,17 +270,25 @@ vec4 lit(vec4 color, vec3 p, vec3 normal) {
 }
 
 void main() {
-    vec4 world = matModel * vec4(vertexPosition, 1.0);
-    vec3 normal = mat3(matModel) * vertexNormal;
+    int code = int(vertexTexCoord2.y + 0.5);
+    int wheel = code >> LIGHTING_BITS;
+    vec4 position = vec4(vertexPosition, 1.0);
+    vec3 normal = vertexNormal;
+    if (wheel > 0) {
+        position = wheelMatrices[wheel - 1] * position;
+        normal = mat3(wheelMatrices[wheel - 1]) * normal;
+    }
+    vec4 world = matModel * position;
+    normal = mat3(matModel) * normal;
     normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0);
-    vec4 color = lit(vertexColor, world.xyz, normal);
+    vec4 color = lit(vertexColor, world.xyz, normal, code & LIGHTING_MASK);
     fragTexCoord = vertexTexCoord;
     fragColor = color;
     fragAlpha = min(2.0 * color.rgb, 1.0);
     fragGrey = max(2.0 * color.rgb - 1.0, 0.0);
     fragWorld = world.xyz;
     fragDepth = -(matView * world).z;
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+    gl_Position = mvp * position;
 }
 ";
 

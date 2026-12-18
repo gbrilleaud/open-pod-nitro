@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use glam::{Mat3, Mat4, Vec3};
-use open_pod_formats::car::{Car, CarPart, ChassisPiece, DamageState};
+use open_pod_formats::car::{Car, CarPart, ChassisPiece, DamageState, WHEELS};
 use open_pod_formats::common::Mesh;
 
 use crate::coords::from_pod_f32;
@@ -176,6 +176,16 @@ impl CarRig {
             .iter()
             .position(|&w| w == wheel)
             .unwrap_or_default();
+        body * self.wheel_matrix(i, pose)
+    }
+
+    /// The wheels' transforms within the body, in the order of [`CarPart::WHEELS`].
+    #[must_use]
+    pub fn wheel_matrices(&self, pose: &CarPose) -> [Mat4; WHEELS] {
+        std::array::from_fn(|i| self.wheel_matrix(i, pose))
+    }
+
+    fn wheel_matrix(&self, i: usize, pose: &CarPose) -> Mat4 {
         let [ox, oy] = self.wheels[i];
         let state = pose.wheels[i];
         let centre = from_pod_f32([
@@ -186,7 +196,7 @@ impl CarRig {
         // Steering turns about the car's up axis, rolling about the axle (POD Y, render −Z).
         let steer = Mat4::from_rotation_y(-state.steer);
         let roll = Mat4::from_rotation_z(-state.roll);
-        body * Mat4::from_translation(centre) * steer * roll
+        Mat4::from_translation(centre) * steer * roll
     }
 }
 
@@ -201,6 +211,29 @@ fn shadow_transform(shadow: &ShadowPose) -> Mat4 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The shader multiplies them itself: body, then wheel.
+    #[test]
+    fn a_wheel_stands_where_its_matrix_within_the_body_puts_it() {
+        let rig = CarRig {
+            body: [0.0, 0.0, 0.5],
+            wheels: [[1.5, -1.0], [-1.5, -1.0], [1.5, 1.0], [-1.5, 1.0]],
+            lowered: 0.25,
+            chassis_z: 0.75,
+        };
+        let pose = pose(0.5);
+        let piece = PartKind::Chassis {
+            damage: DamageState::Intact,
+            piece: ChassisPiece::FrontLeft,
+        };
+        let body = rig.transform(piece, &pose);
+        for (wheel, matrix) in CarPart::WHEELS.into_iter().zip(rig.wheel_matrices(&pose)) {
+            let placed = rig.transform(PartKind::Wheel(wheel), &pose);
+            assert!((body * matrix).abs_diff_eq(placed, 1e-6));
+        }
+        let [front, rear, ..] = rig.wheel_matrices(&pose);
+        assert!((front.w_axis.x - rear.w_axis.x - 3.0).abs() < 1e-6);
+    }
 
     fn pose(x: f32) -> CarPose {
         CarPose {

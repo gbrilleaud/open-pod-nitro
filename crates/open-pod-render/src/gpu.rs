@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use glam::{Mat4, Vec2, Vec3};
-use open_pod_formats::car::CarPart;
+use open_pod_formats::car::{CarPart, WHEELS};
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{
     Detail, LitVertex, PartKind, Rgba, RgbaImage, SceneOptions, ScenePart, TriMesh, VehicleScene,
@@ -75,13 +75,37 @@ impl GpuTexture {
     }
 }
 
-/// `LIT_VS`'s code of how a vertex takes the light.
-fn vertex_lighting_code(light: VertexLighting) -> f32 {
-    match light {
-        VertexLighting::Fixed => 0.0,
-        VertexLighting::Texture => 1.0,
-        VertexLighting::Color => 2.0,
+/// What a vertex moves with, besides its model's transform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mount {
+    Body,
+    /// A wheel, by its place in [`CarPart::WHEELS`].
+    Wheel(usize),
+}
+
+impl Mount {
+    fn of(kind: PartKind) -> Self {
+        let PartKind::Wheel(part) = kind else {
+            return Self::Body;
+        };
+        (CarPart::WHEELS.iter().position(|&wheel| wheel == part)).map_or(Self::Body, Self::Wheel)
     }
+}
+
+/// `LIT_VS`'s code of how a vertex takes the light and what it moves with.
+fn vertex_code(light: VertexLighting, mount: Mount) -> f32 {
+    const LIGHTING_BITS: usize = 2;
+
+    let lighting = match light {
+        VertexLighting::Fixed => 0,
+        VertexLighting::Texture => 1,
+        VertexLighting::Color => 2,
+    };
+    let wheel = match mount {
+        Mount::Body => 0,
+        Mount::Wheel(k) => k + 1,
+    };
+    (lighting | wheel << LIGHTING_BITS) as f32
 }
 
 /// Single-material model in GPU memory, freed on drop.
@@ -111,10 +135,25 @@ impl GpuModel {
         vertices: &[LitVertex],
         transform: Mat4,
     ) -> Result<Self, RenderError> {
-        let colors: Vec<_> = vertices.iter().map(|c| convert::color(c.color)).collect();
-        let lights: Vec<_> = vertices
-            .iter()
-            .map(|c| Vector2::new(c.fixed as f32, vertex_lighting_code(c.light)))
+        let vertices: Vec<_> = vertices.iter().map(|&v| (v, Mount::Body)).collect();
+        Self::upload_mounted(rl, thread, mesh, &vertices, transform)
+    }
+
+    /// As [`Self::upload_lit`], each vertex with what it moves with.
+    fn upload_mounted(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        vertices: &[(LitVertex, Mount)],
+        transform: Mat4,
+    ) -> Result<Self, RenderError> {
+        let colors: Vec<_> = (vertices.iter())
+            .map(|(vertex, _)| convert::color(vertex.color))
+            .collect();
+        let lights: Vec<_> = (vertices.iter())
+            .map(|&(vertex, mount)| {
+                Vector2::new(vertex.fixed as f32, vertex_code(vertex.light, mount))
+            })
             .collect();
         Self::upload_with(rl, thread, mesh, &colors, Some(&lights), transform)
     }
@@ -452,11 +491,13 @@ pub enum PartLight<'c> {
     Shader(&'c [(PartKind, Vec<LitVertex>)]),
 }
 
-/// Parts that share transform, shader and depth state, so one draw call takes them all.
+/// Parts that share shader and depth state and move together, so one draw call takes them all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MergeGroup {
-    /// The chassis pieces in every damage state.
+    /// The chassis pieces in every damage state; with the light shader, which turns them, the
+    /// wheels too.
     Body,
+    /// A wheel lit as built.
     Wheel(CarPart),
     /// Both shadow halves, intact and damaged.
     Shadow,
@@ -464,12 +505,14 @@ enum MergeGroup {
 }
 
 impl MergeGroup {
-    fn of(kind: PartKind) -> Self {
-        match kind {
-            PartKind::Chassis { .. } => Self::Body,
-            PartKind::Wheel(part) => Self::Wheel(part),
-            PartKind::Shadow { .. } => Self::Shadow,
-            PartKind::Lod(detail) => Self::Lod(detail),
+    fn of(kind: PartKind, light: PartLight<'_>) -> Self {
+        match (kind, light) {
+            (PartKind::Chassis { .. }, _) | (PartKind::Wheel(_), PartLight::Shader(_)) => {
+                Self::Body
+            }
+            (PartKind::Wheel(part), PartLight::Baked) => Self::Wheel(part),
+            (PartKind::Shadow { .. }, _) => Self::Shadow,
+            (PartKind::Lod(detail), _) => Self::Lod(detail),
         }
     }
 
@@ -481,10 +524,10 @@ impl MergeGroup {
     }
 
     /// The non-empty parts of `scene` by group, both in the scene's order.
-    fn split(scene: &VehicleScene) -> Vec<(Self, Vec<&ScenePart>)> {
-        let mut groups: Vec<(Self, Vec<&ScenePart>)> = Vec::new();
+    fn split<'s>(scene: &'s VehicleScene, light: PartLight<'_>) -> Vec<(Self, Vec<&'s ScenePart>)> {
+        let mut groups: Vec<(Self, Vec<&'s ScenePart>)> = Vec::new();
         for part in scene.parts.iter().filter(|p| !p.mesh.is_empty()) {
-            let group = Self::of(part.kind);
+            let group = Self::of(part.kind, light);
             match groups.iter_mut().find(|(of, _)| *of == group) {
                 Some((_, parts)) => parts.push(part),
                 None => groups.push((group, vec![part])),
@@ -575,15 +618,18 @@ impl GpuScene {
         shadows.set_shader_value(loc, glide);
 
         let mut models = Vec::new();
-        for (group, parts) in MergeGroup::split(scene) {
+        for (group, parts) in MergeGroup::split(scene, light) {
             let (mesh, submeshes) = SubMeshes::merge(&parts);
             let transform = parts[0].transform;
             let mut model = match light {
                 PartLight::Shader(lit) if group != MergeGroup::Shadow => {
-                    let vertices: Vec<LitVertex> = (parts.iter())
-                        .flat_map(|part| lit_vertices(part, lit))
+                    let vertices: Vec<(LitVertex, Mount)> = (parts.iter())
+                        .flat_map(|part| {
+                            let mount = Mount::of(part.kind);
+                            (lit_vertices(part, lit).into_iter()).map(move |v| (v, mount))
+                        })
                         .collect();
-                    GpuModel::upload_lit(rl, thread, &mesh, &vertices, transform)?
+                    GpuModel::upload_mounted(rl, thread, &mesh, &vertices, transform)?
                 }
                 _ => GpuModel::upload(rl, thread, &mesh, transform)?,
             };
@@ -699,11 +745,20 @@ impl GpuScene {
     }
 
     /// Moves the parts: `place` gives each one's transform, the same for all chassis pieces and
-    /// for all shadows.
+    /// for all shadows. With [`PartLight::Shader`], [`Self::set_wheels`] moves the wheels.
     pub fn place(&mut self, place: impl Fn(PartKind) -> Mat4) {
         for merged in &mut self.models {
             merged.model.set_transform(place(merged.kind));
             merged.submeshes.place(&place);
+        }
+    }
+
+    /// The wheels' transforms within the body, in the order of [`CarPart::WHEELS`], for the next
+    /// draws; only with [`PartLight::Shader`].
+    pub fn set_wheels(&mut self, wheels: &[Mat4; WHEELS]) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_wheels(faces, wheels);
         }
     }
 

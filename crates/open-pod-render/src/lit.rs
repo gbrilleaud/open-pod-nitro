@@ -2,13 +2,14 @@
 //! The light of what the game lights at every draw, game objects and cars: what the light
 //! shader ([`crate::track::LIT_VS`]) takes besides the vertices.
 
-use glam::Vec3;
+use glam::{Mat4, Vec3};
+use open_pod_formats::car::WHEELS;
 use open_pod_formats::common::{LightDiffusion, LightKind};
 use open_pod_mesh::light_source::LightSource;
 use open_pod_mesh::{CarLighting, Headlight, LightMode};
 use raylib::prelude::*;
 
-use crate::convert::vec3;
+use crate::convert::{matrix, vec3};
 
 /// Light sources the shader takes at once: the most that reach a sector of a shipped track.
 const MAX_SOURCES: usize = 16;
@@ -60,6 +61,7 @@ pub(crate) struct LitLocations {
     lamp_shape: i32,
     tinted: i32,
     tint_factors: i32,
+    wheel_matrices: i32,
 }
 
 impl LitLocations {
@@ -83,6 +85,7 @@ impl LitLocations {
             lamp_shape: at("vertexLampShape"),
             tinted: at("tinted"),
             tint_factors: at("tintFactors"),
+            wheel_matrices: at("wheelMatrices"),
         }
     }
 
@@ -113,6 +116,21 @@ impl LitLocations {
         shader.set_shader_value(self.tinted, i32::from(car.tint.is_some()));
         if let Some(factors) = car.tint {
             shader.set_shader_value_v(self.tint_factors, &[factors.map(|f| f as i32)]);
+        }
+    }
+
+    /// The wheels' transforms within the body.
+    pub(crate) fn set_wheels(&self, shader: &mut Shader, wheels: &[Mat4; WHEELS]) {
+        let matrices = wheels.map(matrix);
+        // SAFETY: the shader is loaded, and `matrices` holds as many as are read.
+        #[allow(unsafe_code)]
+        unsafe {
+            raylib::ffi::rlEnableShader(shader.id);
+            raylib::ffi::rlSetUniformMatrices(
+                self.wheel_matrices,
+                matrices.as_ptr().cast(),
+                WHEELS as i32,
+            );
         }
     }
 

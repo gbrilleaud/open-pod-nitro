@@ -157,6 +157,13 @@ impl CarGraphics {
         });
     }
 
+    /// Moves the car's parts to `pose`.
+    fn place(&mut self, pose: &CarPose) {
+        let rig = self.rig;
+        self.scene.place(|kind| rig.transform(kind, pose));
+        self.scene.set_wheels(&rig.wheel_matrices(pose));
+    }
+
     /// Draws the car as a ghost: alpha-blended by `opacity`, no shadow.
     fn draw_ghost(
         &mut self,
@@ -165,8 +172,7 @@ impl CarGraphics {
         opacity: u8,
         params: ViewParams,
     ) {
-        let rig = self.rig;
-        self.scene.place(|kind| rig.transform(kind, pose));
+        self.place(pose);
         let options = SceneOptions {
             body: Some(BodyDamage::default()),
             ..SceneOptions::default()
@@ -182,8 +188,7 @@ impl CarGraphics {
         body: BodyDamage,
         params: ViewParams,
     ) {
-        let rig = self.rig;
-        self.scene.place(|kind| rig.transform(kind, pose));
+        self.place(pose);
         let options = SceneOptions {
             shadow: pose.shadow.is_some(),
             body: Some(body),
