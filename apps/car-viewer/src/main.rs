@@ -165,7 +165,7 @@ fn render(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     entry: &CarEntry,
-    shown: &Shown,
+    shown: &mut Shown,
     state: &AppState,
 ) {
     let mut d = rl.begin_drawing(thread);
@@ -176,7 +176,7 @@ fn render(
             draw::ground_grid(&mut d3, GRID_SIZE);
             draw::axes(&mut d3, 1.0);
         }
-        if let Ok((_, gpu)) = &shown.content {
+        if let Ok((_, gpu)) = &mut shown.content {
             gpu.draw(&mut d3, &state.scene, state.fill(), Culling::Off);
         }
     }

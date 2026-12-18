@@ -21,6 +21,7 @@ mod menu;
 mod projection;
 mod sky;
 mod sprite;
+mod submesh;
 mod track;
 mod viewport;
 
