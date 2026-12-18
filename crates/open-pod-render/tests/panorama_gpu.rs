@@ -56,9 +56,10 @@ fn enlarged(band: &RgbaImage, factor: usize) -> RgbaImage {
     let mut out = RgbaImage::filled(band.width() * factor, band.height() * factor, [0; 4]);
     for y in 0..out.height() {
         for (x, px) in out.row_mut(y).iter_mut().enumerate() {
-            let [r, g, b, a] = band.get(x / factor, y / factor);
-            let m = |c: u8| (u32::from(c) * u32::from(a) / 255) as u8;
-            *px = [m(r), m(g), m(b), a];
+            let texel = band.get(x / factor, y / factor);
+            let alpha = u32::from(texel[3]);
+            *px = texel.map(|c| (u32::from(c) * alpha / 255) as u8);
+            px[3] = texel[3];
         }
     }
     out
