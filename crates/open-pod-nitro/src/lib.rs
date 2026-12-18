@@ -48,7 +48,7 @@ pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use impacts::{Impact, ImpactSettings, ImpactStyle, Impacts};
 pub use particles::{Blend, Bounce, Emitter, Particles, Recipe, Sprite, exhaust};
-pub use sky_pack::{PackSky, PanoramaEntry, SkyEntry, layered_panorama, layered_sky};
+pub use sky_pack::{PackSky, PanoramaEntry, SkyEntry, band_hash, layered_panorama, layered_sky};
 pub use sounds::{Cue, ImpactSounds, SoundSettings};
 pub use texture_pack::{
     HdAtlas, Manifest, PackError, PageEntry, TexturePack, layered_hd_atlas,

@@ -311,7 +311,7 @@ impl HdPack {
     ) -> bool {
         // `[skies]`'s pack first, then the textures' packs.
         let packs = self.skies.iter().chain(&self.packs);
-        let band = match open_pod_nitro::layered_panorama(packs, track_id) {
+        let band = match open_pod_nitro::layered_panorama(packs, track_id, &panorama.band()) {
             Ok(Some(band)) => band,
             Ok(None) => return false,
             Err(error) => {

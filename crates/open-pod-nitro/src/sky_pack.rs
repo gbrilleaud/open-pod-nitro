@@ -130,13 +130,16 @@ pub fn layered_sky<'a>(
 /// [[panorama]]
 /// track = "BELTANE"                  # the track's file name, case ignored
 /// picture = "panoramas/beltane.png"  # RGBA, 16 × as wide as high: the band unrolled
+/// hash = "9c0f…"                     # optional: the game's band it was made from
 /// ```
 ///
 /// The picture is the game's 1024 × 64 band (`open_pod_mesh::sky::Panorama::band`) enlarged, by
 /// any factor up to ×8: column 0 at the band's position 0, row 0 its top, alpha its
 /// transparency (0 where the sky shows through). It stands at the same elevations as the game's
 /// band, wherever that one is drawn: in front of the game's sky, of a pack's picture with
-/// `panorama = true` or of the dynamic sky.
+/// `panorama = true` or of the dynamic sky. With a `hash` ([`band_hash`]), the entry replaces
+/// only the band it was made from: POD Gold's and POD Platinum's POMPEII, for instance, share
+/// a name but not their band.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanoramaEntry {
@@ -144,6 +147,22 @@ pub struct PanoramaEntry {
     pub track: String,
     /// The band, relative to the pack's folder.
     pub picture: PathBuf,
+    /// The [`band_hash`] of the game's band it was made from; without, any band of the track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+}
+
+/// The fingerprint of a track's band: FNV-1a over the unrolled band's texels
+/// (`open_pod_mesh::sky::Panorama::band`, or its PNG), in 16 hex digits.
+#[must_use]
+pub fn band_hash(band: &RgbaImage) -> String {
+    let mut hash = crate::texture_pack::Fnv::new();
+    for y in 0..band.height() {
+        for x in 0..band.width() {
+            hash.write(&band.get(x, y));
+        }
+    }
+    hash.hex()
 }
 
 /// The narrowest HD band: the game's own.
@@ -159,17 +178,20 @@ pub fn is_band_size(width: usize, height: usize) -> bool {
 }
 
 impl TexturePack {
-    /// The pack's HD band entry for `track` (a later entry wins).
+    /// The pack's HD band entry for `track`, whose game band has the [`band_hash`] `hash`: an
+    /// entry without a hash, or with that one (a later entry wins).
     #[must_use]
-    pub fn panorama_entry(&self, track: &str) -> Option<&PanoramaEntry> {
-        (self.manifest().panoramas.iter())
-            .rev()
-            .find(|entry| entry.track.eq_ignore_ascii_case(track))
+    pub fn panorama_entry(&self, track: &str, hash: &str) -> Option<&PanoramaEntry> {
+        (self.manifest().panoramas.iter()).rev().find(|entry| {
+            entry.track.eq_ignore_ascii_case(track)
+                && (entry.hash.as_ref()).is_none_or(|h| h.eq_ignore_ascii_case(hash))
+        })
     }
 
-    /// The pack's HD band for `track`, read and checked; none if the pack has none for it.
-    pub fn panorama(&self, track: &str) -> Result<Option<RgbaImage>, PackError> {
-        let Some(entry) = self.panorama_entry(track) else {
+    /// The pack's HD band for `track`, whose game band has the [`band_hash`] `hash`, read and
+    /// checked; none if the pack has none for it.
+    pub fn panorama(&self, track: &str, hash: &str) -> Result<Option<RgbaImage>, PackError> {
+        let Some(entry) = self.panorama_entry(track, hash) else {
             return Ok(None);
         };
         let path = self.root().join(&entry.picture);
@@ -186,14 +208,17 @@ impl TexturePack {
     }
 }
 
-/// The first of `packs` with an HD band for `track`, read: `[skies]`'s pack, then the textures'.
+/// The first of `packs` with an HD band for `track`, whose game band is `band`
+/// (`open_pod_mesh::sky::Panorama::band`), read: `[skies]`'s pack, then the textures'.
 pub fn layered_panorama<'a>(
     packs: impl IntoIterator<Item = &'a TexturePack>,
     track: &str,
+    band: &RgbaImage,
 ) -> Result<Option<RgbaImage>, PackError> {
+    let hash = band_hash(band);
     for pack in packs {
-        if pack.panorama_entry(track).is_some() {
-            return pack.panorama(track);
+        if pack.panorama_entry(track, &hash).is_some() {
+            return pack.panorama(track, &hash);
         }
     }
     Ok(None)
@@ -621,32 +646,59 @@ mod tests {
     #[test]
     fn hd_bands_are_found_by_track_and_checked() {
         let entry = "[[panorama]]\ntrack = \"BELTANE\"\npicture = \"panoramas/band.png\"\n";
+        let game = RgbaImage::filled(1024, 64, [1, 2, 3, 255]);
         let pack = band_pack("band-found", entry, (8192, 512));
-        let band = pack.panorama("beltane").unwrap().unwrap();
+        let band = pack.panorama("beltane", "any").unwrap().unwrap();
         assert_eq!((band.width(), band.height()), (8192, 512));
-        assert!(pack.panorama("ALDERON").unwrap().is_none());
+        assert!(pack.panorama("ALDERON", "any").unwrap().is_none());
         // No sky entry is needed for a band, nor a band for a sky.
         assert!(pack.sky("BELTANE").unwrap().is_none());
         let other = band_pack("band-other", entry, (2048, 128));
-        let first = layered_panorama([&other, &pack], "Beltane")
-            .unwrap()
-            .unwrap();
-        assert_eq!(first.width(), 2048);
-        assert!(
-            layered_panorama([&other, &pack], "ARCADE")
-                .unwrap()
-                .is_none()
-        );
+        let first = layered_panorama([&other, &pack], "Beltane", &game);
+        assert_eq!(first.unwrap().unwrap().width(), 2048);
+        let none = layered_panorama([&other, &pack], "ARCADE", &game);
+        assert!(none.unwrap().is_none());
         for (w, h) in [(8192, 256), (16384, 1024), (512, 32)] {
             let wrong = band_pack("band-wrong", entry, (w, h));
             assert!(
-                matches!(wrong.panorama("BELTANE"), Err(PackError::BandSize { .. })),
+                matches!(
+                    wrong.panorama("BELTANE", "any"),
+                    Err(PackError::BandSize { .. })
+                ),
                 "{w} × {h}"
             );
         }
         assert!(is_band_size(1024, 64) && is_band_size(4096, 256) && !is_band_size(1000, 62));
         let unknown_key = format!("name = \"t\"\nscale = 4\n{entry}yaw = 1\n");
         assert!(toml::from_str::<Manifest>(&unknown_key).is_err());
+    }
+
+    /// Two editions' POMPEII in one pack: each entry with its hash goes to its own band only.
+    #[test]
+    fn hashed_bands_replace_only_the_band_they_were_made_from() {
+        let gold = RgbaImage::filled(1024, 64, [1, 2, 3, 255]);
+        let platinum = RgbaImage::filled(1024, 64, [1, 2, 4, 255]);
+        let (h_gold, h_platinum) = (band_hash(&gold), band_hash(&platinum));
+        assert_eq!(h_gold.len(), 16);
+        assert_ne!(h_gold, h_platinum);
+        let entries = format!(
+            "[[panorama]]\ntrack = \"POMPEII\"\npicture = \"panoramas/band.png\"\nhash = \"{h_gold}\"\n"
+        );
+        let pack = band_pack("band-hash", &entries, (8192, 512));
+        assert!(
+            layered_panorama([&pack], "POMPEII", &gold)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            layered_panorama([&pack], "POMPEII", &platinum)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            pack.panorama_entry("pompeii", &h_gold.to_uppercase())
+                .is_some()
+        );
     }
 
     #[test]
