@@ -188,8 +188,10 @@ lightmap), `emissive = true` (sert de masque de bloom), `shadows = true`.
 
 ### 3.2 Moyens de placement
 
-1. **Reprise des lumières du jeu** (fait : `nitro-pack lights --track BELTANE --out lights.toml`).
-   Gratuit, exact pour les plafonniers ; il reste à donner une couleur et à ajuster l'intensité.
+1. **Reprise des lumières du jeu** (fait : `nitro-pack lights --track BELTANE --out lights.toml`,
+   et depuis le 18/12/2026 automatique sur toutes les pistes qui en ont, §5.4). Gratuit, exact
+   pour les plafonniers ; mais seules 7 pistes de POD Gold sur 29 en gardent, et hors de
+   Beltane ce sont surtout de larges zones faites pour éclairer les voitures.
 2. **Devinette depuis les textures** : repérer les texels très clairs ou les pages « néon /
    lampe » (noms de pages, par exemple Beltane page 3 du tunnel) et poser une lumière au
    barycentre de chaque face émissive, décalée selon sa normale. 2 à 3 j dans `nitro-pack`.
@@ -286,6 +288,7 @@ rendu (décision de Guillaume).
 | **0** (fait) | Étude ; `nitro-pack lights` ; prototype de lampes placées par pixel | — | — |
 | **1** (fait, §5.1) | Lampes placées propres : `lights.toml` dans le pack HD de la piste, réglage `[lighting]` dans `nitro.toml` (activé, intensité globale), voitures éclairées par les mêmes lampes, lampes par secteur visible, tests | 3 à 5 j | validation des captures du prototype |
 | **2** (fait, §5.3) | Bloom du tunnel (fait en LDR avec un seuil, sans cible RGBA16F ni masque émissif : voir §5.3) | 2 à 3 j | phase 1 (lampes « émissives ») |
+| **1 bis** (fait, §5.4) | Lampes du jeu sur toutes les pistes sans fichier (`[lighting] game_lights`), lampes recopiées d'une autre piste écartées, `file` en dossier, `nitro-pack lights --all` | 1 j | phase 1 |
 | **3** | Ombre du soleil en cascade pour les voitures (et option pour la piste) ; les ombres polygonales d'origine restent en mode classique | 4 à 6 j | — |
 | **4** | Mode éditeur de lampes dans la visionneuse ; lampes complètes sur Beltane | 4 à 6 j + 1 j | phase 1 |
 | **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
@@ -483,6 +486,66 @@ Points d'intégration avec l'amont : un appel `draw_bloom` avant `hud.draw` dans
 `Graphics::draw` (et un `#[allow(clippy::too_many_lines)]`, une ligne de trop), deux champs
 et `set_bloom` dans `Graphics`, une ligne dans `run_race` ; le reste vit dans les deux
 `bloom.rs`.
+
+### 5.4 Lampes du jeu sur toutes les pistes (18/12/2026, `feature/nitro-lights-all`)
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-nitro/src/lights.rs` | `LightsFile::from_track` : les lampes du fichier de piste du jeu, réglées (`PlacedLight::tuned`), moins celles écartées (`LeftOut`) ; `folder_file` ; 6 tests de plus |
+| `crates/open-pod-nitro/src/config.rs` | `[lighting] game_lights` (vrai) ; `file` peut nommer un dossier de `<PISTE>.toml` |
+| `apps/game/src/nitro.rs`, `race_loop.rs` | `placed_lamps` prend la piste chargée : premier fichier valable pour la piste parmi `file` puis les packs (un fichier d'une autre piste est passé, plus bloquant), sinon les lampes du jeu |
+| `nitro-pack lights` | écrit les lampes telles que le jeu les place, signale celles écartées ; `--all --out DOSSIER` pour toutes les pistes |
+
+**Inventaire** (`nitro-pack lights --all`, données GOG + Platinum) : 12 pistes de POD Gold sur
+29 ont des lampes dans leur fichier ; 17 n'en ont aucune. Plusieurs fichiers de lampes ont
+été **recopiés d'une piste à l'autre** : Road 70 et Skyrace ont exactement les 3 lampes de
+Bank, Zed a 3 lampes de West, Azthec et Babelweb des cônes « par défaut » (portée 50,
+intensité 1) loin de tout. Le jeu ne s'en sert que pour éclairer les voitures : on ne le voyait
+pas. Une lampe placée, elle, éclairerait le décor qui se trouve là.
+
+**Règles retenues** :
+
+- **Écartée si hors de portée** : une lampe de secteur qui ne peut pas atteindre la boîte de la
+  géométrie de son secteur ni celle d'un secteur visible depuis lui (écart à la boîte ≥ sa
+  portée du jeu). Écarte toutes les copies citées ci-dessus, aucune lampe de Beltane.
+- **Réglage** : teinte chaude `[1.0, 0.8, 0.55]`, intensité ×1,5 plafonnée à 3, portée ×2
+  pour un cône (plafonnier de Beltane : réglage validé en phase 1, inchangé). Une sphère ou un
+  cylindre (les lampes « de zone » du jeu) ne double sa portée que jusqu'à 20 unités ; au-delà
+  de 16 unités pour une sphère, de 32 pour un cône, l'intensité baisse comme le carré de la
+  portée (ce qu'une lampe éclaire au total ne dépasse pas celui d'une lampe de cette taille).
+- **Écartée si trop faible** : moins de 0,2 fois la lumière normale une fois réglée (chaque
+  lampe en vue coûte un rayon d'ombre par pixel).
+
+Résultat : **7 pistes de POD Gold** gardent des lampes (Beltane 18, Zed 10, Galleria 9, Roc 4,
+Sewer 4, Bank 3, West 1) ; Platinum : Arcane 18, Forest 26, Tron 26, Discover 3, Magnetic 1.
+
+**Essai réel** (18/12/2026, build release `nitro-gl43`, pilote automatique 6 600 ticks, une
+capture tous les 90 ticks, `[bloom]` coupé, sauvegardes d'essai jetables, captures hors dépôt
+`pod-fork/nitro-captures/lampes-jeu-*.png`) :
+
+- Premier réglage (celui de Beltane pour toutes les lampes) : **Roc noyée** (ses sphères de 30
+  à 90 unités, doublées, couvraient toute la route d'un blanc jaunâtre) ; Zed et Galleria
+  acceptables. D'où la règle des sphères ci-dessus.
+- Réglage final : Roc garde son ambiance sombre avec une flaque chaude discrète ; Zed, un
+  voile chaud léger dans ses couloirs ; Galleria (premier réglage), un voile chaud sur le haut
+  des murs de la galerie ; Bank et Sewer : **pas de différence visible** (route déjà claire ;
+  lampes de Sewer trop hautes au-dessus du départ). Journal : lampes écartées comptées par
+  cause, `no placed lights on VEITLAND`, `on ROAD70`. `[lighting] file` en dossier essayé
+  (Beltane depuis `LIGHTS/BELTANE.toml`, Zed depuis ses lampes du jeu).
+- Les deux courses d'une paire ne capturent pas exactement les mêmes ticks (l'enregistrement
+  des PNG décale la boucle) : comparaisons à l'œil, pas au pixel. Une course s'est arrêtée
+  seule au tick 3 960 (sans message de fin, comme celle notée au §5.2 ; cause inconnue) et a
+  été refaite.
+
+**Constat** : hors de Beltane, les lampes du jeu donnent peu ; elles n'étaient pas faites pour
+la route. Le vrai gain sur les autres pistes passera par des lampes posées à la main (phase 4,
+éditeur) ou devinées depuis les textures lumineuses (§3.2, moyen 2).
+
+Non testé : West, Galleria et les pistes Platinum avec le réglage final, en jouant à la main,
+écran partagé, Linux. Simulation inchangée.
+
+Points d'intégration avec l'amont : l'appel de `placed_lamps` dans `run_race` reçoit la piste
+chargée (une ligne de plus) ; le reste vit dans les fichiers Nitro.
 
 ## Sources externes
 

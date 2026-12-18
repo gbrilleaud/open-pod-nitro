@@ -381,8 +381,12 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
   [lighting]  lampes placées : enabled, intensity (0 à 4), cars, shadows,
-                             file ; les lampes d'une piste sont dans le pack
-                             de [textures], fichier lights/<PISTE>.toml ;
+                             game_lights, file ; les lampes d'une piste
+                             viennent de file (un fichier, ou un dossier de
+                             <PISTE>.toml), sinon du pack de [textures]
+                             (lights/<PISTE>.toml), sinon du fichier de
+                             piste du jeu (game_lights : 7 pistes de POD
+                             Gold en ont, dont Beltane, Zed et Galleria) ;
                              shadows (ombres par lancer de rayons) ne marche
                              que dans un jeu compilé en OpenGL 4.3 (option
                              de compilation nitro-gl43, pas sur macOS) ; le
