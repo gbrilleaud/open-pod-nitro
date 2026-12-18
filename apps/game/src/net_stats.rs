@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! *Port:* what makes a network race stutter, logged: each wait for another machine's inputs
-//! (more than the guesses allowed), each slow frame of our own, the ticks lost to them, and the
+//! (more than the prediction allowed), each slow frame of our own, the ticks lost to them, and the
 //! round trips (pinged every 250 ms). A summary when the race ends, with the rollbacks.
 //!
 //! ```text
 //!  waited 85 ms at tick 1520 for players [1], 2 ticks lost; round trips: 192.168.1.20:1616 12 ms
 //!  slow frame: 70 ms at tick 2210, 0 ticks lost
 //!  network race: 3 waits (longest 85 ms, 140 ms in all), 1 slow frame, 2 ticks lost;
-//!  412 rollbacks (deepest 9 ticks, 1630 ticks run again); round trips: 192.168.1.20:1616 4..96 ms
+//!  412 rollbacks (deepest 9 ticks, 1630 ticks resimulated); round trips: 192.168.1.20:1616 4..96 ms
 //! ```
 
 use std::io;
@@ -29,7 +29,7 @@ struct Wait {
 }
 
 /// A peer's round trips, µs.
-struct Trips {
+struct RoundTripTimes {
     peer: SocketAddr,
     least: u64,
     most: u64,
@@ -37,7 +37,7 @@ struct Trips {
 
 /// The race's stutters so far.
 #[derive(Default)]
-pub(crate) struct NetWatch {
+pub(crate) struct NetStats {
     pinged: Option<u64>,
     wait: Option<Wait>,
     waits: u32,
@@ -47,8 +47,8 @@ pub(crate) struct NetWatch {
     lost: u32,
     rollbacks: u32,
     deepest: u32,
-    again: u32,
-    trips: Vec<Trips>,
+    resimulated: u32,
+    round_trips: Vec<RoundTripTimes>,
 }
 
 /// A frame as the lockstep left it.
@@ -59,11 +59,11 @@ pub(crate) struct FrameSeen {
     pub(crate) waiting_for: Vec<usize>,
     /// Ticks given up: more were due than may wait.
     pub(crate) lost: u32,
-    /// Ticks run again: a guess was wrong.
-    pub(crate) again: u32,
+    /// Ticks resimulated after a misprediction.
+    pub(crate) resimulated: u32,
 }
 
-impl NetWatch {
+impl NetStats {
     /// After a frame: pings due sent, round trips read, a wait begun or ended.
     pub(crate) fn frame(
         &mut self,
@@ -85,10 +85,10 @@ impl NetWatch {
         }
 
         self.lost += seen.lost;
-        if seen.again > 0 {
+        if seen.resimulated > 0 {
             self.rollbacks += 1;
-            self.deepest = self.deepest.max(seen.again);
-            self.again += seen.again;
+            self.deepest = self.deepest.max(seen.resimulated);
+            self.resimulated += seen.resimulated;
         }
         match (&mut self.wait, seen.waiting_for.is_empty()) {
             (Some(wait), false) => wait.lost += seen.lost,
@@ -122,19 +122,19 @@ impl NetWatch {
         self.waits
     }
 
-    /// How many frames ran ticks again.
+    /// How many frames resimulated ticks.
     #[cfg(test)]
     pub(crate) fn rollbacks(&self) -> u32 {
         self.rollbacks
     }
 
     fn trip(&mut self, peer: SocketAddr, rtt: u64) {
-        match self.trips.iter_mut().find(|t| t.peer == peer) {
-            Some(trips) => {
-                trips.least = trips.least.min(rtt);
-                trips.most = trips.most.max(rtt);
+        match self.round_trips.iter_mut().find(|t| t.peer == peer) {
+            Some(round_trips) => {
+                round_trips.least = round_trips.least.min(rtt);
+                round_trips.most = round_trips.most.max(rtt);
             }
-            None => self.trips.push(Trips {
+            None => self.round_trips.push(RoundTripTimes {
                 peer,
                 least: rtt,
                 most: rtt,
@@ -151,7 +151,7 @@ impl NetWatch {
         self.longest = self.longest.max(took);
         self.waited += took;
 
-        let latest: Vec<String> = (self.trips.iter())
+        let latest: Vec<String> = (self.round_trips.iter())
             .filter_map(|t| {
                 link.peer(t.peer)
                     .and_then(|p| p.latest_rtt)
@@ -170,9 +170,9 @@ impl NetWatch {
     }
 }
 
-impl Drop for NetWatch {
+impl Drop for NetStats {
     fn drop(&mut self) {
-        let trips: Vec<String> = (self.trips.iter())
+        let round_trips: Vec<String> = (self.round_trips.iter())
             .map(|t| {
                 format!(
                     "{} {}..{} ms",
@@ -184,7 +184,7 @@ impl Drop for NetWatch {
             .collect();
         log::info!(
             "network race: {} waits (longest {} ms, {} ms in all), {} slow frames, {} ticks lost; \
-             {} rollbacks (deepest {} ticks, {} ticks run again); round trips: {}",
+             {} rollbacks (deepest {} ticks, {} ticks resimulated); round trips: {}",
             self.waits,
             self.longest / MICROS_PER_MS,
             self.waited / MICROS_PER_MS,
@@ -192,8 +192,8 @@ impl Drop for NetWatch {
             self.lost,
             self.rollbacks,
             self.deepest,
-            self.again,
-            trips.join(", ")
+            self.resimulated,
+            round_trips.join(", ")
         );
     }
 }

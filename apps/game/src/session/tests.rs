@@ -989,8 +989,8 @@ fn the_least_difference_changes_the_checksum() {
 }
 
 /// A rollback's ground: the state saved, ticks run on wrong controls, the state restored
-/// and the ticks run again on the right ones give the race of the right ones. What the
-/// ticks run again tell is dropped: their first run told it.
+/// and the ticks resimulated on the right ones give the race of the right ones. What the
+/// resimulated ticks tell is dropped: their first run told it.
 #[test]
 fn a_restored_race_runs_on_as_never_left() {
     use open_pod_physics::Input;
@@ -1019,7 +1019,7 @@ fn a_restored_race_runs_on_as_never_left() {
 
     a.restore(&saved);
     for _ in 0..30 {
-        a.step_tick(&right, &[], TickRun::Again);
+        a.step_tick(&right, &[], TickRun::Resimulated);
     }
     assert_eq!(a.checksum(), b.checksum());
     assert_eq!(a.ticks, b.ticks);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! *Port:* a network race's cars eased after a rollback (`net_race.rs`). A wrong guess moves
+//! *Port:* a network race's cars eased after a rollback (`net_race.rs`). A misprediction moves
 //! the other cars at once; drawn, each keeps the step from where it was shown and lets it
 //! fade, so it glides to its true place instead of jumping.
 //!
@@ -17,7 +17,7 @@ use open_pod_mesh::CarPose;
 const EASE_MICROS: f32 = 80_000.0;
 /// A weight below this is gone.
 const GONE: f32 = 0.01;
-/// A step longer than this, in units (metres), is drawn as it is: a respawn, not a guess.
+/// A step longer than this, in units (metres), is drawn as it is: a respawn, not a misprediction.
 const SNAP: f32 = 5.0;
 /// A step smaller than this, in units and in the turn's matrix entries, is none to see.
 const UNSEEN: f32 = 1e-3;

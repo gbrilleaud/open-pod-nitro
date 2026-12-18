@@ -63,12 +63,12 @@ pub(crate) enum Ending {
     Network(Option<Fixed>),
 }
 
-/// A tick run for the first time, or again after a rollback (`net_race.rs`): then silent, and
+/// A tick run for the first time, or resimulated after a rollback (`net_race.rs`): then silent, and
 /// what it tells is dropped, as its first run told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TickRun {
     First,
-    Again,
+    Resimulated,
 }
 
 /// A car's place on the track graph as the rank update last saw it, and where it was checked.
@@ -390,7 +390,7 @@ impl Session {
 
     /// One tick from every human's controls, by racer, after `leaving` retire.
     pub(crate) fn step_tick(&mut self, driving: &[Driving], leaving: &[usize], run: TickRun) {
-        let told = (run == TickRun::Again).then(|| self.take_outbox());
+        let told = (run == TickRun::Resimulated).then(|| self.take_outbox());
         self.retire(leaving);
         for (human, &driving) in self.humans.iter_mut().zip(driving) {
             human.drive(driving);

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A network race: every machine runs the same session from every human's controls, tick by tick,
-//! on guesses where they are still on the way, and runs again from the first wrong guess once they
-//! are in (rollback).
+//! predicting those still on the way. Once they are in, it rolls back to the first misprediction
+//! and resimulates from there.
 //!
 //! ```text
-//!  frame: own controls ──▶ latch ──▶ one input a tick, DELAY ticks ahead ──▶ Lockstep
-//!         Lockstep: inputs known, or guessed (the last held repeated)
-//!         ran: each tick not yet certain, with the race before it and the inputs it ran on
-//!           a guess proved wrong ──▶ race restored before it, run again to now, silent
-//!           ticks certain ──▶ dropped from ran (a second's ──▶ checksum)
-//!           due ticks run, at most MOST_GUESSED past the certain ones, else the race waits
+//!  frame: own controls ──▶ latch ──▶ one input a tick, INPUT_DELAY_TICKS ahead ──▶ Lockstep
+//!         Lockstep: inputs known, or predicted (the last held repeated)
+//!         predicted: each tick not yet certain, with the race before it and the inputs it ran on
+//!           a misprediction ──▶ race restored before it, resimulated to now, silent
+//!           ticks certain ──▶ dropped from predicted (a second's ──▶ checksum)
+//!           due ticks run, at most MAX_PREDICTION_TICKS past the certain ones, else the race waits
 //!  client ── own players' inputs, Held ──▶ host ── every other player's inputs, Held ──▶ client
 //! ```
 //!
@@ -17,7 +17,7 @@
 //!
 //! A machine gone, the host retires its players from the first tick it lacks of them: no machine
 //! can be certain of that tick, as every input comes through the host. Every machine retires them
-//! there (`Session::retire`), running again from there if it guessed past it, and they drive on
+//! there (`Session::retire`), resimulating from there if it predicted past it, and they drive on
 //! neutral.
 
 use std::io;
@@ -27,39 +27,39 @@ use open_pod_net::{Link, Lockstep, Message, Received, TickInput};
 use open_pod_physics::{AnalogControls, Axis, Input, InputLatch};
 
 use crate::human::Driving;
-use crate::net_watch::{FrameSeen, NetWatch};
+use crate::net_stats::{FrameSeen, NetStats};
 use crate::session::{Session, Snapshot, TickRun};
 
 /// Ticks between a control and its tick: the time its input has to reach every machine before
-/// it is guessed. *Port's:* 2 ticks (33 ms), a LAN's round trip.
-pub(crate) const DELAY: u32 = 2;
-/// Ticks run on guesses at most: 12 (200 ms), past a wireless LAN's power saving (about 100 ms) and
-/// its scans. Further the race waits. Running them again costs about 1 ms.
-const MOST_GUESSED: u32 = 12;
+/// it is predicted. *Port's:* 2 ticks (33 ms), a LAN's round trip.
+pub(crate) const INPUT_DELAY_TICKS: u32 = 2;
+/// Predicted ticks at most: 12 (200 ms), past a wireless LAN's power saving (about 100 ms) and
+/// its scans. Further the race waits. Resimulating them costs 1 to 2 ms.
+const MAX_PREDICTION_TICKS: u32 = 12;
 /// Ticks due that may wait to run, a second's: further, the clock gives them up.
-const MOST_OWED: u32 = 60;
+const MAX_PENDING_TICKS: u32 = 60;
 /// Ticks run past the frame's own while behind: back in step soon, without a jump.
 const CATCH_UP: u32 = 1;
 /// A respawn asked, on the wire: a press like the gear keys', which the physics never sees.
 pub(crate) const RESPAWN: Input = Input::from_bits(0x8000_0000);
-/// The presses: a guess does not repeat them.
+/// The presses: a prediction does not repeat them.
 const PRESSES: Input = Input::GEAR_UP.union(Input::GEAR_DOWN).union(RESPAWN);
 /// The race's digest is compared once a second.
 const CHECK_EVERY: u32 = 60;
 /// The host's digests kept for the clients' to come.
 const CHECKS_KEPT: usize = 32;
 
-/// Whether the race as run holds guesses.
+/// Whether the race as run holds predictions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Certainty {
     /// Every tick run had every input.
     Certain,
-    /// Some ran on guesses.
-    Guessed,
+    /// Some ran on predicted inputs.
+    Predicted,
 }
 
 /// A tick run, not yet certain: the race before it, the inputs it ran on and who had left.
-struct Ran {
+struct PredictedTick {
     before: Snapshot,
     inputs: Vec<TickInput>,
     leaving: Vec<usize>,
@@ -84,14 +84,14 @@ pub(crate) struct NetRace {
     /// What each peer holds of each player's inputs (its `Held`).
     held: Vec<(SocketAddr, Vec<u32>)>,
     /// Ticks due, not run yet.
-    owed: u32,
+    pending: u32,
     /// The ticks run since the last certain one, oldest first.
-    ran: std::collections::VecDeque<Ran>,
+    predicted: std::collections::VecDeque<PredictedTick>,
     /// The host's digests by tick; a client's to send.
     sums: std::collections::VecDeque<(u32, u64)>,
     /// The players gone, each from its first tick without them.
     retired: Vec<(usize, u32)>,
-    watch: NetWatch,
+    stats: NetStats,
 }
 
 /// A frame of the race on this machine: its session, its humans' controls by view, the
@@ -119,18 +119,18 @@ impl NetRace {
         };
         Self {
             players,
-            lockstep: Lockstep::new(players, DELAY),
+            lockstep: Lockstep::new(players, INPUT_DELAY_TICKS),
             route,
             mine: mine
                 .into_iter()
                 .map(|p| (p, InputLatch::default()))
                 .collect(),
             held,
-            owed: 0,
-            ran: std::collections::VecDeque::new(),
+            pending: 0,
+            predicted: std::collections::VecDeque::new(),
             sums: std::collections::VecDeque::new(),
             retired: Vec::new(),
-            watch: NetWatch::default(),
+            stats: NetStats::default(),
         }
     }
 
@@ -162,8 +162,8 @@ impl NetRace {
         }
     }
 
-    /// A frame: the peers' messages in, own controls (by view) recorded, a wrong guess run
-    /// again, the due ticks run, and each peer sent what it lacks.
+    /// A frame: the peers' messages in, own controls (by view) recorded, a
+    /// misprediction rolled back, the due ticks run, and each peer sent what it lacks.
     pub(crate) fn frame(
         &mut self,
         link: &Link,
@@ -184,15 +184,15 @@ impl NetRace {
         }
 
         session.fade_corrections(frame_micros);
-        let owed = self.owed + session.due_ticks(frame_micros);
-        self.owed = owed.min(MOST_OWED);
-        let lost = owed - self.owed;
+        let pending = self.pending + session.due_ticks(frame_micros);
+        self.pending = pending.min(MAX_PENDING_TICKS);
+        let lost = pending - self.pending;
         // A race over runs no further: once certain, it ends (`Self::certainty`).
         if session.race_over() {
-            self.owed = 0;
+            self.pending = 0;
         }
-        let due = self.owed.min(1 + CATCH_UP);
-        let wanted = session.ticks + due + DELAY;
+        let due = self.pending.min(1 + CATCH_UP);
+        let wanted = session.ticks + due + INPUT_DELAY_TICKS;
         for (player, latch) in &mut self.mine {
             while self.lockstep.held(*player) < wanted {
                 let analog = latch.analog();
@@ -201,30 +201,32 @@ impl NetRace {
             }
         }
 
-        let again = self.mend(session);
+        let resimulated = self.resimulate(session);
         self.settle(session);
         let mut run = 0;
-        while run < due && session.ticks < self.lockstep.certain().saturating_add(MOST_GUESSED) {
+        while run < due
+            && session.ticks < self.lockstep.certain().saturating_add(MAX_PREDICTION_TICKS)
+        {
             self.run_tick(session, TickRun::First);
             run += 1;
         }
-        self.owed -= run;
+        self.pending -= run;
         self.settle(session);
 
         let peers: Vec<SocketAddr> = self.held.iter().map(|(peer, _)| *peer).collect();
         let seen = FrameSeen {
             tick: session.ticks,
             frame_micros,
-            // Ticks due left unrun: too many guessed.
+            // Ticks due left unrun: too many predicted.
             waiting_for: if run < due {
                 self.lockstep.waiting_for(self.lockstep.certain())
             } else {
                 Vec::new()
             },
             lost,
-            again,
+            resimulated,
         };
-        self.watch.frame(link, &peers, seen)?;
+        self.stats.frame(link, &peers, seen)?;
 
         if let Route::Client { host } = &self.route {
             for (tick, sum) in self.sums.drain(..) {
@@ -234,24 +236,24 @@ impl NetRace {
         self.send(link)
     }
 
-    /// The first tick run on a wrong guess and every one after it run again, silent; how many.
-    fn mend(&mut self, session: &mut Session) -> u32 {
-        let first = session.ticks - self.ran.len() as u32;
-        let wrong = (self.ran.iter().zip(first..)).position(|(ran, tick)| {
-            ran.inputs != self.lockstep.guess(tick, PRESSES.bits())
+    /// Rolls back to the first mispredicted tick and resimulates from it, silent; how many ticks.
+    fn resimulate(&mut self, session: &mut Session) -> u32 {
+        let first = session.ticks - self.predicted.len() as u32;
+        let wrong = (self.predicted.iter().zip(first..)).position(|(ran, tick)| {
+            ran.inputs != self.lockstep.predict(tick, PRESSES.bits())
                 || ran.leaving != self.leaving(tick)
         });
         let Some(wrong) = wrong else {
             return 0;
         };
         let now = session.ticks;
-        let Some(from) = self.ran.drain(wrong..).next() else {
+        let Some(from) = self.predicted.drain(wrong..).next() else {
             return 0;
         };
         let shown = session.shown_poses();
         session.restore(&from.before);
         while session.ticks < now {
-            self.run_tick(session, TickRun::Again);
+            self.run_tick(session, TickRun::Resimulated);
         }
         session.correct(&shown);
         now - (first + wrong as u32)
@@ -260,12 +262,12 @@ impl NetRace {
     /// The ticks whose every input is in are certain: dropped, a second's checksum kept.
     fn settle(&mut self, session: &Session) {
         let certain = self.lockstep.certain();
-        while !self.ran.is_empty() {
-            let tick = session.ticks - self.ran.len() as u32;
+        while !self.predicted.is_empty() {
+            let tick = session.ticks - self.predicted.len() as u32;
             if tick >= certain {
                 break;
             }
-            let Some(ran) = self.ran.pop_front() else {
+            let Some(ran) = self.predicted.pop_front() else {
                 break;
             };
             if tick.is_multiple_of(CHECK_EVERY) {
@@ -277,12 +279,12 @@ impl NetRace {
         }
     }
 
-    /// Whether the race as run holds guesses: its end is only taken when certain.
+    /// Whether the race as run holds predictions: its end is only taken when certain.
     pub(crate) fn certainty(&self) -> Certainty {
-        if self.ran.is_empty() {
+        if self.predicted.is_empty() {
             Certainty::Certain
         } else {
-            Certainty::Guessed
+            Certainty::Predicted
         }
     }
 
@@ -294,13 +296,13 @@ impl NetRace {
             .collect()
     }
 
-    /// The next tick, on the inputs known or guessed, the race before it kept.
+    /// The next tick, on the inputs known or predicted, the race before it kept.
     fn run_tick(&mut self, session: &mut Session, run: TickRun) {
         let tick = session.ticks;
-        let inputs = self.lockstep.guess(tick, PRESSES.bits());
+        let inputs = self.lockstep.predict(tick, PRESSES.bits());
         let leaving = self.leaving(tick);
         let mut driving: Vec<Driving> = inputs.iter().map(tick_driving).collect();
-        self.ran.push_back(Ran {
+        self.predicted.push_back(PredictedTick {
             before: session.snapshot(),
             inputs,
             leaving: leaving.clone(),
@@ -510,9 +512,9 @@ mod tests {
     }
 
     /// Every datagram arrives up to 100 ms late, as over a wireless LAN saving power: neither machine
-    /// waits, both run on guesses, and both run the same race.
+    /// waits, both predict, and both run the same race.
     #[test]
-    fn late_inputs_are_guessed_and_mended() {
+    fn late_inputs_are_predicted_and_rolled_back() {
         const TICKS: u32 = 900;
         /// Datagrams are taken every 6th frame only.
         const BURST: u32 = 6;
@@ -540,7 +542,7 @@ mod tests {
         );
         let mut client = NetRace::new(2, vec![1], Route::Client { host: to_host });
 
-        // Steering changes every 20 ticks: many guesses are wrong.
+        // Steering changes every 20 ticks: many predictions are wrong.
         let weave = |tick: u32, flip: u32| {
             let side = [Input::LEFT, Input::RIGHT, Input::NONE][((tick / 20 + flip) % 3) as usize];
             [Driving {
@@ -577,12 +579,12 @@ mod tests {
             glided.extend(a.corrected());
             std::thread::sleep(Duration::from_micros(200));
         }
-        // The client's car glided on the host's screen after wrong guesses; the host's own never.
+        // The client's car glided on the host's screen after mispredictions; the host's own never.
         assert!(glided.contains(&1), "the other car eased");
         assert!(!glided.contains(&0), "our own car follows its camera");
-        assert_eq!(host.watch.waits(), 0, "the host never waited");
-        assert_eq!(client.watch.waits(), 0, "the client never waited");
-        assert!(host.watch.rollbacks() > 0 && client.watch.rollbacks() > 0);
+        assert_eq!(host.stats.waits(), 0, "the host never waited");
+        assert_eq!(client.stats.waits(), 0, "the client never waited");
+        assert!(host.stats.rollbacks() > 0 && client.stats.rollbacks() > 0);
 
         // Time stopped and every datagram in: both certain of the same tick, the same race.
         let neutral = [Driving::default()];
@@ -596,23 +598,23 @@ mod tests {
             client
                 .frame(&client_link, received, local(&mut b, &neutral, micros))
                 .expect("client");
-            if a.ticks == b.ticks && host.ran.is_empty() && client.ran.is_empty() {
+            if a.ticks == b.ticks && host.predicted.is_empty() && client.predicted.is_empty() {
                 break;
             }
             std::thread::sleep(Duration::from_micros(200));
         }
         assert!(
-            host.ran.is_empty() && client.ran.is_empty(),
+            host.predicted.is_empty() && client.predicted.is_empty(),
             "every tick certain"
         );
         assert_eq!(a.ticks, b.ticks);
         assert_eq!(a.checksum(), b.checksum(), "apart at tick {}", a.ticks);
     }
 
-    /// A race over on guesses runs no further: it ends only once every tick is certain, so
+    /// A race over on predictions runs no further: it ends only once every tick is certain, so
     /// every machine ends on the same race.
     #[test]
-    fn a_race_over_on_guesses_waits_to_be_certain() {
+    fn a_race_over_on_predictions_waits_to_be_certain() {
         let Some((mut a, _)) = crate::session::tests::two_humans() else {
             eprintln!("no game data: skipped");
             return;
@@ -641,7 +643,7 @@ mod tests {
                 .expect("host");
         }
         assert_eq!(a.ticks, ticks, "no tick past the end");
-        assert_eq!(host.certainty(), Certainty::Guessed);
+        assert_eq!(host.certainty(), Certainty::Predicted);
     }
 
     /// The client's machine goes: the host retires its human from the first tick it lacks,
@@ -669,8 +671,8 @@ mod tests {
         }
         assert_eq!(
             a.ticks,
-            DELAY + MOST_GUESSED,
-            "guessing, then waiting for the client"
+            INPUT_DELAY_TICKS + MAX_PREDICTION_TICKS,
+            "predicting, then waiting for the client"
         );
 
         host.keep_machines(&[]);
@@ -680,6 +682,6 @@ mod tests {
         }
         assert_eq!(a.retired, [1]);
         assert!(a.ticks > 90, "on alone: {}", a.ticks);
-        assert_eq!(host.watch.waits(), 1, "the wait for the client, logged");
+        assert_eq!(host.stats.waits(), 1, "the wait for the client, logged");
     }
 }

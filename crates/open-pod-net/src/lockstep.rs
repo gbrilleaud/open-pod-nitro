@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Every human's inputs by tick: those known, and guesses for those still on the way.
+//! Every human's inputs by tick: those known, and predictions for those still on the way.
 //!
 //! ```text
 //!  player 0  [n n | i i i i i]          n: neutral, the input delay's first ticks
-//!  player 1  [n n | i i i] g g          i: inputs, kept in tick order without gaps
-//!                        ▲ certain      g: guessed, the last held controls repeated
+//!  player 1  [n n | i i i] p p          i: inputs, kept in tick order without gaps
+//!                        ▲ certain      p: predicted, the last held controls repeated
 //! ```
 //!
 //! Inputs arrive as runs from a tick on, sent again until acknowledged. A run that starts past
 //! the end leaves a gap and is dropped: it comes again. So every player's inputs are kept
 //! without gaps, and "held" is both the acknowledgement and the readiness. The race runs on
-//! guesses and runs again from the first one that was wrong (`net_race.rs` of the game).
+//! predictions and resimulates from the first wrong one (`net_race.rs` of the game).
 
 use serde::{Deserialize, Serialize};
 
@@ -110,10 +110,10 @@ impl Lockstep {
             .collect()
     }
 
-    /// The inputs at `tick`, guessed where missing: the player's last known, without the
+    /// The inputs at `tick`, predicted where missing: the player's last known, without the
     /// `presses` flags, which happen once.
     #[must_use]
-    pub fn guess(&self, tick: u32, presses: u32) -> Vec<TickInput> {
+    pub fn predict(&self, tick: u32, presses: u32) -> Vec<TickInput> {
         (0..self.inputs.len())
             .map(|player| {
                 self.input(player, tick).unwrap_or_else(|| {
@@ -183,7 +183,7 @@ mod tests {
         assert_eq!(lockstep.certain(), 3);
     }
 
-    /// A missing input is guessed as the player's last, held controls only: a press happens
+    /// A missing input is predicted as the player's last, held controls only: a press happens
     /// once.
     #[test]
     fn a_missing_input_repeats_the_last_held() {
@@ -193,12 +193,12 @@ mod tests {
         lockstep.record(1, 1, &[input(4 | GEAR)]);
 
         assert_eq!(
-            lockstep.guess(2, GEAR),
+            lockstep.predict(2, GEAR),
             [input(2), input(4)],
-            "player 0 known, player 1 guessed"
+            "player 0 known, player 1 predicted"
         );
-        assert_eq!(lockstep.guess(1, GEAR), [input(1), input(4 | GEAR)]);
-        assert_eq!(lockstep.guess(9, GEAR), [input(2), input(4)]);
+        assert_eq!(lockstep.predict(1, GEAR), [input(1), input(4 | GEAR)]);
+        assert_eq!(lockstep.predict(9, GEAR), [input(2), input(4)]);
     }
 
     /// Runs sent again overlap: only what is new is kept. A run past the end waits for its
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(lockstep.since(0, 200), []);
     }
 
-    /// A retired player is waited for no more: neutral from its tick on, known and guessed.
+    /// A retired player is waited for no more: neutral from its tick on, known and predicted.
     #[test]
     fn a_retired_player_drives_neutral() {
         let mut lockstep = Lockstep::new(2, 0);
@@ -239,6 +239,6 @@ mod tests {
         assert_eq!(lockstep.waiting_for(1), []);
         assert_eq!(lockstep.inputs(1), Some(vec![input(3), TickInput::NEUTRAL]));
         assert_eq!(lockstep.certain(), 2);
-        assert_eq!(lockstep.guess(5, 0)[1], TickInput::NEUTRAL);
+        assert_eq!(lockstep.predict(5, 0)[1], TickInput::NEUTRAL);
     }
 }
