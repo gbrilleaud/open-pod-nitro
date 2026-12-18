@@ -358,11 +358,11 @@ impl Camera {
             let sector = &world.sectors[s];
             for face in &sector.faces {
                 if !face.visible
-                    || !sector.may_touch(face, self.pose.pos, SPHERE_RADIUS + BOUNDS_MARGIN)
+                    || !sector.bounds_overlap(face, self.pose.pos, SPHERE_RADIUS + BOUNDS_MARGIN)
                 {
                     continue;
                 }
-                let mut depth = sector.sphere_depth(face, self.pose.pos, SPHERE_RADIUS);
+                let mut depth = sector.penetration_depth(face, self.pose.pos, SPHERE_RADIUS);
                 if depth == Fixed::ZERO {
                     continue;
                 }

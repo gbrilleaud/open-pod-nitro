@@ -370,7 +370,7 @@ impl Car {
             .face
             .map_or(self.pos, |face| face_centre(world, face));
         self.stuck_timer = 0;
-        self.put_backs = self.put_backs.wrapping_add(1);
+        self.respawn_count = self.respawn_count.wrapping_add(1);
         // Along the track where it has a graph, otherwise as the car points.
         let forward = match (&world.graph, self.graph_position) {
             (Some(graph), Some(at)) => graph.direction(at),

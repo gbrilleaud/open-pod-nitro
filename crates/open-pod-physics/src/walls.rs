@@ -141,7 +141,7 @@ impl Car {
         let sector = &world.sectors[sector];
         let face = &sector.faces[face];
         let radius = self.parts[i].radius;
-        let depth = sector.sphere_depth(face, self.parts[i].pos, radius);
+        let depth = sector.penetration_depth(face, self.parts[i].pos, radius);
         if depth == Fixed::ZERO {
             return false;
         }
@@ -154,10 +154,10 @@ impl Car {
         let sector = &world.sectors[sector_index];
         let (centre, radius) = (self.parts[i].pos, self.parts[i].radius);
         for (index, face) in sector.faces.iter().enumerate() {
-            if !face.road || !sector.may_touch(face, centre, radius + BOUNDS_MARGIN) {
+            if !face.road || !sector.bounds_overlap(face, centre, radius + BOUNDS_MARGIN) {
                 continue;
             }
-            let depth = sector.sphere_depth(face, centre, radius);
+            let depth = sector.penetration_depth(face, centre, radius);
             if depth == Fixed::ZERO {
                 continue;
             }
@@ -244,7 +244,7 @@ impl Car {
             let triangles = sector.faces[sector.quads..].iter();
             let quads = sector.faces[..sector.quads].iter();
             for face in triangles.chain(quads) {
-                if !face.wall || !sector.may_touch(face, self.pos, reach + WALL_MARGIN) {
+                if !face.wall || !sector.bounds_overlap(face, self.pos, reach + WALL_MARGIN) {
                     continue;
                 }
                 let corner = match &face.shape {
@@ -258,10 +258,10 @@ impl Car {
                 near.push(face);
                 for (i, flag) in hit.iter_mut().enumerate() {
                     let (centre, radius) = (self.parts[i].pos, self.parts[i].radius);
-                    if !sector.may_touch(face, centre, radius + BOUNDS_MARGIN) {
+                    if !sector.bounds_overlap(face, centre, radius + BOUNDS_MARGIN) {
                         continue;
                     }
-                    let depth = sector.sphere_depth(face, centre, radius);
+                    let depth = sector.penetration_depth(face, centre, radius);
                     if depth != Fixed::ZERO {
                         *flag = true;
                         self.register_collision(i, face.normal, depth, WALL_BOUNCE);
@@ -281,7 +281,7 @@ impl Car {
                     if !near.iter().any(|n| std::ptr::eq(*n, face)) {
                         continue;
                     }
-                    let depth = sector.sphere_depth(face, centre, radius);
+                    let depth = sector.penetration_depth(face, centre, radius);
                     if depth != Fixed::ZERO {
                         self.register_collision(i, face.normal, depth, WALL_BOUNCE);
                     }

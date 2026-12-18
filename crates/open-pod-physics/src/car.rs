@@ -177,7 +177,7 @@ pub struct Car {
     /// Respawn timer, packed as the game does.
     pub(crate) stuck_timer: i32,
     /// Times put back on the track: a view watching the car cuts behind it at each.
-    pub(crate) put_backs: u32,
+    pub(crate) respawn_count: u32,
     /// Angular velocity.
     pub omega: FixedVec3,
     /// Box inertia.
@@ -299,8 +299,8 @@ impl Car {
 
     /// Times put back on the track so far.
     #[must_use]
-    pub fn put_backs(&self) -> u32 {
-        self.put_backs
+    pub fn respawn_count(&self) -> u32 {
+        self.respawn_count
     }
 
     /// Sets who changes gear *(inferred: the racer's byte becomes the car's `gearMode`)*.
@@ -383,7 +383,7 @@ impl Car {
             ext_torque: FixedVec3::ZERO,
             steer_hold: Fixed::ZERO,
             stuck_timer: 0,
-            put_backs: 0,
+            respawn_count: 0,
             omega: FixedVec3::ZERO,
             inertia,
             max_rpm: MAX_RPM,

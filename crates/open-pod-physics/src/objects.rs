@@ -625,7 +625,7 @@ fn touched(
 ) -> Option<(Plane, bool)> {
     let sector = &world.sectors[s];
     let face = &sector.faces[f];
-    if sector.sphere_depth(face, centre, radius) <= Fixed::ZERO {
+    if sector.penetration_depth(face, centre, radius) <= Fixed::ZERO {
         return None;
     }
     let corner = match &face.shape {

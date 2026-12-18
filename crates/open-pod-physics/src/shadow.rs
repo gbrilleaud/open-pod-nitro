@@ -37,7 +37,9 @@ fn under(sector: &Sector, face: &Face, point: FixedVec3) -> bool {
         FaceShape::Quad(c, _) => c,
     };
     let height = point.z - sector.vertices[corners[0]].z;
-    if height >= MOST_BELOW || height < MOST_ABOVE || !sector.may_touch(face, point, BOUNDS_MARGIN)
+    if height >= MOST_BELOW
+        || height < MOST_ABOVE
+        || !sector.bounds_overlap(face, point, BOUNDS_MARGIN)
     {
         return false;
     }

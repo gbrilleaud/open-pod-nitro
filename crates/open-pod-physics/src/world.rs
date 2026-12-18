@@ -186,7 +186,7 @@ impl Sector {
     }
 
     /// Whether a sphere can reach the face: no X or Y side has all corners beyond it.
-    pub(crate) fn may_touch(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> bool {
+    pub(crate) fn bounds_overlap(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> bool {
         let corners: &[usize] = match &face.shape {
             FaceShape::Triangle(c) => c,
             FaceShape::Quad(c, _) => c,
@@ -203,7 +203,7 @@ impl Sector {
     /// Penetration of a sphere into a face, or 0. 0 also means "no contact" in the game, so a
     /// sphere exactly at the radius is a miss. Of a quad, only the two outer edges of the chosen
     /// triangle are tested.
-    pub(crate) fn sphere_depth(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> Fixed {
+    pub(crate) fn penetration_depth(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> Fixed {
         let at = |i: usize| self.vertices[i];
         let (normal, origin, edges): (FixedVec3, FixedVec3, &[(FixedVec3, FixedVec3)]) =
             match &face.shape {

@@ -171,7 +171,7 @@ impl Choice {
 
 /// A car near the driver and how it relates.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Seen {
+pub(crate) struct NearbyCar {
     pub car: usize,
     pub relations: Relations,
 }
@@ -230,7 +230,11 @@ pub(crate) fn relation(other: FixedVec3, me: &Car, kind: Other) -> Relations {
 }
 
 /// The other cars that relate to the driver, in car order, and all their bits.
-pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<Seen>, Relations) {
+pub(crate) fn context(
+    me: usize,
+    cars: &[Car],
+    attacked: Option<usize>,
+) -> (Vec<NearbyCar>, Relations) {
     let mut seen = Vec::new();
     let mut all = Relations::NONE;
     for (i, car) in cars.iter().enumerate() {
@@ -244,7 +248,7 @@ pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<
         };
         let relations = relation(car.pos, &cars[me], kind);
         if !relations.is_empty() {
-            seen.push(Seen { car: i, relations });
+            seen.push(NearbyCar { car: i, relations });
             all |= relations;
         }
     }
@@ -252,7 +256,7 @@ pub(crate) fn context(me: usize, cars: &[Car], attacked: Option<usize>) -> (Vec<
 }
 
 /// A car with any of `wanted`: the attacked one if it has, else the last.
-fn find(seen: &[Seen], wanted: Relations, attacked: Option<usize>) -> Option<usize> {
+fn find(seen: &[NearbyCar], wanted: Relations, attacked: Option<usize>) -> Option<usize> {
     let mut found = None;
     for s in seen {
         if s.relations.has(wanted) {
@@ -266,10 +270,10 @@ fn find(seen: &[Seen], wanted: Relations, attacked: Option<usize>) -> Option<usi
 }
 
 /// What a handler sees and changes.
-pub(crate) struct Mind<'a> {
+pub(crate) struct AiContext<'a> {
     pub me: usize,
     pub cars: &'a [Car],
-    pub seen: &'a [Seen],
+    pub seen: &'a [NearbyCar],
     pub context: Relations,
     /// The line's next segment, for the 33° test.
     pub line: (FixedVec3, FixedVec3),
@@ -281,7 +285,7 @@ pub(crate) struct Mind<'a> {
     pub mode: i32,
 }
 
-impl Mind<'_> {
+impl AiContext<'_> {
     fn car(&self) -> &Car {
         &self.cars[self.me]
     }

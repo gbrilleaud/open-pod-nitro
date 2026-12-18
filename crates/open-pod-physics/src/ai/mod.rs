@@ -30,7 +30,7 @@ use crate::graph::{Graph, GraphPosition};
 use crate::script::{Action, DriverEvent, Effect};
 use crate::world::CollisionWorld;
 use crate::{AnalogControls, Input};
-use brain::{Choice, Handler, Mind, Relations, Seen};
+use brain::{AiContext, Choice, Handler, NearbyCar, Relations};
 use lines::Advance;
 use open_pod_formats::track::{Constraint, LineKind};
 
@@ -421,11 +421,11 @@ impl AiDriver {
         &mut self,
         me: usize,
         cars: &[Car],
-        seen: &[Seen],
+        seen: &[NearbyCar],
         context: Relations,
         track: &AiTrack,
     ) -> i32 {
-        let mut mind = Mind {
+        let mut ai = AiContext {
             me,
             cars,
             seen,
@@ -437,8 +437,8 @@ impl AiDriver {
             handler_context: &mut self.handler_context,
             mode: 0,
         };
-        mind.run(track.point(self.cursor + 1));
-        let mode = mind.mode;
+        ai.run(track.point(self.cursor + 1));
+        let mode = ai.mode;
         if self.handler == Handler::Pit {
             self.constraint = PIT_CONSTRAINT;
         }

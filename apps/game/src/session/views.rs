@@ -58,8 +58,8 @@ impl Session {
         for viewer in &mut self.viewers {
             let car = &self.cars[viewer.watched];
             // A put-back cuts the view behind the car.
-            if car.put_backs() != viewer.put_backs_seen {
-                viewer.put_backs_seen = car.put_backs();
+            if car.respawn_count() != viewer.respawns_seen {
+                viewer.respawns_seen = car.respawn_count();
                 viewer.camera.put_behind(car);
             }
             viewer.camera.update(car, &self.world, TICK_DT);
@@ -131,7 +131,7 @@ impl Session {
         };
         let from = viewer.watched;
         viewer.watched = racer;
-        viewer.put_backs_seen = self.cars[viewer.watched].put_backs();
+        viewer.respawns_seen = self.cars[viewer.watched].respawn_count();
         if switch == ViewSwitch::ByCar {
             viewer
                 .camera
@@ -175,7 +175,10 @@ impl Session {
     /// A human's car to draw now, between the last two ticks.
     pub(crate) fn car_pose(&self, human: usize) -> CarPose {
         let pose = &self.humans[human].pose;
-        self.corrected_pose(human, pose.0.lerp(&pose.1, self.clock.blend()))
+        self.corrected_pose(
+            human,
+            pose.0.lerp(&pose.1, self.clock.interpolation_alpha()),
+        )
     }
 
     /// `pose` of `racer` moved by what is left of its correction.
@@ -197,7 +200,7 @@ impl Session {
     /// After a rollback: each car not driven here glides from `shown`, where it was drawn
     /// before, to where it is now (`correction.rs`). Ours follow their cameras.
     pub(crate) fn correct(&mut self, shown: &[CarPose]) {
-        let blend = self.clock.blend();
+        let blend = self.clock.interpolation_alpha();
         let humans = self.humans.iter().map(|h| h.pose);
         let fresh: Vec<CarPose> = (humans.chain(self.rivals.iter().map(|r| r.pose)))
             .map(|pose| pose.0.lerp(&pose.1, blend))
@@ -242,7 +245,7 @@ impl Session {
     /// A view's camera to draw from now.
     pub(crate) fn view(&self, view: usize) -> View {
         let view = &self.viewers[view].view;
-        view.0.lerp(&view.1, self.clock.blend())
+        view.0.lerp(&view.1, self.clock.interpolation_alpha())
     }
 
     /// The watched car's heading for a view's wrong-way sign.
@@ -274,7 +277,7 @@ impl Session {
 
     /// The computer drivers' cars to draw now: pose and body.
     pub(crate) fn rival_poses(&self) -> impl Iterator<Item = (CarPose, BodyDamage)> + '_ {
-        let blend = self.clock.blend();
+        let blend = self.clock.interpolation_alpha();
         let first = self.first_rival();
         (self.rivals.iter().zip(&self.cars[first..]).enumerate()).map(move |(k, (rival, car))| {
             let pose = self.corrected_pose(first + k, rival.pose.0.lerp(&rival.pose.1, blend));
@@ -284,7 +287,7 @@ impl Session {
 
     /// The ghosts between the last two ticks.
     pub(crate) fn ghost_poses(&self) -> impl Iterator<Item = CarPose> + '_ {
-        self.ghosts.poses(self.clock.blend())
+        self.ghosts.poses(self.clock.interpolation_alpha())
     }
 
     /// Only `mine`'s views, in that order: the humans this machine drives.
@@ -306,7 +309,7 @@ impl Session {
     /// `RETRO`'s mirror of a view, between the last two ticks.
     pub(crate) fn rear_view(&self, view: usize) -> View {
         let rear = &self.viewers[view].rear;
-        rear.0.lerp(&rear.1, self.clock.blend())
+        rear.0.lerp(&rear.1, self.clock.interpolation_alpha())
     }
 
     pub(crate) fn speed_kmh(&self) -> f32 {

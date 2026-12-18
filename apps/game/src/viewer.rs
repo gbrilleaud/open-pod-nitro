@@ -20,7 +20,7 @@ pub(crate) struct Viewer {
     /// The racer the camera watches.
     pub(crate) watched: usize,
     /// The watched car's put-backs the camera has cut to.
-    pub(crate) put_backs_seen: u32,
+    pub(crate) respawns_seen: u32,
     /// The camera over the last two ticks, what the display blends between.
     pub(crate) view: (View, View),
     /// `RETRO`'s mirror over the same ticks.
@@ -46,7 +46,7 @@ impl Viewer {
             owner,
             camera,
             watched: racer,
-            put_backs_seen: car.put_backs(),
+            respawns_seen: car.respawn_count(),
             view: (view, view),
             rear: (rear, rear),
         }

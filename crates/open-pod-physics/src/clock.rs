@@ -34,7 +34,7 @@ impl FrameClock {
 
     /// How far rendering is between the last two ticks, 0 to 1.
     #[must_use]
-    pub fn blend(&self) -> f32 {
+    pub fn interpolation_alpha(&self) -> f32 {
         let tick = u64::from(TICK_DT.raw() as u32) * MICROS_PER_MS;
         self.pending as f32 / tick as f32
     }

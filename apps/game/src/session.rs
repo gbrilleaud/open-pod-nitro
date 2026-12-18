@@ -610,7 +610,8 @@ impl Session {
     /// The moving decorations to draw now, by placement: between the last two ticks, or
     /// `None` once off the track.
     pub(crate) fn object_transforms(&self) -> impl Iterator<Item = Option<Mat4>> + '_ {
-        self.decorations.transforms(self.clock.blend())
+        self.decorations
+            .transforms(self.clock.interpolation_alpha())
     }
 
     /// The sector each moving decoration is drawn with, by placement; `None` once gone.
