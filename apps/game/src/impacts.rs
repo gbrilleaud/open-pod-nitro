@@ -20,6 +20,8 @@ pub(crate) struct RaceImpacts {
     impacts: Impacts,
     /// This tick's car-to-car contacts, taken before the collisions push the cars apart.
     cars: Vec<(u64, Impact)>,
+    /// This tick's contacts for the sounds: one grind a car on the walls, one a pair.
+    heard: Vec<(u64, Impact)>,
     /// The most particles alive at once, for the log.
     peak: usize,
     /// Contacts thrown so far: walls, between cars.
@@ -48,6 +50,7 @@ impl RaceImpacts {
         Some(Self {
             impacts: Impacts::new(settings),
             cars: Vec::new(),
+            heard: Vec::new(),
             peak: 0,
             counts: (0, 0),
             ticks: 0,
@@ -72,6 +75,7 @@ impl RaceImpacts {
     /// did.
     pub(crate) fn step(&mut self, cars: &[Car], first_run: bool) {
         let pairs = std::mem::take(&mut self.cars);
+        self.heard.clear();
         if !first_run {
             return;
         }
@@ -94,10 +98,19 @@ impl RaceImpacts {
                 self.impacts.particles().len()
             );
         }
+        self.heard
+            .extend(walls.iter().map(|&(key, impact)| (key >> 8, impact)));
+        self.heard.extend(&pairs);
         self.counts.0 += walls.len() as u32;
         self.counts.1 += pairs.len() as u32;
         self.impacts.step(walls.into_iter().chain(pairs));
         self.peak = self.peak.max(self.impacts.particles().len());
+    }
+
+    /// This tick's contacts, keyed for the sounds (`crate::nitro_sounds`): a car's walls
+    /// together, each pair of cars apart. Empty on a tick run again.
+    pub(crate) fn heard(&self) -> &[(u64, Impact)] {
+        &self.heard
     }
 
     /// The sparks and debris to draw, in renderer space, `blend` of the way between the last two

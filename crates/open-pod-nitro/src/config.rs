@@ -56,6 +56,11 @@
 //! enabled = true               # sparks and debris on hits and scrapes, every race
 //! intensity = 1.0              # how many, 0 to 4
 //! style = "shards"             # "shards" (sparks, shards, flash), "short" or "trails"
+//!
+//! [sounds]
+//! enabled = true               # Nitro's own sounds: the nitro's rush, the hits' cracks
+//! nitro = 1.0                  # the nitro's rush, 0 (silent) to 2
+//! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -70,6 +75,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fonts::FontSettings;
 use crate::impacts::ImpactSettings;
+use crate::sounds::SoundSettings;
 
 /// The file's name in the save folder.
 pub const FILE_NAME: &str = "nitro.toml";
@@ -120,6 +126,8 @@ pub struct NitroConfig {
     pub impacts: ImpactSettings,
     /// A pack of skies of its own, whatever the textures' pack.
     pub skies: SkySettings,
+    /// Nitro's own sounds: the nitro's rush, the cracks and grinds of the hits.
+    pub sounds: SoundSettings,
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
@@ -562,6 +570,8 @@ impl NitroConfig {
         notes.extend(lighting_notes);
         let (impacts, impact_notes) = config.impacts.checked();
         notes.extend(impact_notes);
+        let (sounds, sound_notes) = config.sounds.checked();
+        notes.extend(sound_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -573,6 +583,7 @@ impl NitroConfig {
             lighting,
             impacts,
             skies: config.skies,
+            sounds,
         }
     }
 

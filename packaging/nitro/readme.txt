@@ -92,7 +92,8 @@ En course simple et en championnat, à un joueur (pas en contre-la-montre,
   - Jauge pleine : Espace, ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
     coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
     couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
-    sortent de l'échappement.
+    sortent de l'échappement, avec un « pfiiiuuuu » de bouteille de gaz
+    ([sounds] nitro = 0 le coupe).
   - Une course faite avec le nitro n'entre pas dans les records.
 
 Tout se règle dans SAVES\nitro.toml, section [boost] : voir le chapitre 6.
@@ -315,6 +316,16 @@ Réglages dans SAVES\nitro.toml (relus à chaque course) :
 
 Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
 
+Bruitages : un « crack » à chaque choc et un raclement continu pendant les
+frottements, en même temps que les étincelles ; un « pfiiiuuuu » de bouteille
+de gaz quand le nitro part (chapitre 3). Sons fabriqués par le jeu, au volume
+des effets du menu. Réglages :
+
+  [sounds]
+  enabled = true      false : les sons du jeu seulement
+  nitro = 1.0         volume du nitro, de 0 (muet) à 2
+  impacts = 1.0       volume des cracks et frottements, de 0 (muet) à 2
+
 
 --------------------------------------------------------------------------------
  5. VOITURES ET PISTES DE POD PLATINUM
@@ -363,8 +374,9 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [skies]     ciels        : pack, mode, dynamic, [skies.tracks] (chap. 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
+  [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
 
-[boost], [textures], [lighting], [impacts] et [skies] sont relus à chaque course (revenir au menu et
+[boost], [textures], [lighting], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

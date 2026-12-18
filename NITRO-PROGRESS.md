@@ -386,3 +386,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      **toutes** les valeurs par défaut (ni pack HD, ni police vectorielle, ni interface HD).
      `NitroConfig::from_toml_lenient` garde les sections lisibles et ignore les autres seules,
      avec un avertissement. `feature/nitro-skyboxes` (`[skies]`) fusionnée dans `develop`.
+  15. bruitages (17/12/2026, `feature/nitro-sounds`, demande de Guillaume) : « pfiiiuuuu » de
+     NOS au départ du nitro, « crack » à chaque choc, raclement en boucle pendant les
+     frottements, déclenchés avec les étincelles. Sons de synthèse (`open-pod-nitro::sounds`,
+     bruit à graine fixe et filtres, aucun enregistrement), joués par le mixeur de course comme
+     ceux du jeu (`apps/game/src/nitro_sounds.rs`, numéros de voix à part). `[sounds]` dans
+     `nitro.toml` (enabled, nitro, impacts). Écoutés en WAV seulement
+     (`pod-fork/nitro-captures/sons`, par le test ignoré `write_wavs`) : **pas entendus en course**.
+     fmt/clippy OK ; 1019 tests sans données, avec données 1001 + les 18 échecs de la baseline.
+     Doc `docs/nitro/sounds.md`.

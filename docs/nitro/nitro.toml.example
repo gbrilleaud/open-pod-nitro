@@ -11,7 +11,7 @@
 #  que cette version du jeu ne connaît pas, fait ignorer sa section seule (valeurs par défaut,
 #  avertissement dans le journal) ; les autres sections restent prises en compte.
 #
-#  [boost], [textures] et [impacts] sont relus au début de chaque course : pas besoin de relancer le jeu,
+#  [boost], [textures], [impacts] et [sounds] sont relus au début de chaque course : pas besoin de relancer le jeu,
 #  il suffit de revenir au menu et de repartir. Pour [fonts], relancer le jeu (les menus
 #  prennent leurs polices au démarrage).
 #
@@ -203,3 +203,19 @@ style = "shards"              # "shards" : étincelles, éclats de métal rougeo
                               #   tombent et rebondissent, éclair sur les gros chocs
                               # "short" : étincelles courtes et vives, plus sobre
                               # "trails" : étincelles longues, en traînées
+
+
+# --------------------------------------------------------------------------------------------
+#  [sounds] : les bruitages de Nitro
+# --------------------------------------------------------------------------------------------
+#
+#  Un « pfiiiuuuu » de bouteille de gaz quand le nitro part, un « crack » à chaque choc et un
+#  raclement continu tant qu'une voiture frotte un mur ou une autre voiture, en même temps que
+#  les étincelles (ils suivent donc [impacts] : sans étincelles, pas de crack). Sons fabriqués
+#  par le jeu (synthèse), entendus comme ceux du jeu : plus faibles au loin, à gauche ou à
+#  droite, au volume des effets du menu. Relu à chaque course.
+
+[sounds]
+enabled = true                # false : les sons du jeu seulement
+nitro = 1.0                   # volume du nitro : 0 (muet) à 2 ; 1 = réglage prévu
+impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) à 2
