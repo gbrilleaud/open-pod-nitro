@@ -1,0 +1,64 @@
+# Open-Pod Nitro: POMPEII's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/POMPEII.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#3f698d"
+middle = "#7192a9"
+horizon = "#bdbfc1"
+ground = "#424343"
+
+[sun]
+visible = false
+azimuth = 180.0
+elevation = 68.2
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.197
+density = 0.427
+scale = 0.436
+speed = 0.06
+wind = 340.0
+color = "#d2f1f9"
+shade = "#79acd0"
+
+[[clouds]]
+coverage = 0.328
+density = 0.95
+scale = 0.969
+speed = 0.1
+wind = 315.0
+color = "#d2f1f9"
+shade = "#79acd0"
+
+[haze]
+color = "#a0a09e"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#39393a"
+size = 0.6
+speed = 1.0

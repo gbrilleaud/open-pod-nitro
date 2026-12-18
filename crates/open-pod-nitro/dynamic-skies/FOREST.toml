@@ -1,0 +1,64 @@
+# Open-Pod Nitro: FOREST's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/FOREST.toml.
+
+panorama = false
+animation_speed = 1.0
+
+[gradient]
+zenith = "#0a0b0e"
+middle = "#111214"
+horizon = "#222325"
+ground = "#0c0c0d"
+
+[sun]
+visible = false
+azimuth = 90.0
+elevation = 8.0
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.1
+density = 0.427
+scale = 0.9
+speed = 0.06
+wind = 340.0
+color = "#8791a6"
+shade = "#31363e"
+
+[[clouds]]
+coverage = 0.151
+density = 0.95
+scale = 1.999
+speed = 0.1
+wind = 315.0
+color = "#8791a6"
+shade = "#31363e"
+
+[haze]
+color = "#222325"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "storm"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#111215"
+glow = "#dce0ff"
+lightning = 8.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#0a0b0b"
+size = 0.6
+speed = 1.0

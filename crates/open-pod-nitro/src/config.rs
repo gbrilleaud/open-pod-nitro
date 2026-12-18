@@ -40,6 +40,13 @@
 //! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
 //! [skies]
 //! pack = "packs/skies"         # a pack of skies only, ahead of [textures]'s pack for the skies
+//! mode = "pack"                # every track: "original", "pack" (a pack's picture if any) or
+//!                              # "dynamic" (the procedural sky)
+//! dynamic = "dynamic-skies"    # the player's dynamic sky files, relative to the save folder
+//!
+//! [skies.tracks]               # some tracks otherwise
+//! BELTANE = "dynamic"
+//! ARCANE = "original"
 //!
 //! [fonts]
 //! style = "vector"             # the game's fonts redrawn from a vector font ("original": as is)
@@ -58,6 +65,7 @@
 //!
 //! Every key is optional; a missing file or key takes the default.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -179,7 +187,9 @@ impl LightingSettings {
 }
 
 /// `[skies]`: a pack whose `[[sky]]` entries (`docs/nitro/skies.md`) pass before those of
-/// `[textures]`'s pack, so that skies need not be copied into every texture pack.
+/// `[textures]`'s pack, so that skies need not be copied into every texture pack; and which
+/// sky each track takes: the game's, a pack's picture or the dynamic sky
+/// (`docs/nitro/dynamic-sky.md`), never two at once.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SkySettings {
@@ -187,13 +197,57 @@ pub struct SkySettings {
     /// the skies of `[textures]`'s pack only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pack: Option<PathBuf>,
+    /// The sky of every track not in `tracks`.
+    pub mode: SkyMode,
+    /// The sky of some tracks, by file name (case ignored), over `mode`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub tracks: BTreeMap<String, SkyMode>,
+    /// The folder of the player's dynamic sky files (`<TRACK>.toml`, any key over the built-in
+    /// ones), absolute or relative to the save folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dynamic: Option<PathBuf>,
 }
+
+/// Which sky a track takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkyMode {
+    /// The game's sky, even where a pack has a picture.
+    Original,
+    /// A pack's picture where one has the track, else the game's sky: open-pod's sky without a
+    /// pack.
+    #[default]
+    Pack,
+    /// The dynamic sky, procedural and animated, even where a pack has a picture.
+    Dynamic,
+}
+
+/// The dynamic skies' folder by default, in the save folder.
+pub const DYNAMIC_SKIES_DIR: &str = "dynamic-skies";
 
 impl SkySettings {
     /// The pack's folder, a relative one taken from `save_dir`.
     #[must_use]
     pub fn pack_dir(&self, save_dir: &Path) -> Option<PathBuf> {
         self.pack.as_ref().map(|pack| save_dir.join(pack))
+    }
+
+    /// The sky of the track whose file name is `track`.
+    #[must_use]
+    pub fn mode_for(&self, track: &str) -> SkyMode {
+        (self.tracks.iter())
+            .find(|(name, _)| name.eq_ignore_ascii_case(track))
+            .map_or(self.mode, |(_, mode)| *mode)
+    }
+
+    /// The folder of the player's dynamic sky files, taken from `save_dir`.
+    #[must_use]
+    pub fn dynamic_dir(&self, save_dir: &Path) -> PathBuf {
+        save_dir.join(
+            self.dynamic
+                .as_deref()
+                .unwrap_or(Path::new(DYNAMIC_SKIES_DIR)),
+        )
     }
 }
 
@@ -772,6 +826,29 @@ mod tests {
         assert_eq!(config.textures.pack_dir(save), None);
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[skies]\nyaw = 4\n").is_err());
+    }
+
+    /// `[skies] mode`: a pack's picture where there is one by default (open-pod's sky without a
+    /// pack); per track over it, case ignored; an unknown mode is refused.
+    #[test]
+    fn each_track_takes_one_sky() {
+        let save = Path::new("save");
+        let default = NitroConfig::default().skies;
+        assert_eq!(default.mode_for("BELTANE"), SkyMode::Pack);
+        assert_eq!(default.dynamic_dir(save), save.join("dynamic-skies"));
+        let config = NitroConfig::from_toml(
+            "[skies]\nmode = \"dynamic\"\ndynamic = \"mine\"\n\
+             [skies.tracks]\nArcane = \"original\"\nPOMPEII = \"pack\"\n",
+        )
+        .unwrap();
+        let skies = &config.skies;
+        assert_eq!(skies.mode_for("BELTANE"), SkyMode::Dynamic);
+        assert_eq!(skies.mode_for("ARCANE"), SkyMode::Original);
+        assert_eq!(skies.mode_for("pompeii"), SkyMode::Pack);
+        assert_eq!(skies.dynamic_dir(save), save.join("mine"));
+        assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        assert!(NitroConfig::from_toml("[skies]\nmode = \"stalker\"\n").is_err());
+        assert!(NitroConfig::from_toml("[skies.tracks]\nBELTANE = \"both\"\n").is_err());
     }
 
     fn config_with_pack() -> NitroConfig {

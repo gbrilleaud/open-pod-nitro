@@ -4,6 +4,8 @@
 //!
 //! - [`boost`]: the catch-up nitro of solo races, stepped with the physics.
 //! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
+//! - [`dynamic_sky`]: the dynamic sky's parameters per track, derived from the game's sky,
+//!   and its events (storms, emissions) as a pure function of a seed and the time.
 //! - [`fonts`]: smoother looks for the game's bitmap fonts, menus and HUD.
 //! - [`gauge`]: the nitro gauge's place and colours on the HUD.
 //! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
@@ -24,6 +26,7 @@
 
 pub mod boost;
 pub mod config;
+pub mod dynamic_sky;
 pub mod fonts;
 pub mod gauge;
 pub mod hd_generate;
@@ -39,7 +42,7 @@ pub mod ui_pack;
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
 pub use config::{
     BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, LightingSettings, NitroConfig,
-    SkySettings, TextureSettings,
+    SkyMode, SkySettings, TextureSettings,
 };
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};

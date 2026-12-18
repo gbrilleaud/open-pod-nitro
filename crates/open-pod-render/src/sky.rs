@@ -230,6 +230,8 @@ pub struct GpuSky {
     pub(crate) panorama: Option<Pass>,
     /// Open-Pod Nitro: a pack's picture in place of the plane (`pack_sky`).
     pub(crate) picture: Option<Pass>,
+    /// Open-Pod Nitro: the dynamic sky in place of the plane (`dynamic_sky`).
+    pub(crate) dynamic: Option<crate::dynamic_sky::DynamicPass>,
     /// BL4: the flare page and its shader.
     flare: Option<(GpuTexture, Shader)>,
 }
@@ -271,6 +273,7 @@ impl GpuSky {
             plane,
             panorama,
             picture: None,
+            dynamic: None,
             flare,
         })
     }
@@ -327,6 +330,9 @@ impl GpuSky {
     pub fn draw<D: RaylibDraw3D + RaylibDraw>(&mut self, d: &mut D, eye: Vec3, seconds: f32) {
         d.rl_disable_depth_test();
         d.rl_disable_backface_culling();
+        if let Some(pass) = &mut self.dynamic {
+            pass.draw(d, eye, seconds);
+        }
         if let Some(pass) = &mut self.picture {
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));

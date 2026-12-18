@@ -189,6 +189,13 @@ impl GpuModel {
         }
     }
 
+    /// Open-Pod Nitro: the shader of a model without texture (the dynamic sky).
+    pub fn set_shader(&mut self, shader: &Shader) {
+        if let Some(material) = self.0.materials_mut().first_mut() {
+            material.set_shader(shader);
+        }
+    }
+
     /// Open-Pod Nitro: binds a relief model's normal map and the detail texture, for the
     /// track's relief shader (`texture2`, `texture1`, which raylib binds from the metalness map).
     pub fn set_relief_maps(&mut self, normal: &GpuTexture, detail: &GpuTexture) {
