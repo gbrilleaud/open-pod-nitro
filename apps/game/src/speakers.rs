@@ -245,8 +245,8 @@ impl Speakers {
     }
 
     /// Blocks that came too late so far: gaps in the sound, if not 0.
-    pub(crate) fn late_blocks(&self) -> u64 {
-        self.output.as_ref().map_or(0, AudioOutput::late_blocks)
+    pub(crate) fn underruns(&self) -> u64 {
+        self.output.as_ref().map_or(0, AudioOutput::underruns)
     }
 }
 

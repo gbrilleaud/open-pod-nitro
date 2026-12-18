@@ -21,5 +21,5 @@ mod surround;
 pub use director::{Director, Listener, Music, Source, SourceId};
 pub use mixer::{Command, Mixer, VoiceId, VoiceParams};
 pub use sample::Sample;
-pub use spatial::{doppler, gain_of, pan_of, rear_of, stereo_gains};
+pub use spatial::{distance_gain, doppler, pan, rear_gain, stereo_gains};
 pub use surround::Surround;

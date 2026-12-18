@@ -776,7 +776,7 @@ fn end_race(
     mut menus: Option<&mut Menus>,
 ) -> Result<()> {
     speakers.new_race();
-    log::info!("audio: {} blocks late", speakers.late_blocks());
+    log::info!("audio: {} underruns", speakers.underruns());
     if let Some(menus) = menus.as_deref_mut() {
         let cameras: Vec<_> = (0..session.viewers.len())
             .map(|view| session.camera(view).mode)

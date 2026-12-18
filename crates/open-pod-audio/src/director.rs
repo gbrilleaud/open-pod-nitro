@@ -7,7 +7,7 @@ use open_pod_math::Fixed;
 
 use crate::mixer::{Command, VoiceId, VoiceParams};
 use crate::sample::Sample;
-use crate::spatial::{doppler, gain_of, pan_of, rear_of, stereo_gains};
+use crate::spatial::{distance_gain, doppler, pan, rear_gain, stereo_gains};
 
 /// Event types with an effect in the shipped banks.
 const PLAY: i32 = 0;
@@ -450,10 +450,10 @@ fn voice_params(
 ) -> VoiceParams {
     let listener = nearest(listeners, source.position);
     let offset = std::array::from_fn(|i| source.position[i] - listener.position[i]);
-    let volume = gain_of(offset) * sample.volume * level;
-    let (left, right) = stereo_gains(volume, pan_of(offset, listener.right));
+    let volume = distance_gain(offset) * sample.volume * level;
+    let (left, right) = stereo_gains(volume, pan(offset, listener.right));
     let rate = rate * doppler(offset, source.velocity, listener.velocity);
-    let rear = rear_of(offset, listener.forward);
+    let rear = rear_gain(offset, listener.forward);
     VoiceParams {
         left,
         right,

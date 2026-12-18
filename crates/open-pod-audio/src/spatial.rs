@@ -27,13 +27,13 @@ fn approximate_3d(v: [f32; 3]) -> f32 {
 
 /// Volume at this offset from the listener, 0 to 127.
 #[must_use]
-pub fn gain_of(offset: [f32; 3]) -> f32 {
+pub fn distance_gain(offset: [f32; 3]) -> f32 {
     (VOLUME_NUMERATOR / (approximate_3d(offset) + VOLUME_DISTANCE)).min(MAX_VOLUME)
 }
 
 /// Pan at this offset, 0 to 127, by the listener's right axis, in the ground plane only.
 #[must_use]
-pub fn pan_of(offset: [f32; 3], right: [f32; 3]) -> f32 {
+pub fn pan(offset: [f32; 3], right: [f32; 3]) -> f32 {
     let distance = (offset[0] * offset[0] + offset[1] * offset[1]).sqrt();
     if distance < LEAST_DISTANCE {
         return PAN_CENTRE;
@@ -61,7 +61,7 @@ const MAX_REAR: f32 = 127.0;
 /// with `Δ'` from a point 4 units behind the listener, in the ground plane, and the game's cheap
 /// length.
 #[must_use]
-pub fn rear_of(offset: [f32; 3], forward: [f32; 3]) -> f32 {
+pub fn rear_gain(offset: [f32; 3], forward: [f32; 3]) -> f32 {
     let from = [
         offset[0] + REAR_POINT * forward[0],
         offset[1] + REAR_POINT * forward[1],
@@ -119,28 +119,28 @@ mod tests {
     /// Ahead and beside: no rear; behind: all of it; at the point behind: undefined, 64.
     #[test]
     fn rear_grows_behind_the_listener() {
-        assert_eq!(rear_of([10.0, 0.0, 0.0], FORWARD), 0.0);
-        assert_eq!(rear_of([0.0, 10.0, 0.0], FORWARD), 0.0);
-        assert_eq!(rear_of([-10.0, 0.0, 5.0], FORWARD), 127.0);
-        assert_eq!(rear_of([-4.0, 0.0, 0.0], FORWARD), 64.0);
+        assert_eq!(rear_gain([10.0, 0.0, 0.0], FORWARD), 0.0);
+        assert_eq!(rear_gain([0.0, 10.0, 0.0], FORWARD), 0.0);
+        assert_eq!(rear_gain([-10.0, 0.0, 5.0], FORWARD), 127.0);
+        assert_eq!(rear_gain([-4.0, 0.0, 0.0], FORWARD), 64.0);
         // Δ' = (−8, 8): the cheap length 12, so 10 + 128·8/12.
-        assert!((rear_of([-12.0, 8.0, 0.0], FORWARD) - (10.0 + 128.0 * 8.0 / 12.0)).abs() < 1e-3);
+        assert!((rear_gain([-12.0, 8.0, 0.0], FORWARD) - (10.0 + 128.0 * 8.0 / 12.0)).abs() < 1e-3);
     }
 
     #[test]
     fn volume_falls_with_distance_as_the_game_has_it() {
-        assert_eq!(gain_of([0.0; 3]), 127.0);
+        assert_eq!(distance_gain([0.0; 3]), 127.0);
         // The game's documented halving: 16 units away.
-        assert_eq!(gain_of([16.0, 0.0, 0.0]), 63.5);
+        assert_eq!(distance_gain([16.0, 0.0, 0.0]), 63.5);
         // The cheap length counts half of the smaller side.
-        assert_eq!(gain_of([16.0, 16.0, 0.0]), 2032.0 / 40.0);
+        assert_eq!(distance_gain([16.0, 16.0, 0.0]), 2032.0 / 40.0);
     }
 
     #[test]
     fn pan_has_no_jump_where_its_formula_changes() {
         let at = |side: f32| {
             let along = (1.0 - side * side).sqrt();
-            pan_of([along, -side, 0.0], RIGHT)
+            pan([along, -side, 0.0], RIGHT)
         };
         assert!((at(0.4999) - at(0.5001)).abs() < 0.1);
         assert!((at(-0.4999) - at(-0.5001)).abs() < 0.1);
@@ -148,10 +148,10 @@ mod tests {
 
     #[test]
     fn pan_follows_the_side() {
-        assert_eq!(pan_of([0.0; 3], RIGHT), PAN_CENTRE);
-        assert_eq!(pan_of([10.0, 0.0, 0.0], RIGHT), PAN_CENTRE);
-        assert!(pan_of([0.0, -10.0, 0.0], RIGHT) > 120.0);
-        assert!(pan_of([0.0, 10.0, 0.0], RIGHT) < 8.0);
+        assert_eq!(pan([0.0; 3], RIGHT), PAN_CENTRE);
+        assert_eq!(pan([10.0, 0.0, 0.0], RIGHT), PAN_CENTRE);
+        assert!(pan([0.0, -10.0, 0.0], RIGHT) > 120.0);
+        assert!(pan([0.0, 10.0, 0.0], RIGHT) < 8.0);
     }
 
     #[test]

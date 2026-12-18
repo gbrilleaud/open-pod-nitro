@@ -19,7 +19,7 @@ const POLL: Duration = Duration::from_millis(2);
 /// the sound, and the sound cannot hold up the game. Stops when dropped.
 pub struct AudioOutput {
     stop: Arc<AtomicBool>,
-    late_blocks: Arc<AtomicU64>,
+    underruns: Arc<AtomicU64>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -49,8 +49,8 @@ impl AudioOutput {
         };
 
         let stop = Arc::new(AtomicBool::new(false));
-        let late_blocks = Arc::new(AtomicU64::new(0));
-        let (thread_stop, thread_late) = (stop.clone(), late_blocks.clone());
+        let underruns = Arc::new(AtomicU64::new(0));
+        let (thread_stop, thread_underruns) = (stop.clone(), underruns.clone());
         let thread = thread::spawn(move || {
             let stream = stream;
             let mut block = vec![0.0_f32; (BLOCK_FRAMES * CHANNELS) as usize];
@@ -78,7 +78,7 @@ impl AudioOutput {
                 if first_blocks > 0 {
                     first_blocks -= 1;
                 } else if behind {
-                    thread_late.fetch_add(1, Ordering::Relaxed);
+                    thread_underruns.fetch_add(1, Ordering::Relaxed);
                 }
             }
 
@@ -91,15 +91,15 @@ impl AudioOutput {
 
         Some(Self {
             stop,
-            late_blocks,
+            underruns,
             thread: Some(thread),
         })
     }
 
     /// How many blocks came too late so far: gaps in the sound, if not 0.
     #[must_use]
-    pub fn late_blocks(&self) -> u64 {
-        self.late_blocks.load(Ordering::Relaxed)
+    pub fn underruns(&self) -> u64 {
+        self.underruns.load(Ordering::Relaxed)
     }
 }
 

@@ -86,7 +86,7 @@ impl Encoder {
     }
 
     /// Adds `surround`, a frame per value, to `out`'s left and takes it from its right.
-    pub(crate) fn fold(&mut self, surround: &[f32], out: &mut [f32]) {
+    pub(crate) fn matrix_encode(&mut self, surround: &[f32], out: &mut [f32]) {
         let history = self.taps.len();
         self.track.truncate(history);
         self.track.extend_from_slice(surround);
@@ -131,8 +131,8 @@ mod tests {
         let tone = sine(1000.0, 4800);
         let mut out = vec![0.0; tone.len() * 2];
         let (first, second) = out.split_at_mut(2400);
-        encoder.fold(&tone[..1200], first);
-        encoder.fold(&tone[1200..], second);
+        encoder.matrix_encode(&tone[..1200], first);
+        encoder.matrix_encode(&tone[1200..], second);
 
         let frames: Vec<[f32; 2]> = out.as_chunks::<2>().0.to_vec();
         assert!(frames.iter().all(|[l, r]| (l + r).abs() < 1e-6));
@@ -142,7 +142,7 @@ mod tests {
         // Unbroken across the blocks' edge, as one long block would give.
         let mut whole = Encoder::new(RATE);
         let mut one = vec![0.0; tone.len() * 2];
-        whole.fold(&tone, &mut one);
+        whole.matrix_encode(&tone, &mut one);
         assert!(one.iter().zip(&out).all(|(a, b)| (a - b).abs() < 1e-5));
     }
 }
