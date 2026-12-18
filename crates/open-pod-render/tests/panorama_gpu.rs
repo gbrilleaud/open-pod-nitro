@@ -52,11 +52,11 @@ fn panorama() -> Panorama {
 }
 
 /// `band` enlarged `k` times, nearest, its colours premultiplied.
-fn enlarged(band: &RgbaImage, k: usize) -> RgbaImage {
-    let mut out = RgbaImage::filled(band.width() * k, band.height() * k, [0; 4]);
+fn enlarged(band: &RgbaImage, factor: usize) -> RgbaImage {
+    let mut out = RgbaImage::filled(band.width() * factor, band.height() * factor, [0; 4]);
     for y in 0..out.height() {
         for (x, px) in out.row_mut(y).iter_mut().enumerate() {
-            let [r, g, b, a] = band.get(x / k, y / k);
+            let [r, g, b, a] = band.get(x / factor, y / factor);
             let m = |c: u8| (u32::from(c) * u32::from(a) / 255) as u8;
             *px = [m(r), m(g), m(b), a];
         }
@@ -146,7 +146,11 @@ fn hd_and_smooth_bands_stand_where_the_game_draws_its_band() {
         if let Some(dir) = std::env::var_os("PANORAMA_GPU_SHOTS") {
             let dir = std::path::PathBuf::from(dir);
             std::fs::create_dir_all(&dir).unwrap();
-            for (name, sky) in [("game", &mut game), ("smooth", &mut smooth), ("hd", &mut hd)] {
+            for (name, sky) in [
+                ("game", &mut game),
+                ("smooth", &mut smooth),
+                ("hd", &mut hd),
+            ] {
                 let pixels = render_at(&mut rl, &thread, sky, 8.0);
                 let mut image = Image::gen_image_color(WIDTH as i32, HEIGHT as i32, Color::BLACK);
                 for (k, [r, g, b]) in pixels.into_iter().enumerate() {
@@ -159,7 +163,10 @@ fn hd_and_smooth_bands_stand_where_the_game_draws_its_band() {
         }
         // Switching the smoothing off again gives the game's band back, pixel for pixel.
         smooth.smooth_panorama(false);
-        assert!(render(&mut rl, &thread, &mut smooth) == as_drawn, "{style:?}");
+        assert!(
+            render(&mut rl, &thread, &mut smooth) == as_drawn,
+            "{style:?}"
+        );
 
         let (shown, shown_smooth, diff_smooth) = compare(&as_drawn, &smoothed);
         let (_, shown_hd, diff_hd) = compare(&as_drawn, &hd_drawn);
