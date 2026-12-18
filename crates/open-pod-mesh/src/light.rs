@@ -132,7 +132,7 @@ fn racer_colour(number: u8) -> usize {
 /// player's car is blue: red and green at 3/4, blue 3/8 of the way to white.
 ///
 /// For the software look ([`RenderProfile::Software`]) only, and unused: the game renders in the
-/// 3dfx look, whose flash is [`repair_glow`].
+/// 3dfx look, whose flash is [`repair_emissive`].
 #[must_use]
 pub fn repair_tint(level: u8, number: u8) -> [u32; 3] {
     if level == 0 {
@@ -177,7 +177,7 @@ const LEVEL_LIGHT: f32 = 128.0;
 /// `28_928 + level·128 + ramp·896`: no shading, and the racer's colour added, up to 146/255 at
 /// level 4.
 #[must_use]
-pub fn repair_glow(level: u8, number: u8) -> [f32; 3] {
+pub fn repair_emissive(level: u8, number: u8) -> [f32; 3] {
     let ramp = RACER_RAMPS[racer_colour(number)];
     let add = f32::from(level) * LEVEL_LIGHT * RAMP_SCALE / f32::from(u8::MAX);
     ramp.map(|c| c * add)
@@ -364,11 +364,11 @@ mod tests {
     /// racer 3 red; level 0 nothing.
     #[test]
     fn a_repairing_car_glows_in_its_racer_colour() {
-        let [r, g, b] = repair_glow(4, 1);
+        let [r, g, b] = repair_emissive(4, 1);
         assert_eq!((r, g, (b * 255.0).round()), (0.0, 0.0, 146.0));
-        let [r, g, b] = repair_glow(2, 3);
+        let [r, g, b] = repair_emissive(2, 3);
         assert_eq!(((r * 255.0).round(), g, b), (73.0, 0.0, 0.0));
-        assert_eq!(repair_glow(0, 2), [0.0; 3]);
+        assert_eq!(repair_emissive(0, 2), [0.0; 3]);
     }
 
     #[test]

@@ -11,7 +11,7 @@ use open_pod_mesh::sky::{
 use raylib::prelude::*;
 
 use crate::track::filtering;
-use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError, convert};
+use crate::{FillMode, Filtering, GpuModel, GpuTexture, RenderError, convert};
 
 /// Vertex shader of sky and panorama: passes the world position on.
 const SKY_VS: &str = r"#version 330
@@ -332,12 +332,12 @@ impl GpuSky {
                 .set_shader_value(scroll_loc, seconds * plane.scroll_per_second);
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));
-            pass.model.draw(d, Fill::Solid);
+            pass.model.draw(d, FillMode::Solid);
         }
         if let Some(pass) = &mut self.panorama {
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));
-            pass.model.draw(d, Fill::Solid);
+            pass.model.draw(d, FillMode::Solid);
         }
         d.rl_enable_backface_culling();
         d.rl_enable_depth_test();

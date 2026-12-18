@@ -30,11 +30,11 @@ pub use flare::{FlareView, LensFlare, Occluders};
 pub use fly_camera::FlyCamera;
 pub use frustum::{Culling, Frustum};
 pub use gpu::{
-    CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke,
+    CarLook, CrossFadePass, FillMode, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke,
     GpuTexture, PartLight,
 };
 pub use hud::{GpuHud, layout_scale};
-pub use lit::{CarLight, LitView};
+pub use lit::{CarLight, SpecularView};
 pub use menu::{GpuMenu, menu_viewport};
 pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};

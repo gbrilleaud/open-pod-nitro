@@ -436,8 +436,8 @@ fn every_object_can_be_relit() {
         let id = &entry.id;
         let track = data.load_track(&entry).unwrap();
         let scene = TrackScene::from_track(&track, RenderProfile::Glide);
-        let relit = |lit: &open_pod_mesh::ViewLit, mesh: &open_pod_mesh::TriMesh| {
-            assert_eq!(lit.shader_corners().len(), mesh.vertex_count(), "{id}");
+        let relit = |lit: &open_pod_mesh::DynamicLighting, mesh: &open_pod_mesh::TriMesh| {
+            assert_eq!(lit.lit_vertices().len(), mesh.vertex_count(), "{id}");
         };
         for layer in &scene.layers {
             if let Some(lit) = &layer.lit {

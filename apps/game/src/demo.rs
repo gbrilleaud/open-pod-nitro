@@ -28,7 +28,7 @@ use crate::hud::{GameHud, HudRace, frame_dt};
 use crate::menus::Menus;
 use crate::pads::Pads;
 use crate::race_loop::{Peripherals, numbered_shot, save_screenshot, series_tick, test_drive_over};
-use crate::race_render::{Cars, Graphics, Overlays};
+use crate::race_render::{Cars, Overlays, RaceRenderer};
 use crate::race_start::{Field, Play, Run, load_audio, load_course, load_rivals, start_session_on};
 use crate::session::{Session, ViewSwitch};
 use crate::track_audio::TrackSounds;
@@ -120,7 +120,7 @@ pub(crate) fn run_demo(
         ghosts: &[],
         chrome: None,
     };
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, style)?;
+    let mut renderer = RaceRenderer::upload(rl, thread, &track, cars, setup.split, style)?;
 
     let places = grid::standard(RunKind::Race, 0, rivals.len());
     let field = Field {
@@ -173,7 +173,7 @@ pub(crate) fn run_demo(
         &mut session,
         &mut director,
         Canvas {
-            graphics: &mut graphics,
+            renderer: &mut renderer,
             hud: &mut hud,
         },
         peripherals,
@@ -184,7 +184,7 @@ pub(crate) fn run_demo(
 
 /// What the frames draw on.
 struct Canvas<'g> {
-    graphics: &'g mut Graphics,
+    renderer: &'g mut RaceRenderer,
     hud: &'g mut GameHud,
 }
 
@@ -198,7 +198,7 @@ fn frames(
     canvas: Canvas<'_>,
     peripherals: &mut Peripherals<'_>,
 ) -> Result<DemoEnd> {
-    let Canvas { graphics, hud } = canvas;
+    let Canvas { renderer, hud } = canvas;
     let mut stats = FrameStats::new(cli.frame_stats);
     let started = Instant::now();
     let mut last = started;
@@ -235,7 +235,7 @@ fn frames(
                 peripherals.speakers.music(music);
             }
         }
-        graphics.update_trails(session);
+        renderer.update_trails(session);
         hud.update(session, frame_micros);
 
         let seconds = started.elapsed().as_micros() as f32 / MICROS_PER_SECOND;
@@ -243,7 +243,7 @@ fn frames(
             hud: &mut *hud,
             labels: Labels::Off,
         };
-        graphics.draw(rl, thread, session, seconds, overlays, &mut stats);
+        renderer.draw(rl, thread, session, seconds, overlays, &mut stats);
         stats.mark(Scene::Race, Phase::Present);
         if let Some(tick) = series_tick(cli, session.ticks, &mut last_series_tick)
             && let Some(path) = &cli.screenshot

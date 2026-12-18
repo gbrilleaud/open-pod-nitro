@@ -21,7 +21,7 @@ pub enum LightMode {
 
 /// A point on the car being lit, in world space (renderer axes).
 #[derive(Clone, Copy, Debug)]
-pub struct LitPoint {
+pub struct SurfacePoint {
     /// Position.
     pub position: Vec3,
     /// Unit normal.
@@ -111,7 +111,7 @@ impl CarLighting {
         &self,
         mode: LightMode,
         sources: &[LightSource],
-        point: LitPoint,
+        point: SurfacePoint,
         view: Vec3,
     ) -> i32 {
         let local: i32 = sources.iter().map(|s| s.index_at(point.position)).sum();
@@ -146,8 +146,8 @@ mod tests {
         }
     }
 
-    fn up_at_origin() -> LitPoint {
-        LitPoint {
+    fn up_at_origin() -> SurfacePoint {
+        SurfacePoint {
             position: Vec3::ZERO,
             normal: Vec3::Y,
         }

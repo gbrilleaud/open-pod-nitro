@@ -2,18 +2,18 @@
 use glam::{Mat4, Vec2, Vec3};
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{
-    CornerLight, PartKind, Rgba, RgbaImage, SceneOptions, ShaderCorner, TriMesh, VehicleScene,
+    LitVertex, PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene, VertexLighting,
 };
 use raylib::prelude::*;
 
 use crate::frustum::{BoundingSphere, Culling};
-use crate::lit::{CarLight, LitLocations, LitView};
+use crate::lit::{CarLight, LitLocations, SpecularView};
 use crate::track::{LIT_VS, TRACK_FS, TRACK_VS, filtering};
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fill {
+pub enum FillMode {
     /// Its faces.
     Solid,
     /// Only its edges.
@@ -72,12 +72,12 @@ impl GpuTexture {
     }
 }
 
-/// `LIT_VS`'s code of how a corner takes the light.
-fn corner_light_code(light: CornerLight) -> f32 {
+/// `LIT_VS`'s code of how a vertex takes the light.
+fn vertex_lighting_code(light: VertexLighting) -> f32 {
     match light {
-        CornerLight::Fixed => 0.0,
-        CornerLight::Texture => 1.0,
-        CornerLight::Color => 2.0,
+        VertexLighting::Fixed => 0.0,
+        VertexLighting::Texture => 1.0,
+        VertexLighting::Color => 2.0,
     }
 }
 
@@ -99,19 +99,19 @@ impl GpuModel {
         Self::upload_with(rl, thread, mesh, &colors, None, transform)
     }
 
-    /// Uploads a game object's mesh for the object shader, which lights it: `corners` hold
+    /// Uploads a game object's mesh for the object shader, which lights it: `vertices` hold
     /// each vertex's colour, fixed light and how it takes the light (`LIT_VS`).
     pub fn upload_lit(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         mesh: &TriMesh,
-        corners: &[ShaderCorner],
+        vertices: &[LitVertex],
         transform: Mat4,
     ) -> Result<Self, RenderError> {
-        let colors: Vec<_> = corners.iter().map(|c| convert::color(c.color)).collect();
-        let lights: Vec<_> = corners
+        let colors: Vec<_> = vertices.iter().map(|c| convert::color(c.color)).collect();
+        let lights: Vec<_> = vertices
             .iter()
-            .map(|c| Vector2::new(c.fixed as f32, corner_light_code(c.light)))
+            .map(|c| Vector2::new(c.fixed as f32, vertex_lighting_code(c.light)))
             .collect();
         Self::upload_with(rl, thread, mesh, &colors, Some(&lights), transform)
     }
@@ -221,8 +221,8 @@ impl GpuModel {
         }
     }
 
-    /// Draws the model, filled, see-through by `opacity` (255: opaque).
-    pub fn draw_faded(&self, d: &mut impl RaylibDraw3D, opacity: u8) {
+    /// Draws the model, filled, alpha-blended by `opacity` (255: opaque).
+    pub fn draw_blended(&self, d: &mut impl RaylibDraw3D, opacity: u8) {
         d.draw_model(
             &self.0,
             Vector3::zero(),
@@ -232,10 +232,10 @@ impl GpuModel {
     }
 
     /// Draws the model, filled or as wireframe.
-    pub fn draw(&self, d: &mut impl RaylibDraw3D, fill: Fill) {
+    pub fn draw(&self, d: &mut impl RaylibDraw3D, fill: FillMode) {
         match fill {
-            Fill::Wireframe => d.draw_model_wires(&self.0, Vector3::zero(), 1.0, Color::WHITE),
-            Fill::Solid => d.draw_model(&self.0, Vector3::zero(), 1.0, Color::WHITE),
+            FillMode::Wireframe => d.draw_model_wires(&self.0, Vector3::zero(), 1.0, Color::WHITE),
+            FillMode::Solid => d.draw_model(&self.0, Vector3::zero(), 1.0, Color::WHITE),
         }
     }
 }
@@ -302,7 +302,7 @@ impl GpuSkidMarks {
     /// Draws them without depth writes, over the track and under the cars.
     pub fn draw(&self, d: &mut impl RaylibDraw3D) {
         set_depth_writes(Switch::Off);
-        self.model.draw(d, Fill::Solid);
+        self.model.draw(d, FillMode::Solid);
         set_depth_writes(Switch::On);
     }
 }
@@ -357,7 +357,7 @@ impl GpuSmoke {
             raylib::ffi::rlSetBlendMode(raylib::ffi::rlBlendMode::RL_BLEND_ADDITIVE as i32);
             raylib::ffi::rlDisableBackfaceCulling();
         }
-        self.model.draw(d, Fill::Solid);
+        self.model.draw(d, FillMode::Solid);
         // SAFETY: as above.
         #[allow(unsafe_code)]
         unsafe {
@@ -382,7 +382,7 @@ pub enum CarLook {
 ///
 /// ```text
 /// Outgoing  ONE_MINUS_SRC_ALPHA, ZERO   (1 − α)·old         darkens to black
-/// Incoming  SRC_ALPHA, SRC_ALPHA        α·(new + screen)    black at first, see-through halfway
+/// Incoming  SRC_ALPHA, SRC_ALPHA        α·(new + screen)    black at first, half blended halfway
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CrossFadePass {
@@ -399,7 +399,7 @@ pub enum CrossFadePass {
 pub(crate) const GHOST_FS: &str = r"#version 330
 centroid in vec2 fragTexCoord;
 in vec4 fragColor;
-// The grey per corner, interpolated as Glide does (crate::track::TRACK_VS).
+// The grey per vertex, interpolated as Glide does (crate::track::TRACK_VS).
 in vec3 fragGrey;
 uniform sampler2D texture0;
 uniform vec4 colDiffuse;
@@ -422,9 +422,9 @@ void main() {
 pub enum PartLight<'c> {
     /// By their vertex colours, as built: the viewers and the menus.
     Baked,
-    /// By the light shader at every draw ([`GpuScene::set_light`]): these parts' corners, in
-    /// their meshes' vertex order (`open_pod_mesh::build_shader_corners`). The race.
-    Shader(&'c [(PartKind, Vec<ShaderCorner>)]),
+    /// By the light shader at every draw ([`GpuScene::set_light`]): these parts' vertices, in
+    /// their meshes' vertex order (`open_pod_mesh::build_lit_vertices`). The race.
+    Shader(&'c [(PartKind, Vec<LitVertex>)]),
 }
 
 /// A part on the GPU, with its bounding sphere in model and in world space.
@@ -444,7 +444,7 @@ pub struct GpuScene {
     // raylib does not free material textures or shaders together with a model, so these
     // only have to outlive the draw calls; declaring them last drops them last anyway.
     atlas: GpuTexture,
-    /// The faces' and the shadows'; the faces' takes the glow.
+    /// The faces' and the shadows'; the faces' takes the emissive colour.
     shaders: [Shader; 2],
 }
 
@@ -480,18 +480,18 @@ impl GpuScene {
         shadows.set_shader_value(loc, glide);
 
         let mut parts = Vec::with_capacity(scene.parts.len());
-        let corners_of = |kind: PartKind| match light {
+        let vertices_of = |kind: PartKind| match light {
             PartLight::Baked => None,
             PartLight::Shader(parts) => parts.iter().find(|(k, _)| *k == kind).map(|(_, c)| c),
         };
         for part in scene.parts.iter().filter(|p| !p.mesh.is_empty()) {
-            // A part without corners keeps its vertex colours: the shader passes them on.
-            let mut model = match corners_of(part.kind) {
-                Some(corners) if corners.len() == part.mesh.vertex_count() => {
-                    GpuModel::upload_lit(rl, thread, &part.mesh, corners, part.transform)?
+            // A part without lit vertices keeps its vertex colours: the shader passes them on.
+            let mut model = match vertices_of(part.kind) {
+                Some(vertices) if vertices.len() == part.mesh.vertex_count() => {
+                    GpuModel::upload_lit(rl, thread, &part.mesh, vertices, part.transform)?
                 }
                 Some(_) => {
-                    log::warn!("{:?}: its corners do not match its mesh: baked", part.kind);
+                    log::warn!("{:?}: its vertices do not match its mesh: baked", part.kind);
                     GpuModel::upload(rl, thread, &part.mesh, part.transform)?
                 }
                 None => GpuModel::upload(rl, thread, &part.mesh, part.transform)?,
@@ -524,7 +524,7 @@ impl GpuScene {
         &self,
         d: &mut impl RaylibDraw3D,
         options: &SceneOptions,
-        fill: Fill,
+        fill: FillMode,
         culling: Culling<'_>,
     ) {
         let is_shadow = |kind: PartKind| matches!(kind, PartKind::Shadow { .. });
@@ -559,7 +559,7 @@ impl GpuScene {
         for part in &self.parts {
             let solid = !matches!(part.kind, PartKind::Shadow { .. });
             if solid && options.shows(part.kind) && culling.keeps(part.world_bounds) {
-                part.model.draw_faded(d, opacity);
+                part.model.draw_blended(d, opacity);
             }
         }
     }
@@ -589,7 +589,7 @@ impl GpuScene {
         }
         for part in &self.parts {
             if !matches!(part.kind, PartKind::Shadow { .. }) && options.shows(part.kind) {
-                part.model.draw_faded(d, alpha);
+                part.model.draw_blended(d, alpha);
             }
         }
         // SAFETY: as above.
@@ -611,11 +611,11 @@ impl GpuScene {
     }
 
     /// The colour the faces add, 0 to 1 per channel: a 3dfx car flashing in a repair zone
-    /// (`open_pod_mesh::light::repair_glow`).
-    pub fn set_glow(&mut self, glow: [f32; 3]) {
+    /// (`open_pod_mesh::light::repair_emissive`).
+    pub fn set_emissive(&mut self, emissive: [f32; 3]) {
         let [faces, _] = &mut self.shaders;
-        let loc = faces.get_shader_location("glow");
-        faces.set_shader_value(loc, Vector3::new(glow[0], glow[1], glow[2]));
+        let loc = faces.get_shader_location("emissive");
+        faces.set_shader_value(loc, Vector3::new(emissive[0], emissive[1], emissive[2]));
     }
 
     /// The car's light for its next draws; only with [`PartLight::Shader`].
@@ -627,7 +627,7 @@ impl GpuScene {
     }
 
     /// How the car takes the view for its next draws; only with [`PartLight::Shader`].
-    pub fn set_view(&mut self, view: LitView) {
+    pub fn set_view(&mut self, view: SpecularView) {
         let [faces, _] = &mut self.shaders;
         if let Some(lit) = &self.lit {
             lit.set_view(faces, view);

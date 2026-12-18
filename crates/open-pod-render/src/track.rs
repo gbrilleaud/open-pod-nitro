@@ -3,14 +3,14 @@ use glam::{Mat4, Vec3};
 use open_pod_formats::track::AnimationFrame;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{
-    Headlight, LayerKind, ShaderCorner, SignPlace, TrackScene, TriMesh, ViewLit, light,
+    DynamicLighting, Headlight, LayerKind, LitVertex, SignPlace, TrackScene, TriMesh, light,
 };
 use raylib::prelude::*;
 
 use crate::convert::vec3;
 use crate::gpu::Switch;
-use crate::lit::{LitLocations, LitView};
-use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError};
+use crate::lit::{LitLocations, SpecularView};
+use crate::{FillMode, Filtering, GpuModel, GpuTexture, RenderError};
 
 /// Headlights at once: every racer's.
 const MAX_HEADLIGHTS: usize = 8;
@@ -44,9 +44,9 @@ float headlights(vec3 at) {
 }
 
 /// Vertex shader of track geometry: raylib's inputs plus the view depth for the game view
-/// and the place in the world for the headlights. For Glide it splits the corner's light `s`
+/// and the place in the world for the headlights. For Glide it splits the vertex's light `s`
 /// (the doubled colour) into the α and the grey PODX3DFX gives a vertex, which Glide then
-/// interpolates each on its own: across a face whose corners lie on both sides of the plain
+/// interpolates each on its own: across a face whose vertices lie on both sides of the plain
 /// light, `texel·α + grey` is not the split of the interpolated `s`.
 pub(crate) const TRACK_VS: &str = r"#version 330
 in vec3 vertexPosition;
@@ -74,18 +74,18 @@ void main() {
 ";
 
 /// Vertex shader of what the game lights at every draw: game objects (decorations, animated
-/// objects) and cars (`open_pod_mesh::ShaderCorner`). Its outputs are those of [`TRACK_VS`].
+/// objects) and cars (`open_pod_mesh::LitVertex`). Its outputs are those of [`TRACK_VS`].
 ///
-/// The light index of a corner (`open_pod_mesh::CarLighting::index`):
+/// The light index of a vertex (`open_pod_mesh::CarLighting::index`):
 /// * in the open, the ambient plus the highlight of the light direction (with `viewLit`, the
 ///   view reflected about the normal: `ObjectLight::highlight`; without, the normal:
 ///   `ObjectLight::index`), plus the local light sources;
 /// * in a tunnel (`lightMode` 1), the local light sources, or the tunnel level without any;
 ///
-/// plus the corner's fixed light (`vertexTexCoord2.x`: an object's light sources) and the other
+/// plus the vertex's fixed light (`vertexTexCoord2.x`: an object's light sources) and the other
 /// cars' headlights. Its table row (`light::table_row`), or a repair tint's factors, gives the
-/// colour as `CornerLook::color` does, by how the corner takes the light (`vertexTexCoord2.y`:
-/// `open_pod_mesh::CornerLight`).
+/// colour as `VertexMaterial::color` does, by how the vertex takes the light (`vertexTexCoord2.y`:
+/// `open_pod_mesh::VertexLighting`).
 pub(crate) const LIT_VS: &str = r"#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -118,7 +118,7 @@ uniform int vertexLampCount;
 uniform vec3 vertexLampPosition[MAX_LAMPS];
 uniform vec3 vertexLampAxis[MAX_LAMPS];
 uniform vec3 vertexLampShape[MAX_LAMPS];
-// A car in a repair zone: every corner on these factors instead of its light.
+// A car in a repair zone: every vertex on these factors instead of its light.
 uniform int tinted;
 uniform ivec3 tintFactors;
 centroid out vec2 fragTexCoord;
@@ -127,7 +127,7 @@ out vec3 fragAlpha;
 out vec3 fragGrey;
 out float fragDepth;
 out vec3 fragWorld;
-// open_pod_mesh::CornerLight.
+// open_pod_mesh::VertexLighting.
 const int LIGHT_TEXTURE = 1;
 const int LIGHT_COLOR = 2;
 const int TUNNEL = 1;
@@ -303,8 +303,8 @@ uniform float fogStart;
 uniform float fogRate;
 uniform float drawDistance;
 uniform int glide;
-// Added in Glide: a car's repair flash (open_pod_mesh::light::repair_glow).
-uniform vec3 glow;
+// Added in Glide: a car's repair flash (open_pod_mesh::light::repair_emissive).
+uniform vec3 emissive;
 out vec4 finalColor;
 // Glide (PODX3DFX): above the plain colour the light adds grey, 4 per row of 1/32.
 const float GLIDE_GREY = 128.0 / 255.0;
@@ -331,7 +331,7 @@ void main() {
     if (glide != 0) {
         vec3 alpha = min(fragAlpha + lamps, 1.0);
         vec3 grey = min(fragGrey + (fragAlpha + lamps - alpha), FULL_LIGHT - 1.0);
-        lit = min(texel.rgb * alpha + GLIDE_GREY * grey + glow, 1.0);
+        lit = min(texel.rgb * alpha + GLIDE_GREY * grey + emissive, 1.0);
     } else {
         vec3 s = min(2.0 * fragColor.rgb + lamps, FULL_LIGHT);
         if (gameView != 0 && !unlit) {
@@ -470,7 +470,7 @@ impl ObjectShader {
         let lit = LitLocations::of(&shader);
         let light = scene.object_light;
         lit.set_light(&mut shader, light.ambient(), light.direction());
-        lit.set_view(&mut shader, LitView::Still);
+        lit.set_view(&mut shader, SpecularView::Off);
         Self {
             lamps: LampLocations::of(&shader),
             lit,
@@ -540,21 +540,21 @@ fn upload_pieces(
 }
 
 /// A game object's mesh uploaded in pieces for the objects' shader, each vertex with its
-/// corner of `lit`.
+/// vertex of `lit`.
 fn upload_lit_pieces(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
-    (mesh, lit): (&TriMesh, &ViewLit),
+    (mesh, lit): (&TriMesh, &DynamicLighting),
     texture: &GpuTexture,
     shader: &Shader,
 ) -> Result<Vec<GpuModel>, RenderError> {
-    let corners = lit.shader_corners();
+    let vertices = lit.lit_vertices();
     mesh.split_with_sources(MAX_VERTICES)
         .iter()
         .map(|(piece, from)| {
-            let piece_corners: Vec<ShaderCorner> = from.iter().map(|&i| corners[i]).collect();
+            let piece_vertices: Vec<LitVertex> = from.iter().map(|&i| vertices[i]).collect();
             let mut model =
-                GpuModel::upload_lit(rl, thread, piece, &piece_corners, Mat4::IDENTITY)?;
+                GpuModel::upload_lit(rl, thread, piece, &piece_vertices, Mat4::IDENTITY)?;
             model.set_material(texture, shader);
             Ok(model)
         })
@@ -630,7 +630,7 @@ impl GpuTrack {
                 layers.push((layer.kind, layer.sector, model));
             }
         }
-        let mut upload_lit = |mesh: &TriMesh, lit: &ViewLit, texture: &GpuTexture| {
+        let mut upload_lit = |mesh: &TriMesh, lit: &DynamicLighting, texture: &GpuTexture| {
             upload_lit_pieces(rl, thread, (mesh, lit), texture, &objects_lit.shader)
         };
         let mut objects = Vec::new();
@@ -721,7 +721,7 @@ impl GpuTrack {
 
     /// How the objects take the view, for the next draws: the game relights them at every
     /// draw for the camera's direction.
-    pub fn set_object_view(&mut self, view: LitView) {
+    pub fn set_object_view(&mut self, view: SpecularView) {
         let objects = &mut self.objects_lit;
         objects.lit.set_view(&mut objects.shader, view);
     }
@@ -754,7 +754,7 @@ impl GpuTrack {
         d: &mut impl RaylibDraw3D,
         shows: impl Fn(LayerKind) -> bool,
         sectors: impl Fn(usize) -> bool,
-        fill: Fill,
+        fill: FillMode,
     ) {
         let drawn = self
             .layers
@@ -807,7 +807,7 @@ impl GpuTrack {
             };
             model.set_transform(to_world * pose);
             model.set_colors(&sign.colors(k, frame, place));
-            model.draw(d, Fill::Solid);
+            model.draw(d, FillMode::Solid);
         }
         set_depth_test(Switch::On);
     }

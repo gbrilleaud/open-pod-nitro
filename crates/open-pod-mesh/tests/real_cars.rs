@@ -163,10 +163,10 @@ fn flat_shadow_faces_are_stippled_whatever_their_colour() {
     assert_eq!(stippled_share("JAERO"), 0.0);
 }
 
-/// Chromed, every car keeps its own pages before the chrome page, and each chromed corner is
+/// Chromed, every car keeps its own pages before the chrome page, and each chromed vertex is
 /// a vertex of its built part, where that vertex stands.
 #[test]
-fn every_car_chromes_its_textured_corners() {
+fn every_car_chromes_its_textured_vertices() {
     let Some(root) = locate_data_dir(None) else {
         return;
     };
@@ -180,12 +180,12 @@ fn every_car_chromes_its_textured_corners() {
             let chrome = scene.chrome.as_ref().expect("chrome");
             assert_eq!(chrome.page, pages, "{}", entry.id);
             let mut chromed = 0;
-            for (kind, corners) in &chrome.parts {
+            for (kind, vertices) in &chrome.parts {
                 let part = scene.parts.iter().find(|p| p.kind == *kind).unwrap();
-                for corner in corners {
-                    assert_eq!(part.mesh.positions[corner.vertex], corner.position);
+                for vertex in vertices {
+                    assert_eq!(part.mesh.positions[vertex.index], vertex.position);
                 }
-                chromed += corners.len();
+                chromed += vertices.len();
             }
             assert!(chromed > 0, "{}: nothing chromed", entry.id);
         }
@@ -202,9 +202,9 @@ fn welded_chassis_vertices_share_their_normals() {
     let data = GameData::new(DirSource::new(root));
     for entry in data.cars(AssetVariant::Voodoo).unwrap() {
         let mut car = data.load_car(&entry).unwrap();
-        open_pod_mesh::chrome::melt_normals(&mut car.models);
+        open_pod_mesh::chrome::weld_normals(&mut car.models);
         let welded = car.models.clone();
-        open_pod_mesh::chrome::melt_normals(&mut car.models);
+        open_pod_mesh::chrome::weld_normals(&mut car.models);
         assert_eq!(car.models, welded, "{}", entry.id);
 
         let points: Vec<_> = welded

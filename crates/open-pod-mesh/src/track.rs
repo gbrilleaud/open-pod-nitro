@@ -10,10 +10,11 @@ use crate::animation::{AnimatedFaces, AnimatedObject, variant_of_key};
 use crate::light::{self, ObjectLight, RenderProfile};
 use crate::light_source::{self, LightSource};
 use crate::sky::SkyView;
-use crate::trimesh::ray_meets_box;
+use crate::trimesh::ray_intersects_aabb;
 use crate::wrong_way::{SignLight, SignPart, SignTiming, WrongWaySign};
 use crate::{
-    TextureAtlas, TriMesh, ViewLit, build_lit_mesh, build_mirror_mesh, build_view_lit_mesh, coords,
+    DynamicLighting, TextureAtlas, TriMesh, build_lit_mesh, build_mirror_mesh, build_view_lit_mesh,
+    coords,
 };
 
 /// What a [`TrackLayer`] contains, for toggling.
@@ -38,8 +39,8 @@ pub struct TrackLayer {
     pub sector: usize,
     /// The triangles, with the game's light baked into the vertex colours.
     pub mesh: TriMesh,
-    /// Decorations: their corners, relit as the view moves.
-    pub lit: Option<ViewLit>,
+    /// Decorations: their vertices, relit as the view moves.
+    pub lit: Option<DynamicLighting>,
     /// The bounds of [`Self::mesh`], for ray tests; `None` when empty.
     pub bounds: Option<(Vec3, Vec3)>,
 }
@@ -51,7 +52,7 @@ impl TrackLayer {
         atlas: usize,
         sector: usize,
         mesh: TriMesh,
-        lit: Option<ViewLit>,
+        lit: Option<DynamicLighting>,
     ) -> Self {
         Self {
             kind,
@@ -83,8 +84,8 @@ pub struct MovableObject {
     pub atlas: usize,
     /// The model in its own frame.
     pub mesh: TriMesh,
-    /// Its corners, relit as the view moves.
-    pub lit: ViewLit,
+    /// Its vertices, relit as the view moves.
+    pub lit: DynamicLighting,
     /// Where the track places it.
     pub placed: Mat4,
 }
@@ -113,7 +114,7 @@ pub struct TrackScene {
     pub sky: SkyView,
     /// The race's far plane ([`crate::light::draw_distance`]).
     pub draw_distance: f32,
-    /// The light of the objects (the object shader, [`ViewLit::shader_corners`]).
+    /// The light of the objects (the object shader, [`DynamicLighting::lit_vertices`]).
     pub object_light: ObjectLight,
     /// Per sector, the sectors visible from it.
     visibility: Vec<Vec<usize>>,
@@ -227,7 +228,7 @@ fn occluded(
         sectors(layer.sector)
             && layer
                 .bounds
-                .is_some_and(|bounds| ray_meets_box(origin, direction, bounds))
+                .is_some_and(|bounds| ray_intersects_aabb(origin, direction, bounds))
             && layer.mesh.ray_hits(origin, direction)
     })
 }
@@ -294,8 +295,8 @@ fn build_sector_mesh(
     profile: RenderProfile,
 ) -> TriMesh {
     let baked = &track.route.sectors[sector].vertex_light;
-    build_lit_mesh(mesh, atlas, profile, |corner| {
-        let value = baked.get(corner.vertex).copied().unwrap_or(0);
+    build_lit_mesh(mesh, atlas, profile, |vertex| {
+        let value = baked.get(vertex.index).copied().unwrap_or(0);
         light::sector_vertex(value)
     })
 }
@@ -308,15 +309,15 @@ fn build_mirror_sector_mesh(
     atlas: &TextureAtlas,
 ) -> TriMesh {
     let baked = &track.route.sectors[sector].vertex_light;
-    build_mirror_mesh(mesh, atlas, |corner| {
-        let value = baked.get(corner.vertex).copied().unwrap_or(0);
+    build_mirror_mesh(mesh, atlas, |vertex| {
+        let value = baked.get(vertex.index).copied().unwrap_or(0);
         light::sector_vertex(value)
     })
 }
 
 /// An object placed with `transform`: ambient + highlight + light sources, per vertex in its
 /// placed position and orientation. The light sources stay; the highlight follows the view
-/// ([`ViewLit`]).
+/// ([`DynamicLighting`]).
 fn build_object_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
@@ -324,9 +325,9 @@ fn build_object_mesh(
     object_light: ObjectLight,
     lights: &[LightSource],
     profile: RenderProfile,
-) -> (TriMesh, ViewLit) {
-    build_view_lit_mesh(mesh, atlas, profile, object_light, transform, |corner| {
-        light_source::sum_at(lights, transform.transform_point3(corner.position))
+) -> (TriMesh, DynamicLighting) {
+    build_view_lit_mesh(mesh, atlas, profile, object_light, transform, |vertex| {
+        light_source::sum_at(lights, transform.transform_point3(vertex.position))
     })
 }
 
@@ -351,7 +352,7 @@ fn decoration_layers(
     for (list, placements) in env.placements.iter().enumerate().skip(MOVABLE_LIST + 1) {
         let lights = light.sector_lights.for_list(list);
         let mut mesh = TriMesh::default();
-        let mut lit = ViewLit::new(light.profile);
+        let mut lit = DynamicLighting::new(light.profile);
         for placement in placements.iter().filter(|p| p.descriptor == d) {
             let transform = coords::decoration(placement.position, placement.rotation);
             let (instance, instance_lit) = build_object_mesh(
@@ -498,7 +499,7 @@ fn file_parts(
     base: (FixedVec3, FixedMat3),
     frames: usize,
     light: &PartLight<'_>,
-) -> Vec<(SignPart, ViewLit)> {
+) -> Vec<(SignPart, DynamicLighting)> {
     let mut out = Vec::new();
     for track in &file.tracks {
         // A part naming a chapter the track lacks gets flat white faces, as in the 3dfx build. Only

@@ -31,7 +31,7 @@ use crate::menus::Loading;
 use crate::menus::Menus;
 use crate::net_race::{Certainty, NetRace};
 use crate::pads::Pads;
-use crate::race_render::{Cars, Graphics, chrome_variant};
+use crate::race_render::{Cars, RaceRenderer, chrome_variant};
 use crate::race_start::{
     Play, Player, RaceAssets, Run, load_audio, load_rivals, simulation_style, start_session_on,
 };
@@ -306,7 +306,7 @@ pub(crate) fn run_race(
     } = RaceAssets::load(data, setup, setup.style)?;
     // `DURAL` welded the chromed car's normals, for its light as for its chrome.
     if setup.finish == CarFinish::Chrome {
-        open_pod_mesh::chrome::melt_normals(&mut human_data[PLAYER].models);
+        open_pod_mesh::chrome::weld_normals(&mut human_data[PLAYER].models);
     }
     let difficulty = setup.difficulty;
     let racers = setup.racers();
@@ -341,7 +341,7 @@ pub(crate) fn run_race(
         ghosts: &ghost_data,
         chrome: chrome.as_ref(),
     };
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, setup.style)?;
+    let mut renderer = RaceRenderer::upload(rl, thread, &track, cars, setup.split, setup.style)?;
     let lineup = Lineup {
         track: &track,
         sim_track,
@@ -368,7 +368,7 @@ pub(crate) fn run_race(
         peripherals,
         menus,
     };
-    race_to_the_end(&mut host, &lineup, &mut graphics, loading.as_ref())
+    race_to_the_end(&mut host, &lineup, &mut renderer, loading.as_ref())
 }
 
 /// The race run, and run again on each restart, until it ends: then its records and results
@@ -376,13 +376,13 @@ pub(crate) fn run_race(
 fn race_to_the_end(
     host: &mut RaceHost<'_, '_>,
     lineup: &Lineup<'_>,
-    graphics: &mut Graphics,
+    renderer: &mut RaceRenderer,
     loading: Option<&Loading>,
 ) -> Result<RaceEnd> {
     let mut restart_held = false;
     loop {
         let mut race = RaceLoop::start(host, lineup, loading)?;
-        match race.run(host, graphics, loading, &mut restart_held)? {
+        match race.run(host, renderer, loading, &mut restart_held)? {
             Stop::Restart => {}
             Stop::End(end) => {
                 let speakers = host.peripherals.speakers;
@@ -472,7 +472,7 @@ impl RaceLoop {
     fn run(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics,
+        renderer: &mut RaceRenderer,
         loading: Option<&Loading>,
         restart_held: &mut bool,
     ) -> Result<Stop> {
@@ -484,13 +484,13 @@ impl RaceLoop {
             let frame_micros = (now - self.last).as_micros() as u64;
             self.last = now;
 
-            let Some(driving) = self.handle_input(host, graphics, restart_held) else {
+            let Some(driving) = self.handle_input(host, renderer, restart_held) else {
                 return Ok(Stop::Restart);
             };
-            if let Some(stop) = self.step(host, graphics, &driving, frame_micros, *restart_held) {
+            if let Some(stop) = self.step(host, renderer, &driving, frame_micros, *restart_held) {
                 return Ok(stop);
             }
-            self.present(host, graphics, loading);
+            self.present(host, renderer, loading);
             if self.capture(host)? {
                 break;
             }
@@ -530,7 +530,7 @@ impl RaceLoop {
     fn handle_input(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics,
+        renderer: &mut RaceRenderer,
         restart_held: &mut bool,
     ) -> Option<Vec<Driving>> {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
@@ -570,8 +570,8 @@ impl RaceLoop {
             setup,
             session,
             hud: &mut self.hud,
-            rear: &mut graphics.rear,
-            headlights: &mut graphics.headlights,
+            rear: &mut renderer.rear,
+            headlights: &mut renderer.headlights,
         };
         let session_codes = if alone {
             SessionCodes::All
@@ -602,7 +602,7 @@ impl RaceLoop {
     fn step(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics,
+        renderer: &mut RaceRenderer,
         driving: &[Driving],
         frame_micros: u64,
         restart_held: bool,
@@ -632,9 +632,9 @@ impl RaceLoop {
                 speakers.music(music);
             }
         }
-        graphics.update_trails(&self.session);
+        renderer.update_trails(&self.session);
         self.hud.update(&mut self.session, frame_micros);
-        graphics.rear.step(frame_micros as f32 / MICROS_PER_SECOND);
+        renderer.rear.step(frame_micros as f32 / MICROS_PER_SECOND);
         None
     }
 
@@ -643,7 +643,7 @@ impl RaceLoop {
     fn present(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics,
+        renderer: &mut RaceRenderer,
         loading: Option<&Loading>,
     ) {
         let seconds = self.started.elapsed().as_micros() as f32 / MICROS_PER_SECOND;
@@ -657,7 +657,7 @@ impl RaceLoop {
                     labels: host.peripherals.cheats.labels,
                 };
                 let session = &self.session;
-                graphics.draw(
+                renderer.draw(
                     host.rl,
                     host.thread,
                     session,

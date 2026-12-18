@@ -3,7 +3,7 @@ use glam::Vec3;
 use open_pod_formats::car::DamageState;
 use open_pod_mesh::SceneOptions;
 use open_pod_mesh::light::RenderProfile;
-use open_pod_render::{Fill, OrbitCamera};
+use open_pod_render::{FillMode, OrbitCamera};
 
 use crate::command::Command;
 
@@ -26,11 +26,11 @@ pub(crate) struct AppState {
 
 impl AppState {
     /// How the car is drawn.
-    pub(crate) fn fill(&self) -> Fill {
+    pub(crate) fn fill(&self) -> FillMode {
         if self.wireframe {
-            Fill::Wireframe
+            FillMode::Wireframe
         } else {
-            Fill::Solid
+            FillMode::Solid
         }
     }
 

@@ -10,16 +10,16 @@ use open_pod_hud::TextSize;
 use open_pod_menu::Split;
 use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
-use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_glow, repair_tint};
+use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_emissive, repair_tint};
 use open_pod_mesh::{
-    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, PartKind, SceneOptions,
-    ShaderCorner, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene,
-    build_shader_corners, sign_frame, trail_mesh, trail_positions, trail_white,
+    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitVertex, PartKind,
+    SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene,
+    build_lit_vertices, sign_frame, trail_mesh, trail_positions, trail_white,
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
     CarLight, CarLook, Culling, FlareView, Frustum, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke,
-    GpuTrack, LensFlare, LitView, Occluders, PartLight, Viewport,
+    GpuTrack, LensFlare, Occluders, PartLight, SpecularView, Viewport,
 };
 use raylib::prelude::*;
 
@@ -32,7 +32,7 @@ use crate::rear_view::RearView;
 use crate::session::{PLAYER, Session};
 
 /// What is on screen.
-pub(crate) struct Graphics {
+pub(crate) struct RaceRenderer {
     scene: TrackScene,
     track: GpuTrack,
     sky: GpuSky,
@@ -75,7 +75,7 @@ struct CarGraphics {
 
 /// Where a view looks from, in renderer space: the eye and the view direction; its frustum.
 #[derive(Clone, Copy)]
-struct Look {
+struct ViewParams {
     eye: glam::Vec3,
     forward: glam::Vec3,
     frustum: Frustum,
@@ -83,7 +83,7 @@ struct Look {
 
 /// What lights every car of a frame.
 #[derive(Clone, Copy)]
-struct SceneLight<'a> {
+struct LightingContext<'a> {
     lighting: &'a CarLighting,
     profile: RenderProfile,
     /// The headlights burning, by racer.
@@ -105,10 +105,10 @@ impl CarGraphics {
         };
         let chrome = ChromeMap::of(&vehicle);
         // The light shader lights the body pieces and wheels; the shadows keep their colour.
-        let corners: Vec<(PartKind, Vec<ShaderCorner>)> = (CarRig::close_meshes(car).into_iter())
-            .map(|(kind, mesh)| (kind, build_shader_corners(mesh, &vehicle.atlas, profile)))
+        let vertices: Vec<(PartKind, Vec<LitVertex>)> = (CarRig::close_meshes(car).into_iter())
+            .map(|(kind, mesh)| (kind, build_lit_vertices(mesh, &vehicle.atlas, profile)))
             .collect();
-        let light = PartLight::Shader(&corners);
+        let light = PartLight::Shader(&vertices);
         Ok(Self {
             scene: GpuScene::upload(rl, thread, &vehicle, (profile, look), light)?,
             rig: CarRig::new(car),
@@ -119,21 +119,23 @@ impl CarGraphics {
 
     /// Lights the car as the game does, per vertex where it stands, for its next draws. In a
     /// repair zone it is lit flat in its racer's colour, by `number`: the 3dfx build adds the
-    /// colour (`repair_glow`), PODMMX takes its tinted rows (`repair_tint`).
-    fn light(&mut self, scene_light: &SceneLight<'_>, car: &Car, number: u8) {
-        let SceneLight {
+    /// colour (`repair_emissive`), PODMMX takes its tinted rows (`repair_tint`).
+    fn light(&mut self, context: &LightingContext<'_>, car: &Car, number: u8) {
+        let LightingContext {
             lighting,
             profile,
             headlights,
-        } = *scene_light;
+        } = *context;
         let level = car.damage.pulse.level();
-        let (glow, tint) = match (car.damage.repairing, profile) {
+        let (emissive, tint) = match (car.damage.repairing, profile) {
             (false, _) => ([0.0; 3], None),
-            (true, RenderProfile::Glide) => (repair_glow(level, number), Some([PLAIN_FACTOR; 3])),
+            (true, RenderProfile::Glide) => {
+                (repair_emissive(level, number), Some([PLAIN_FACTOR; 3]))
+            }
             // The software look: unused, as the game renders only in the 3dfx look.
             (true, RenderProfile::Software) => ([0.0; 3], Some(repair_tint(level, number))),
         };
-        self.scene.set_glow(glow);
+        self.scene.set_emissive(emissive);
         let mode = if car.in_tunnel {
             LightMode::Tunnel
         } else {
@@ -155,19 +157,31 @@ impl CarGraphics {
         });
     }
 
-    /// Draws the car as a ghost: see-through by `opacity`, no shadow.
-    fn draw_ghost(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, opacity: u8, look: Look) {
+    /// Draws the car as a ghost: alpha-blended by `opacity`, no shadow.
+    fn draw_ghost(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        opacity: u8,
+        params: ViewParams,
+    ) {
         let rig = self.rig;
         self.scene.place(|kind| rig.transform(kind, pose));
         let options = SceneOptions {
             body: Some(BodyDamage::default()),
             ..SceneOptions::default()
         };
-        let culling = Culling::Frustum(&look.frustum);
+        let culling = Culling::Frustum(&params.frustum);
         self.scene.draw_ghost(d3, &options, opacity, culling);
     }
 
-    fn draw(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, body: BodyDamage, look: Look) {
+    fn draw(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        body: BodyDamage,
+        params: ViewParams,
+    ) {
         let rig = self.rig;
         self.scene.place(|kind| rig.transform(kind, pose));
         let options = SceneOptions {
@@ -175,19 +189,19 @@ impl CarGraphics {
             body: Some(body),
             ..SceneOptions::default()
         };
-        self.map_chrome(&options, pose, look);
-        let culling = Culling::Frustum(&look.frustum);
-        (self.scene).draw(d3, &options, open_pod_render::Fill::Solid, culling);
+        self.map_chrome(&options, pose, params);
+        let culling = Culling::Frustum(&params.frustum);
+        (self.scene).draw(d3, &options, open_pod_render::FillMode::Solid, culling);
     }
 
-    /// `DURAL`'s chrome for this view: each shown chromed part's textured corners on the chrome
+    /// `DURAL`'s chrome for this view: each shown chromed part's textured vertices on the chrome
     /// page, as the view's reflection off them falls.
-    fn map_chrome(&mut self, options: &SceneOptions, pose: &CarPose, look: Look) {
+    fn map_chrome(&mut self, options: &SceneOptions, pose: &CarPose, params: ViewParams) {
         let Some(chrome) = &self.chrome else {
             return;
         };
         let rig = self.rig;
-        let view = (look.eye, look.forward);
+        let view = (params.eye, params.forward);
         let mapped = chrome.map(
             &self.atlas,
             |kind| options.shows(kind),
@@ -220,7 +234,7 @@ fn ghost_opacity(distance: f32) -> u8 {
     }
 }
 
-impl Graphics {
+impl RaceRenderer {
     /// Builds and uploads the track and the cars in the style's look: the humans' first.
     pub(crate) fn upload(
         rl: &mut RaylibHandle,
@@ -280,7 +294,7 @@ impl Graphics {
 
     /// Lights the cars for this frame, as they are drawn, with the `headlights` burning.
     fn light_cars(&mut self, session: &Session, headlights: &[(usize, Headlight)]) {
-        let light = SceneLight {
+        let light = LightingContext {
             headlights,
             lighting: &self.lighting,
             profile: self.profile,
@@ -306,7 +320,7 @@ impl Graphics {
             .chain(&mut self.rivals)
             .chain(&mut self.ghosts);
         for graphics in cars {
-            graphics.scene.set_view(LitView::Along(forward));
+            graphics.scene.set_view(SpecularView::Along(forward));
         }
     }
 
@@ -392,7 +406,7 @@ impl Graphics {
             // Cars and objects in this view's light (their highlight follows its camera).
             let forward = camera_forward(&shot.camera);
             self.view_cars(forward);
-            self.track.set_object_view(LitView::Along(forward));
+            self.track.set_object_view(SpecularView::Along(forward));
             self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {
@@ -518,7 +532,7 @@ impl Graphics {
             Projection::View => shot.viewport.aspect(),
             Projection::Squeezed(aspect) => aspect,
         };
-        let look = Look {
+        let params = ViewParams {
             eye: shot.eye,
             forward: camera_forward(&camera),
             frustum: Frustum::new(&camera, aspect),
@@ -528,7 +542,7 @@ impl Graphics {
             (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1);
             self.sky.draw(&mut d3, shot.eye, seconds);
             self.track
-                .draw(&mut d3, |_| true, drawn, open_pod_render::Fill::Solid);
+                .draw(&mut d3, |_| true, drawn, open_pod_render::FillMode::Solid);
             for (skid_marks, _) in &mut self.trails {
                 skid_marks.draw(&mut d3);
             }
@@ -540,7 +554,7 @@ impl Graphics {
                         &mut d3,
                         &session.car_pose(car),
                         session.body_damage(car),
-                        look,
+                        params,
                     );
                 }
             }
@@ -552,12 +566,12 @@ impl Graphics {
                 .enumerate()
             {
                 if Some(first_rival + k) != hidden {
-                    graphics.draw(&mut d3, &pose, body, look);
+                    graphics.draw(&mut d3, &pose, body, params);
                 }
             }
             for (graphics, pose) in self.ghosts.iter_mut().zip(session.ghost_poses()) {
                 let near = glam::Vec3::from(pose.chassis).distance(shot.position);
-                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near), look);
+                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near), params);
             }
             for (_, smoke) in &mut self.trails {
                 smoke.draw(&mut d3);

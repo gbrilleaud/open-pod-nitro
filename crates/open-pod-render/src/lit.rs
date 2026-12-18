@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The light of what the game lights at every draw, game objects and cars: what the light
-//! shader ([`crate::track::LIT_VS`]) takes besides the corners.
+//! shader ([`crate::track::LIT_VS`]) takes besides the vertices.
 
 use glam::Vec3;
 use open_pod_formats::common::{LightDiffusion, LightKind};
@@ -17,9 +17,9 @@ const MAX_LAMPS: usize = 8;
 
 /// How what is lit takes the view.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LitView {
+pub enum SpecularView {
     /// Lit without one, as the viewers show it (`ObjectLight::index`).
-    Still,
+    Off,
     /// A camera looking along this unit direction: the highlight follows it
     /// (`ObjectLight::highlight`), as in the game.
     Along(Vec3),
@@ -36,7 +36,7 @@ pub struct CarLight<'a> {
     pub sources: &'a [LightSource],
     /// The other cars' headlights.
     pub lamps: &'a [Headlight],
-    /// In a repair zone: every corner on these shading factors, 4 per row, instead
+    /// In a repair zone: every vertex on these shading factors, 4 per row, instead
     /// (`light::repair_tint`).
     pub tint: Option<[u32; 3]>,
 }
@@ -92,10 +92,10 @@ impl LitLocations {
         shader.set_shader_value(self.light_direction, vec3(direction));
     }
 
-    pub(crate) fn set_view(&self, shader: &mut Shader, view: LitView) {
+    pub(crate) fn set_view(&self, shader: &mut Shader, view: SpecularView) {
         match view {
-            LitView::Still => shader.set_shader_value(self.view_lit, 0i32),
-            LitView::Along(forward) => {
+            SpecularView::Off => shader.set_shader_value(self.view_lit, 0i32),
+            SpecularView::Along(forward) => {
                 shader.set_shader_value(self.view_lit, 1i32);
                 shader.set_shader_value(self.view_forward, vec3(forward));
             }

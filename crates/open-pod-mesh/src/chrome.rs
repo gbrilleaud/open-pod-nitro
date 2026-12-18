@@ -2,7 +2,7 @@
 //! `DURAL`'s chrome: a car's textured faces show the chrome page, mapped anew every frame from the
 //! view.
 //!
-//! In the car's own axes, per corner with vertex `p` and its vertex normal `n`:
+//! In the car's own axes, per vertex at `p` with its normal `n`:
 //!
 //! ```text
 //!   e = eye − p                      towards the eye
@@ -12,7 +12,7 @@
 //!   (u, v) = 128 + 128·s·(cx, cy)    texels of the 256 chrome page
 //! ```
 //!
-//! So a corner reflecting along the view takes the page's middle, one reflecting across it the rim,
+//! So a vertex reflecting along the view takes the page's middle, one reflecting across it the rim,
 //! in the direction it turns to.
 
 use glam::{Mat4, Vec2, Vec3};
@@ -30,24 +30,24 @@ const MIDDLE: f32 = 128.0;
 /// The last texel: the original's byte wraps at 256.
 const LAST: f32 = 255.0;
 
-/// A chromed corner of a built mesh: its vertex there, and where it is and faces, in the
+/// A chromed vertex of a built mesh: its index there, its position and normal, in the
 /// mesh's own renderer space.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ChromeCorner {
+pub struct ChromeVertex {
     /// Index into the built mesh's vertices.
-    pub vertex: usize,
+    pub index: usize,
     /// Its place.
     pub position: Vec3,
     /// Its vertex normal, unit length.
     pub normal: Vec3,
 }
 
-/// The chromed corners of `mesh`, in the order [`crate::build_lit_mesh`] builds them: every corner
+/// The chromed vertices of `mesh`, in the order [`crate::build_lit_mesh`] builds them: every vertex
 /// of a visible textured face (the face type's texture bit), with its vertex normal.
 #[must_use]
-pub fn chrome_corners(mesh: &Mesh) -> Vec<ChromeCorner> {
-    let mut vertex = 0;
-    let mut corners = Vec::new();
+pub fn chrome_vertices(mesh: &Mesh) -> Vec<ChromeVertex> {
+    let mut first = 0;
+    let mut vertices = Vec::new();
     for face in mesh.faces.iter().filter(|f| f.property.is_visible()) {
         let indices = face.indices.as_slice();
         if matches!(face.fill, FaceFill::Texture { .. }) {
@@ -58,24 +58,24 @@ pub fn chrome_corners(mesh: &Mesh) -> Vec<ChromeCorner> {
                     .vertex_normals
                     .get(vi)
                     .map_or(face_normal, |n| coords::to_render(*n).normalize_or_zero());
-                corners.push(ChromeCorner {
-                    vertex: vertex + k,
+                vertices.push(ChromeVertex {
+                    index: first + k,
                     position: coords::to_render(mesh.vertices[vi]),
                     normal,
                 });
             }
         }
-        vertex += indices.len();
+        first += indices.len();
     }
-    corners
+    vertices
 }
 
-/// The chrome texel of a corner seen from `eye` looking along `forward`, all in the mesh's
+/// The chrome texel of a vertex seen from `eye` looking along `forward`, all in the mesh's
 /// renderer space.
 #[must_use]
-pub fn chrome_texel(corner: &ChromeCorner, eye: Vec3, forward: Vec3) -> [u32; 2] {
-    let e = eye - corner.position;
-    let n = corner.normal;
+pub fn chrome_texel(vertex: &ChromeVertex, eye: Vec3, forward: Vec3) -> [u32; 2] {
+    let e = eye - vertex.position;
+    let n = vertex.normal;
     let r = 2.0 * n.dot(e) * n - e;
     // The car's x and y: renderer x and −z (`coords::from_pod_f32`).
     let flat = Vec2::new(r.x, -r.z);
@@ -88,11 +88,11 @@ pub fn chrome_texel(corner: &ChromeCorner, eye: Vec3, forward: Vec3) -> [u32; 2]
     [texel(heading.x), texel(heading.y)]
 }
 
-/// The texels of a mesh's chromed corners for a view: `eye` and `forward` in the world,
+/// The texels of a mesh's chromed vertices for a view: `eye` and `forward` in the world,
 /// `transform` the mesh's placement there.
 #[must_use]
 pub fn chrome_texels(
-    corners: &[ChromeCorner],
+    vertices: &[ChromeVertex],
     transform: Mat4,
     eye: Vec3,
     forward: Vec3,
@@ -102,18 +102,18 @@ pub fn chrome_texels(
         to_mesh.transform_point3(eye),
         to_mesh.transform_vector3(forward),
     );
-    corners
+    vertices
         .iter()
-        .map(|corner| chrome_texel(corner, eye, forward))
+        .map(|vertex| chrome_texel(vertex, eye, forward))
         .collect()
 }
 
-/// A chromed scene's mapping: each chromed part's corners and its texture coordinates as
+/// A chromed scene's mapping: each chromed part's vertices and its texture coordinates as
 /// built, which a view's chrome replaces.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChromeMap {
     page: usize,
-    parts: Vec<(PartKind, Vec<ChromeCorner>, Vec<Vec2>)>,
+    parts: Vec<(PartKind, Vec<ChromeVertex>, Vec<Vec2>)>,
 }
 
 impl ChromeMap {
@@ -124,9 +124,9 @@ impl ChromeMap {
         let parts = chrome
             .parts
             .iter()
-            .filter_map(|(kind, corners)| {
+            .filter_map(|(kind, vertices)| {
                 let part = scene.parts.iter().find(|part| part.kind == *kind)?;
-                Some((*kind, corners.clone(), part.mesh.uvs.clone()))
+                Some((*kind, vertices.clone(), part.mesh.uvs.clone()))
             })
             .collect();
         Some(Self {
@@ -147,12 +147,12 @@ impl ChromeMap {
         self.parts
             .iter()
             .filter(|(kind, ..)| shown(*kind))
-            .map(|(kind, corners, built)| {
-                let texels = chrome_texels(corners, place(*kind), eye, forward);
+            .map(|(kind, vertices, built)| {
+                let texels = chrome_texels(vertices, place(*kind), eye, forward);
                 let mut uvs = built.clone();
-                for (corner, texel) in corners.iter().zip(texels) {
+                for (vertex, texel) in vertices.iter().zip(texels) {
                     if let Some(uv) = atlas.uv(self.page, texel) {
-                        uvs[corner.vertex] = uv;
+                        uvs[vertex.index] = uv;
                     }
                 }
                 (*kind, uvs)
@@ -165,7 +165,7 @@ impl ChromeMap {
 /// pieces), every vertex not yet taken hands its normal to each later vertex at the same place,
 /// within its mesh or the meshes after it. So the pieces meet without a seam in the chrome, and in
 /// the light. No average: the first one's normal wins.
-pub fn melt_normals(models: &mut CarModels) {
+pub fn weld_normals(models: &mut CarModels) {
     let meshes: Vec<&mut Mesh> = models
         .chassis
         .iter_mut()
@@ -175,7 +175,7 @@ pub fn melt_normals(models: &mut CarModels) {
     melt(meshes);
 }
 
-/// [`melt_normals`] over `meshes`, in their order.
+/// [`weld_normals`] over `meshes`, in their order.
 fn melt(mut meshes: Vec<&mut Mesh>) {
     let mut taken: Vec<Vec<bool>> = meshes
         .iter()
@@ -216,9 +216,9 @@ fn same_place(a: FixedVec3, b: FixedVec3) -> bool {
 mod tests {
     use super::*;
 
-    fn corner(normal: Vec3) -> ChromeCorner {
-        ChromeCorner {
-            vertex: 0,
+    fn vertex(normal: Vec3) -> ChromeVertex {
+        ChromeVertex {
+            index: 0,
             position: Vec3::ZERO,
             normal,
         }
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn facing_the_view_takes_the_middle() {
         let eye = Vec3::new(0.0, 10.0, 0.0);
-        let texel = chrome_texel(&corner(Vec3::Y), eye, -Vec3::Y);
+        let texel = chrome_texel(&vertex(Vec3::Y), eye, -Vec3::Y);
         assert_eq!(texel, [128, 128]);
     }
 
@@ -238,11 +238,11 @@ mod tests {
     fn across_the_view_takes_the_rim() {
         // The eye along renderer +z grazes a face turned to x: it mirrors to −z, the car's +y,
         // square to a view along −x.
-        let rim = chrome_texel(&corner(Vec3::X), Vec3::new(0.0, 0.0, 10.0), -Vec3::X);
+        let rim = chrome_texel(&vertex(Vec3::X), Vec3::new(0.0, 0.0, 10.0), -Vec3::X);
         assert_eq!(rim, [128, 255]);
         // Half way: 45° between the reflection and the view, heading between x and y.
         let half = chrome_texel(
-            &corner(Vec3::X),
+            &vertex(Vec3::X),
             Vec3::new(10.0, 0.0, 10.0),
             Vec3::new(0.0, 0.0, -1.0),
         );
