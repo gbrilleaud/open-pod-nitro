@@ -49,6 +49,12 @@ impl Viewport {
         (self.width, self.height)
     }
 
+    /// Its width over its height.
+    #[must_use]
+    pub fn aspect(self) -> f32 {
+        self.width as f32 / self.height.max(1) as f32
+    }
+
     /// The vertical view angle that keeps the full screen's scale: `fov` is the screen's.
     #[must_use]
     pub fn fov_degrees(self, fov: f32, screen_height: i32) -> f32 {
@@ -59,8 +65,7 @@ impl Viewport {
     /// Draws 3-D from here on into the view: call inside the 3-D mode, before drawing. Its
     /// camera's `fovy` is the view's ([`Self::fov_degrees`]).
     pub fn project(self, camera: &Camera3D, screen_height: i32) {
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        self.project_squeezed(camera, aspect, screen_height);
+        self.project_squeezed(camera, self.aspect(), screen_height);
     }
 
     /// As [`Self::project`], but the frustum's sides as for a view of `aspect` (width over height):

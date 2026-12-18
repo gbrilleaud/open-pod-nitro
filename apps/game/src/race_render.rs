@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLight, CarLook, FlareView, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, LensFlare,
-    LitView, Occluders, PartLight, Viewport,
+    CarLight, CarLook, Culling, FlareView, Frustum, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke,
+    GpuTrack, LensFlare, LitView, Occluders, PartLight, Viewport,
 };
 use raylib::prelude::*;
 
@@ -73,11 +73,12 @@ struct CarGraphics {
     chrome: Option<ChromeMap>,
 }
 
-/// Where a view looks from, in renderer space: the eye and the view direction.
+/// Where a view looks from, in renderer space: the eye and the view direction; its frustum.
 #[derive(Clone, Copy)]
 struct Look {
     eye: glam::Vec3,
     forward: glam::Vec3,
+    frustum: Frustum,
 }
 
 /// What lights every car of a frame.
@@ -155,14 +156,15 @@ impl CarGraphics {
     }
 
     /// Draws the car as a ghost: see-through by `opacity`, no shadow.
-    fn draw_ghost(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, opacity: u8) {
+    fn draw_ghost(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, opacity: u8, look: Look) {
         let rig = self.rig;
         self.scene.place(|kind| rig.transform(kind, pose));
         let options = SceneOptions {
             body: Some(BodyDamage::default()),
             ..SceneOptions::default()
         };
-        self.scene.draw_ghost(d3, &options, opacity);
+        let culling = Culling::Frustum(&look.frustum);
+        self.scene.draw_ghost(d3, &options, opacity, culling);
     }
 
     fn draw(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, body: BodyDamage, look: Look) {
@@ -174,7 +176,8 @@ impl CarGraphics {
             ..SceneOptions::default()
         };
         self.map_chrome(&options, pose, look);
-        self.scene.draw(d3, &options, open_pod_render::Fill::Solid);
+        let culling = Culling::Frustum(&look.frustum);
+        (self.scene).draw(d3, &options, open_pod_render::Fill::Solid, culling);
     }
 
     /// `DURAL`'s chrome for this view: each shown chromed part's textured corners on the chrome
@@ -455,7 +458,7 @@ impl Graphics {
         };
         Shot {
             viewport,
-            frustum: Frustum::View,
+            projection: Projection::View,
             camera,
             eye,
             position: view.pos,
@@ -487,7 +490,7 @@ impl Graphics {
         );
         let shot = Shot {
             viewport: mirror.view,
-            frustum: Frustum::Squeezed(screen.0 as f32 / screen.1.max(1) as f32),
+            projection: Projection::Squeezed(screen.0 as f32 / screen.1.max(1) as f32),
             camera,
             eye,
             position: view.pos,
@@ -511,19 +514,18 @@ impl Graphics {
         let (scene, viewed) = (&self.scene, self.viewed[view]);
         let drawn = |s| viewed.is_none_or(|v| scene.draws(v, s));
         let camera = shot.camera;
+        let aspect = match shot.projection {
+            Projection::View => shot.viewport.aspect(),
+            Projection::Squeezed(aspect) => aspect,
+        };
         let look = Look {
             eye: shot.eye,
             forward: camera_forward(&camera),
+            frustum: Frustum::new(&camera, aspect),
         };
         {
             let mut d3 = d.begin_mode3D(shot.camera);
-            match shot.frustum {
-                Frustum::View => shot.viewport.project(&shot.camera, screen.1),
-                Frustum::Squeezed(aspect) => {
-                    shot.viewport
-                        .project_squeezed(&shot.camera, aspect, screen.1);
-                }
-            }
+            (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1);
             self.sky.draw(&mut d3, shot.eye, seconds);
             self.track
                 .draw(&mut d3, |_| true, drawn, open_pod_render::Fill::Solid);
@@ -555,7 +557,7 @@ impl Graphics {
             }
             for (graphics, pose) in self.ghosts.iter_mut().zip(session.ghost_poses()) {
                 let near = glam::Vec3::from(pose.chassis).distance(shot.position);
-                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near));
+                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near), look);
             }
             for (_, smoke) in &mut self.trails {
                 smoke.draw(&mut d3);
@@ -588,7 +590,7 @@ pub(crate) struct Overlays<'h> {
 
 /// How a view's picture fills it.
 #[derive(Clone, Copy, PartialEq)]
-enum Frustum {
+enum Projection {
     /// Square pixels.
     View,
     /// A view of this width over height squeezed in.
@@ -639,7 +641,7 @@ fn label_points<'s>(rl: &RaylibHandle, session: &'s Session, shot: &Shot) -> Vec
 /// A view as this frame draws it.
 struct Shot {
     viewport: Viewport,
-    frustum: Frustum,
+    projection: Projection,
     camera: Camera3D,
     /// The camera's place, in raylib axes and in POD axes.
     eye: glam::Vec3,

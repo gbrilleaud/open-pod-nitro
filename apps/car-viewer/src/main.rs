@@ -15,7 +15,7 @@ use open_pod_data::{CarEntry, DirSource, GameData, locate_data_dir};
 use open_pod_formats::car::Car;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, VehicleScene};
-use open_pod_render::{CarLook, GpuScene, OrbitCamera, PartLight, draw};
+use open_pod_render::{CarLook, Culling, GpuScene, OrbitCamera, PartLight, draw};
 use raylib::prelude::*;
 
 use crate::app_state::AppState;
@@ -177,7 +177,7 @@ fn render(
             draw::axes(&mut d3, 1.0);
         }
         if let Ok((_, gpu)) = &shown.content {
-            gpu.draw(&mut d3, &state.scene, state.fill());
+            gpu.draw(&mut d3, &state.scene, state.fill(), Culling::Off);
         }
     }
     let info = match &shown.content {

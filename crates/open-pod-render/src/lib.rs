@@ -13,6 +13,7 @@ pub mod draw;
 mod error;
 mod flare;
 mod fly_camera;
+mod frustum;
 mod gpu;
 mod hud;
 mod lit;
@@ -27,6 +28,7 @@ pub use camera::OrbitCamera;
 pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};
 pub use fly_camera::FlyCamera;
+pub use frustum::{Culling, Frustum};
 pub use gpu::{
     CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke,
     GpuTexture, PartLight,

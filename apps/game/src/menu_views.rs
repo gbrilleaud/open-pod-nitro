@@ -13,7 +13,7 @@ use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, TrackMarkers, TrackScene, VehicleScene};
 use open_pod_render::{
-    CarLook, CrossFadePass, FlareView, GpuScene, GpuSky, GpuTrack, LensFlare, Occluders,
+    CarLook, CrossFadePass, Culling, FlareView, GpuScene, GpuSky, GpuTrack, LensFlare, Occluders,
     OrbitCamera, PartLight, Viewport, menu_viewport,
 };
 use raylib::prelude::*;
@@ -325,9 +325,12 @@ fn draw_car(
         viewport.project(&camera, screen.1);
         let options = SceneOptions::default();
         match fade {
-            None => car
-                .gpu
-                .draw(&mut d3, &options, open_pod_render::Fill::Solid),
+            None => car.gpu.draw(
+                &mut d3,
+                &options,
+                open_pod_render::Fill::Solid,
+                Culling::Off,
+            ),
             Some((pass, alpha)) => car.gpu.draw_cross_fade(&mut d3, &options, pass, alpha),
         }
     }

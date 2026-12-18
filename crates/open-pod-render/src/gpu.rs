@@ -6,6 +6,7 @@ use open_pod_mesh::{
 };
 use raylib::prelude::*;
 
+use crate::frustum::{BoundingSphere, Culling};
 use crate::lit::{CarLight, LitLocations, LitView};
 use crate::track::{LIT_VS, TRACK_FS, TRACK_VS, filtering};
 use crate::{RenderError, convert};
@@ -426,10 +427,18 @@ pub enum PartLight<'c> {
     Shader(&'c [(PartKind, Vec<ShaderCorner>)]),
 }
 
+/// A part on the GPU, with its bounding sphere in model and in world space.
+struct ModelPart {
+    kind: PartKind,
+    model: GpuModel,
+    bounds: BoundingSphere,
+    world_bounds: BoundingSphere,
+}
+
 /// A [`VehicleScene`] uploaded to the GPU: one model per non-empty part, all sharing the
 /// atlas texture and shader.
 pub struct GpuScene {
-    parts: Vec<(PartKind, GpuModel)>,
+    parts: Vec<ModelPart>,
     /// With [`PartLight::Shader`], where its faces' shader takes the light.
     lit: Option<LitLocations>,
     // raylib does not free material textures or shaders together with a model, so these
@@ -492,7 +501,13 @@ impl GpuScene {
                 _ => &faces,
             };
             model.set_material(&atlas, shader);
-            parts.push((part.kind, model));
+            let bounds = BoundingSphere::around(&part.mesh.positions);
+            parts.push(ModelPart {
+                kind: part.kind,
+                model,
+                bounds,
+                world_bounds: bounds.moved(part.transform),
+            });
         }
         log::debug!("uploaded {} parts", parts.len());
         Ok(Self {
@@ -503,16 +518,22 @@ impl GpuScene {
         })
     }
 
-    /// Draws the parts selected by `options`: the shadows first and without depth writes, as
-    /// PODX3DFX does, so what they overlap blends and the car covers them.
-    pub fn draw(&self, d: &mut impl RaylibDraw3D, options: &SceneOptions, fill: Fill) {
+    /// Draws the parts selected by `options` that `culling` keeps: the shadows first and without depth
+    /// writes, as PODX3DFX does, so what they overlap blends and the car covers them.
+    pub fn draw(
+        &self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        fill: Fill,
+        culling: Culling<'_>,
+    ) {
         let is_shadow = |kind: PartKind| matches!(kind, PartKind::Shadow { .. });
         let shown = |shadow: bool| {
             self.parts
                 .iter()
-                .filter(move |(kind, _)| is_shadow(*kind) == shadow)
-                .filter(|(kind, _)| options.shows(*kind))
-                .map(|(_, model)| model)
+                .filter(move |part| is_shadow(part.kind) == shadow)
+                .filter(|part| options.shows(part.kind) && culling.keeps(part.world_bounds))
+                .map(|part| &part.model)
         };
 
         set_depth_writes(Switch::Off);
@@ -527,10 +548,18 @@ impl GpuScene {
     }
 
     /// Draws a ghost: its faces blended by `opacity` (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), no shadow.
-    pub fn draw_ghost(&self, d: &mut impl RaylibDraw3D, options: &SceneOptions, opacity: u8) {
-        for (kind, model) in &self.parts {
-            if !matches!(kind, PartKind::Shadow { .. }) && options.shows(*kind) {
-                model.draw_faded(d, opacity);
+    /// Only the parts `culling` keeps.
+    pub fn draw_ghost(
+        &self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        opacity: u8,
+        culling: Culling<'_>,
+    ) {
+        for part in &self.parts {
+            let solid = !matches!(part.kind, PartKind::Shadow { .. });
+            if solid && options.shows(part.kind) && culling.keeps(part.world_bounds) {
+                part.model.draw_faded(d, opacity);
             }
         }
     }
@@ -558,9 +587,9 @@ impl GpuScene {
             raylib::ffi::rlSetBlendFactors(source as i32, destination as i32, RL_FUNC_ADD as i32);
             raylib::ffi::rlSetBlendMode(raylib::ffi::rlBlendMode::RL_BLEND_CUSTOM as i32);
         }
-        for (kind, model) in &self.parts {
-            if !matches!(kind, PartKind::Shadow { .. }) && options.shows(*kind) {
-                model.draw_faded(d, alpha);
+        for part in &self.parts {
+            if !matches!(part.kind, PartKind::Shadow { .. }) && options.shows(part.kind) {
+                part.model.draw_faded(d, alpha);
             }
         }
         // SAFETY: as above.
@@ -574,8 +603,10 @@ impl GpuScene {
 
     /// Moves the parts: `place` gives each one's transform.
     pub fn place(&mut self, place: impl Fn(PartKind) -> Mat4) {
-        for (kind, model) in &mut self.parts {
-            model.set_transform(place(*kind));
+        for part in &mut self.parts {
+            let transform = place(part.kind);
+            part.model.set_transform(transform);
+            part.world_bounds = part.bounds.moved(transform);
         }
     }
 
@@ -605,8 +636,8 @@ impl GpuScene {
 
     /// Replaces the texture coordinates of a part: `DURAL`'s chrome.
     pub fn set_uvs(&mut self, kind: PartKind, uvs: &[Vec2]) {
-        if let Some((_, model)) = self.parts.iter_mut().find(|(part, _)| *part == kind) {
-            model.set_uvs(uvs);
+        if let Some(part) = self.parts.iter_mut().find(|part| part.kind == kind) {
+            part.model.set_uvs(uvs);
         }
     }
 
