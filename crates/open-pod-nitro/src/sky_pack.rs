@@ -25,8 +25,8 @@ use std::path::PathBuf;
 use glam::Vec3;
 use open_pod_mesh::RgbaImage;
 use open_pod_mesh::sky::{
-    HORIZON_SIN, HorizonFill, Panorama, PanoramaLayout, SKY_NEAR, SkyPlane, SkyView,
-    extended_texture_share, extended_tint_distance,
+    HORIZON_SIN, HorizonFill, PANORAMA_BAND_HEIGHT, PANORAMA_BAND_WIDTH, Panorama, PanoramaLayout,
+    SKY_NEAR, SkyPlane, SkyView, extended_texture_share, extended_tint_distance,
 };
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +122,98 @@ pub fn layered_sky<'a>(
         }
     }
     Ok(None)
+}
+
+/// Open-Pod Nitro: an HD panorama band of `pack.toml`, in place of the game's band of scenery:
+///
+/// ```toml
+/// [[panorama]]
+/// track = "BELTANE"                  # the track's file name, case ignored
+/// picture = "panoramas/beltane.png"  # RGBA, 16 × as wide as high: the band unrolled
+/// ```
+///
+/// The picture is the game's 1024 × 64 band (`open_pod_mesh::sky::Panorama::band`) enlarged, by
+/// any factor up to ×8: column 0 at the band's position 0, row 0 its top, alpha its
+/// transparency (0 where the sky shows through). It stands at the same elevations as the game's
+/// band, wherever that one is drawn: in front of the game's sky, of a pack's picture with
+/// `panorama = true` or of the dynamic sky.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanoramaEntry {
+    /// The track, by file name (`BELTANE`); case does not matter.
+    pub track: String,
+    /// The band, relative to the pack's folder.
+    pub picture: PathBuf,
+}
+
+/// The narrowest HD band: the game's own.
+pub const MIN_BAND_WIDTH: usize = PANORAMA_BAND_WIDTH;
+/// The widest: ×8, 8192 × 512.
+pub const MAX_BAND_WIDTH: usize = 8 * PANORAMA_BAND_WIDTH;
+
+/// Whether `width` × `height` is an HD band's size: the game's proportions, 1024 to 8192 wide.
+#[must_use]
+pub fn is_band_size(width: usize, height: usize) -> bool {
+    width * PANORAMA_BAND_HEIGHT == height * PANORAMA_BAND_WIDTH
+        && (MIN_BAND_WIDTH..=MAX_BAND_WIDTH).contains(&width)
+}
+
+impl TexturePack {
+    /// The pack's HD band entry for `track` (a later entry wins).
+    #[must_use]
+    pub fn panorama_entry(&self, track: &str) -> Option<&PanoramaEntry> {
+        (self.manifest().panoramas.iter())
+            .rev()
+            .find(|entry| entry.track.eq_ignore_ascii_case(track))
+    }
+
+    /// The pack's HD band for `track`, read and checked; none if the pack has none for it.
+    pub fn panorama(&self, track: &str) -> Result<Option<RgbaImage>, PackError> {
+        let Some(entry) = self.panorama_entry(track) else {
+            return Ok(None);
+        };
+        let path = self.root().join(&entry.picture);
+        let image = read_png(&path)?;
+        let (width, height) = (image.width(), image.height());
+        if !is_band_size(width, height) {
+            return Err(PackError::BandSize {
+                path,
+                width,
+                height,
+            });
+        }
+        Ok(Some(image))
+    }
+}
+
+/// The first of `packs` with an HD band for `track`, read: `[skies]`'s pack, then the textures'.
+pub fn layered_panorama<'a>(
+    packs: impl IntoIterator<Item = &'a TexturePack>,
+    track: &str,
+) -> Result<Option<RgbaImage>, PackError> {
+    for pack in packs {
+        if pack.panorama_entry(track).is_some() {
+            return pack.panorama(track);
+        }
+    }
+    Ok(None)
+}
+
+/// `image` with its colours multiplied by its alpha, as the GPU filters an HD band: a
+/// transparent texel's colour (black, in an enlarged copy of the game's band) then adds nothing
+/// to its neighbours, and the mipmaps average what shows.
+#[must_use]
+pub fn premultiplied(image: &RgbaImage) -> RgbaImage {
+    let mut out = image.clone();
+    for y in 0..out.height() {
+        for px in out.row_mut(y) {
+            let a = u32::from(px[3]);
+            for c in &mut px[..3] {
+                *c = ((u32::from(*c) * a + 127) / 255) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// Picture coordinates `(u, v)`, each in `[0, 1)`, of a view direction in renderer axes (y up,
@@ -510,6 +602,62 @@ mod tests {
         let arcade = layered_sky(&packs, "ARCADE").unwrap().unwrap();
         assert_eq!(arcade.yaw, 0.0);
         assert!(layered_sky(&packs, "ALDERON").unwrap().is_none());
+    }
+
+    fn band_pack(name: &str, entries: &str, band: (usize, usize)) -> TexturePack {
+        let pack = sky_pack(name, entries, None);
+        let dir = pack.root().to_path_buf();
+        fs::create_dir_all(dir.join("panoramas")).unwrap();
+        write_png(
+            &dir.join("panoramas/band.png"),
+            &RgbaImage::filled(band.0, band.1, [10, 20, 30, 128]),
+        )
+        .unwrap();
+        TexturePack::load(&dir).unwrap()
+    }
+
+    /// `[[panorama]]`: found by track whatever the case, the first pack with the track giving it,
+    /// its picture checked against the band's proportions.
+    #[test]
+    fn hd_bands_are_found_by_track_and_checked() {
+        let entry = "[[panorama]]\ntrack = \"BELTANE\"\npicture = \"panoramas/band.png\"\n";
+        let pack = band_pack("band-found", entry, (8192, 512));
+        let band = pack.panorama("beltane").unwrap().unwrap();
+        assert_eq!((band.width(), band.height()), (8192, 512));
+        assert!(pack.panorama("ALDERON").unwrap().is_none());
+        // No sky entry is needed for a band, nor a band for a sky.
+        assert!(pack.sky("BELTANE").unwrap().is_none());
+        let other = band_pack("band-other", entry, (2048, 128));
+        let first = layered_panorama([&other, &pack], "Beltane")
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.width(), 2048);
+        assert!(
+            layered_panorama([&other, &pack], "ARCADE")
+                .unwrap()
+                .is_none()
+        );
+        for (w, h) in [(8192, 256), (16384, 1024), (512, 32)] {
+            let wrong = band_pack("band-wrong", entry, (w, h));
+            assert!(
+                matches!(wrong.panorama("BELTANE"), Err(PackError::BandSize { .. })),
+                "{w} × {h}"
+            );
+        }
+        assert!(is_band_size(1024, 64) && is_band_size(4096, 256) && !is_band_size(1000, 62));
+        let unknown_key = format!("name = \"t\"\nscale = 4\n{entry}yaw = 1\n");
+        assert!(toml::from_str::<Manifest>(&unknown_key).is_err());
+    }
+
+    #[test]
+    fn premultiplied_bands_hide_the_colour_of_transparent_texels() {
+        let mut band = RgbaImage::filled(2, 1, [200, 100, 50, 255]);
+        band.row_mut(0)[1] = [255, 255, 255, 0];
+        let p = premultiplied(&band);
+        assert_eq!(p.get(0, 0), [200, 100, 50, 255]);
+        assert_eq!(p.get(1, 0), [0, 0, 0, 0]);
+        let half = premultiplied(&RgbaImage::filled(1, 1, [200, 100, 50, 128]));
+        assert_eq!(half.get(0, 0), [100, 50, 25, 128]);
     }
 
     #[test]

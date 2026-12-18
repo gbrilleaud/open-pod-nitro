@@ -275,6 +275,67 @@ impl HdPack {
         }
     }
 
+    /// Open-Pod Nitro: the panorama of the track whose file name is `track_id`, once its sky is
+    /// in place (`use_sky`) and if that sky keeps it: the packs' HD band (`[[panorama]]`,
+    /// `docs/nitro/skies.md`) if `[skies] panorama_hd` and one has the track, else the game's band,
+    /// smooth if `[skies] panorama_smooth`.
+    pub(crate) fn use_panorama(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        track_id: &str,
+        view: &open_pod_mesh::sky::SkyView,
+        style: open_pod_mesh::sky::SkyStyle,
+        sky: &mut open_pod_render::GpuSky,
+    ) {
+        let Some(panorama) = view.panorama.as_ref().filter(|_| sky.has_panorama()) else {
+            return;
+        };
+        if self.sky_settings.panorama_hd
+            && self.use_hd_panorama(rl, thread, track_id, panorama, style, sky)
+        {
+            return;
+        }
+        sky.smooth_panorama(self.sky_settings.panorama_smooth);
+    }
+
+    /// The packs' HD band for `track_id` in place of the game's: whether one was put in.
+    fn use_hd_panorama(
+        &self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        track_id: &str,
+        panorama: &open_pod_mesh::sky::Panorama,
+        style: open_pod_mesh::sky::SkyStyle,
+        sky: &mut open_pod_render::GpuSky,
+    ) -> bool {
+        // `[skies]`'s pack first, then the textures' packs.
+        let packs = self.skies.iter().chain(&self.packs);
+        let band = match open_pod_nitro::layered_panorama(packs, track_id) {
+            Ok(Some(band)) => band,
+            Ok(None) => return false,
+            Err(error) => {
+                log::warn!("Nitro: HD panorama for {track_id} unusable: {error}");
+                return false;
+            }
+        };
+        let premultiplied = open_pod_nitro::sky_pack::premultiplied(&band);
+        match sky.use_hd_panorama(rl, thread, panorama, &premultiplied, style) {
+            Ok(()) => {
+                log::info!(
+                    "Nitro: HD panorama for {track_id}: {} × {}",
+                    band.width(),
+                    band.height()
+                );
+                true
+            }
+            Err(error) => {
+                log::warn!("Nitro: HD panorama for {track_id} unusable: {error}");
+                false
+            }
+        }
+    }
+
     /// The dynamic sky of `track_id`: its built-in parameters with the player's file over them.
     fn use_dynamic_sky(
         &self,

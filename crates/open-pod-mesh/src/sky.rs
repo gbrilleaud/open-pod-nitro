@@ -313,7 +313,13 @@ impl Panorama {
         let position = (u >> 7) as usize % PANORAMA_LENGTH;
         let height =
             ((tan - self.tan_start) / (self.tan_end - self.tan_start) * PANORAMA_HEIGHT) as usize;
-        Some(match self.layout {
+        Some(self.page_texel(position, height))
+    }
+
+    /// Page texel of `position` along the horizon (0 … 1023) and band row `height` (0 at the
+    /// lower edge … 63).
+    fn page_texel(&self, position: usize, height: usize) -> (usize, usize) {
+        match self.layout {
             PanoramaLayout::Interleaved => (
                 position % PANORAMA_COLUMNS * PANORAMA_COLUMN + height,
                 position / PANORAMA_COLUMNS,
@@ -322,8 +328,49 @@ impl Panorama {
                 position % PANORAMA_STRIP,
                 position / PANORAMA_STRIP * PANORAMA_COLUMN + PANORAMA_HEIGHT as usize - height,
             ),
-        })
+        }
     }
+
+    /// Open-Pod Nitro: the band unrolled, [`PANORAMA_BAND_WIDTH`] × [`PANORAMA_BAND_HEIGHT`] and
+    /// upright whatever the layout: column `p` is position `p` along the horizon, row 0 the band's
+    /// top. An HD band ([`hd_band_uv`]) is this picture enlarged.
+    pub fn band(&self) -> RgbaImage {
+        let mut band = RgbaImage::filled(PANORAMA_LENGTH, PANORAMA_COLUMN, [0; 4]);
+        for row in 0..PANORAMA_COLUMN {
+            let height = PANORAMA_COLUMN - 1 - row;
+            for (position, px) in band.row_mut(row).iter_mut().enumerate() {
+                let (x, y) = self.page_texel(position, height);
+                if x < self.image.width() && y < self.image.height() {
+                    *px = self.image.get(x, y);
+                }
+            }
+        }
+        band
+    }
+}
+
+/// Open-Pod Nitro: the unrolled band's size ([`Panorama::band`]).
+pub const PANORAMA_BAND_WIDTH: usize = PANORAMA_LENGTH;
+/// See [`PANORAMA_BAND_WIDTH`].
+pub const PANORAMA_BAND_HEIGHT: usize = PANORAMA_COLUMN;
+
+/// Open-Pod Nitro: where an HD band — [`Panorama::band`] enlarged, of any size — is sampled for
+/// a view direction with heading `angle` (radians, POD `atan2`) and elevation tangent `tan`, in
+/// the band `tan_start` … `tan_end`: `(u, v)`, `u` in `[0, 1)` along the turn, `v` from 0 (the
+/// band's top row's top edge) to 1 (its bottom edge). Continuous, but the texel of the 1024 × 64
+/// band it falls in is the one [`Panorama::texel`] takes, so the HD band stands exactly where the
+/// game's does; `v` above `1/64` (the top row, which the game never reaches) and below 1 for a
+/// direction within the band. `PANORAMA_HD_FS` (`open-pod-render`) computes the same.
+pub fn hd_band_uv(angle: f32, tan: f32, tan_start: f32, tan_end: f32) -> (f32, f32) {
+    let turn = (angle + std::f32::consts::PI) / std::f32::consts::PI;
+    let u = f32::midpoint(turn * PANORAMA_HALF_TURN, PANORAMA_HALF_TURN) + PANORAMA_U_OFFSET;
+    let position = u / (1 << TEXEL_SHIFT) as f32;
+    let height = (tan - tan_start) / (tan_end - tan_start) * PANORAMA_HEIGHT;
+    let rows = PANORAMA_COLUMN as f32;
+    (
+        (position / PANORAMA_LENGTH as f32).rem_euclid(1.0),
+        (rows - height) / rows,
+    )
 }
 
 /// Sky, panorama and sun of a track.
@@ -761,6 +808,89 @@ mod tests {
         assert_eq!(at(1.0), (64, 0x81));
         assert_eq!(at(3.0), (192, 0x81));
         assert_eq!(at(4.0), (0, 0x82));
+    }
+
+    /// A page whose every texel is distinct, so a texel names where it came from.
+    fn numbered_page(layout: PanoramaLayout) -> Panorama {
+        let mut image = RgbaImage::filled(256, 256, [0; 4]);
+        for y in 0..256 {
+            for (x, px) in image.row_mut(y).iter_mut().enumerate() {
+                *px = [x as u8, y as u8, 7, 255];
+            }
+        }
+        Panorama {
+            image,
+            tan_start: -0.05,
+            tan_end: 0.3,
+            layout,
+        }
+    }
+
+    #[test]
+    fn the_unrolled_band_is_upright_whatever_the_layout() {
+        for layout in [PanoramaLayout::Interleaved, PanoramaLayout::Strips] {
+            let pano = numbered_page(layout);
+            let band = pano.band();
+            assert_eq!(
+                (band.width(), band.height()),
+                (PANORAMA_BAND_WIDTH, PANORAMA_BAND_HEIGHT)
+            );
+            // Each page texel once: 1024 × 64 = the 256² page.
+            let mut seen = std::collections::HashSet::new();
+            for y in 0..band.height() {
+                for x in 0..band.width() {
+                    assert!(seen.insert(band.get(x, y)), "{layout:?} ({x}, {y})");
+                }
+            }
+        }
+        // BL4: the band is the four strips side by side.
+        let band = numbered_page(PanoramaLayout::Strips).band();
+        assert_eq!(band.get(300, 10), [44, 64 + 10, 7, 255]);
+    }
+
+    /// The HD band's coordinates fall in the texel of the unrolled band that the game shows.
+    #[test]
+    fn the_hd_band_stands_where_the_game_draws_its_band() {
+        for layout in [PanoramaLayout::Interleaved, PanoramaLayout::Strips] {
+            let pano = numbered_page(layout);
+            let band = pano.band();
+            let mut checked = 0;
+            for i in 0..997 {
+                let angle = -3.2 + i as f32 * 0.006_421;
+                for j in 0..23 {
+                    let tan = -0.049 + j as f32 * 0.0151;
+                    let Some((x, y)) = pano.texel(angle, tan) else {
+                        continue;
+                    };
+                    let (u, v) = hd_band_uv(angle, tan, pano.tan_start, pano.tan_end);
+                    assert!((0.0..1.0).contains(&u) && (1.0 / 64.0..=1.0).contains(&v));
+                    let (bx, by) = ((u * 1024.0) as usize, (v * 64.0) as usize);
+                    // Exactly on a row's edge the game rounds one way; skip those.
+                    if (v * 64.0).fract().abs() < 1e-3 || (u * 1024.0).fract() < 1e-3 {
+                        continue;
+                    }
+                    assert_eq!(
+                        band.get(bx, by),
+                        pano.image.get(x, y),
+                        "{layout:?} angle {angle} tan {tan}"
+                    );
+                    checked += 1;
+                }
+            }
+            assert!(checked > 10_000);
+        }
+    }
+
+    #[test]
+    fn the_hd_band_spans_one_turn_and_wraps() {
+        let (u0, _) = hd_band_uv(0.3, 0.1, 0.0, 0.5);
+        let (u1, _) = hd_band_uv(0.3 + std::f32::consts::TAU, 0.1, 0.0, 0.5);
+        assert!((u0 - u1).abs() < 1e-4);
+        let (ua, _) = hd_band_uv(0.3 + std::f32::consts::PI, 0.1, 0.0, 0.5);
+        assert!(((ua - u0).rem_euclid(1.0) - 0.5).abs() < 1e-4);
+        // The band's lower edge is the picture's bottom, its upper edge the top row's foot.
+        assert!((hd_band_uv(0.3, 0.0, 0.0, 0.5).1 - 1.0).abs() < 1e-6);
+        assert!((hd_band_uv(0.3, 0.5, 0.0, 0.5).1 - 1.0 / 64.0).abs() < 1e-6);
     }
 
     #[test]
