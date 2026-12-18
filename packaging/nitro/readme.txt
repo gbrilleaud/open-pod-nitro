@@ -181,6 +181,22 @@ de chaque piste reprennent celles de son ciel d'origine. Dans nitro.toml :
   BELTANE = "dynamic"
   ARCADE = "pack"
 
+Bande de décor (les montagnes et immeubles en silhouette autour de
+l'horizon) : un pack peut la remplacer par une version HD, dans son
+pack.toml :
+
+  [[panorama]]
+  track = "BELTANE"
+  picture = "panoramas/beltane.png"   # 8192 x 512, avec transparence
+  hash = "3d99ca1b1074bb47"           # facultatif (voir nitro-pack panoramas)
+
+Elle se voit devant tous les ciels qui gardent la bande. Sans bande HD, la
+bande du jeu est dessinée avec une crête lissée au lieu de marches
+d'escalier. Dans nitro.toml, [skies] : panorama_hd = false pour garder la
+bande du jeu, panorama_smooth = false pour la garder en blocs comme avant.
+Fabriquer les bandes : nitro-pack panoramas puis panorama-assemble (voir
+docs/nitro/skies.md dans le code source).
+
 Une piste prend un seul ciel : celui du jeu ("original"), l'image d'un pack
 ("pack" : s'il y en a une, sinon celui du jeu) ou le ciel dynamique.
 Pour retoucher une piste, créer SAVES\dynamic-skies\BELTANE.toml (dossier
@@ -371,7 +387,8 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              que dans un jeu compilé en OpenGL 4.3 (option
                              de compilation nitro-gl43, pas sur macOS) ; le
                              jeu ordinaire (OpenGL 3.3) l'ignore
-  [skies]     ciels        : pack, mode, dynamic, [skies.tracks] (chap. 4)
+  [skies]     ciels        : pack, mode, dynamic, panorama_hd,
+                             panorama_smooth, [skies.tracks] (chap. 4)
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
@@ -425,4 +442,6 @@ garde DATA, SAVES (votre nitro.toml et le cache HD) et NITRO :
     course (l'aperçu des menus garde le ciel d'origine).
   - Ciel dynamique : seulement en course ; les éclairs n'éclairent pas la
     piste ; pas encore de pluie ni de tonnerre.
+  - Bande de décor HD ou lissée : seulement en course (l'aperçu des menus
+    garde la bande du jeu).
   - Testé sous Windows seulement pour l'instant.

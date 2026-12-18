@@ -395,3 +395,30 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      (`pod-fork/nitro-captures/sons`, par le test ignoré `write_wavs`) : **pas entendus en course**.
      fmt/clippy OK ; 1019 tests sans données, avec données 1001 + les 18 échecs de la baseline.
      Doc `docs/nitro/sounds.md`.
+  16. bande de panorama HD (18/12/2026, `feature/nitro-panorama-hd` sur `develop` a3ac9e9,
+     demande de Guillaume : la bande de montagnes et d'immeubles était très aliasée par-dessus
+     les ciels). **Moteur, implémenté et testé** : `[[panorama]]` de `pack.toml`
+     (`open_pod_nitro::sky_pack::PanoramaEntry`, `hash` facultatif via `band_hash`), bande posée
+     par `open_pod_mesh::sky::hd_band_uv` (mêmes élévations, même enroulement que
+     `Panorama::texel`, test sur 20 000 directions), `GpuSky::use_hd_panorama` (trilinéaire,
+     mipmaps, alpha fondu, couleurs prémultipliées, v en `CLAMP`), `GpuSky::smooth_panorama`
+     (`PANORAMA_FS` `smoothBand`), crochet `HdPack::use_panorama` après `use_sky` dans
+     `race_render.rs`. `[skies] panorama_hd` / `panorama_smooth` (défaut `true`). Test GPU ignoré
+     `open-pod-render/tests/panorama_gpu.rs` exécuté et vert sur la RTX 5070 : shaders compilés,
+     bandes HD et adoucie au même endroit que celle du jeu (styles Original et Étendu), option
+     coupée = rendu d'avant au pixel près. **Pas vu en course.**
+     **Outillage, implémenté et testé** : `nitro-pack panoramas` / `panorama-assemble`
+     (`apps/nitro-pack/src/panorama.rs`). Lancé sur Gold (10 bandes) et Platinum (40, dont 4
+     vides : ENNEADE, NADIR, VGER, ZION) ; 32 bandes uniques. Real-ESRGAN ×4 (tuiles 64, à côté
+     de ComfyUI) puis ×2 : packs `pod-fork/nitro-work/panoramas/pack-esrgan` et
+     `pack-esrgan-platinum`, planches `pod-fork/nitro-captures/panoramas/esrgan-{gold,platinum}`.
+     Raccord des bandes HD sous celui du jeu partout (CITYOEM : 27,6 contre 117,7 dans le jeu).
+     **Qwen, en attente** : `pod-fork/nitro-work/panoramas/qwen.py` (prompts dans
+     `panoramas.json`, 704 tuiles de 1024², 8 à 12 h estimées), testé en mode simulé seulement ;
+     `go.sh` lancé en tâche détachée le 18/12 à 12 h 44, il attend « FINI » dans
+     `cars-qwen/go.log` et une file ComfyUI vide, puis génère et assemble (`pack-qwen*`, planches
+     `qwen-*` et `avant-apres/`). Journal `panoramas/go.log`. Reste : relire les planches Qwen,
+     choisir ESRGAN ou Qwen par piste, installer dans `NITRO\SKIES` (accord de Guillaume ;
+     fusionner les `panoramas.toml` Gold et Platinum en dédoublonnant les `hash`), essai en course.
+     Fusions à surveiller : `GpuSky` gagne `has_panorama`, `smooth_panorama`, `use_hd_panorama` ;
+     `Manifest` gagne `panoramas` ; `SkySettings` perd son `Default` dérivé.
