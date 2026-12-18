@@ -346,7 +346,8 @@ pub(crate) fn run_race(
     // Open-Pod Nitro: `nitro.toml`'s texture pack and the HD textures the game makes.
     let hd = crate::nitro::race_hd_pack(rl, thread, data, &track, &cars, &mut menus, &loading);
     let mut graphics = Graphics::upload(rl, thread, &track, cars, setup, &hd)?;
-    graphics.set_placed_lamps(crate::nitro::placed_lamps(data, &hd, &track_entry.id));
+    let lamps = crate::nitro::placed_lamps(data, &hd, &track, &track_entry.id);
+    graphics.set_placed_lamps(lamps);
     graphics.set_bloom(rl, thread, crate::nitro::bloom_look(data));
     let lineup = Lineup {
         track: &track,

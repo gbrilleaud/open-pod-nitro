@@ -37,7 +37,9 @@
 //! intensity = 1.0              # all of them brighter or dimmer (0 to 4)
 //! cars = true                  # they light the cars too
 //! shadows = true               # ray-traced shadows (`nitro-gl43` build only; else no effect)
-//! file = "my-lights.toml"      # another file, relative to the save folder [default: the pack's]
+//! game_lights = true           # a track without a file: its own lights, from the game's file
+//! file = "my-lights.toml"      # another file, or a folder of `<TRACK>.toml`, relative to the
+//!                              # save folder [default: the pack's]
 //!
 //! [bloom]                      # a glow around bright lights
 //! enabled = true               # off: the game's picture
@@ -143,8 +145,12 @@ pub struct NitroConfig {
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
-/// light. They come from the texture pack's `lights/<TRACK>.toml`, or from `file`; without
-/// either the track is lit as the game lights it.
+/// light. They come from `file` (a file, or a folder's `<TRACK>.toml`) when it is there and for
+/// the track, else from the texture pack's `lights/<TRACK>.toml`, else, with `game_lights`, from
+/// the track's own lights ([`crate::lights::LightsFile::from_track`]); else the track is lit as
+/// the game lights it.
+// Four independent switches of the player's file, each a `true`/`false` key there.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LightingSettings {
@@ -158,8 +164,11 @@ pub struct LightingSettings {
     /// (`docs/nitro/raytracing-study.md` §5.2). Only in a build with the `nitro-gl43` feature
     /// (OpenGL 4.3); elsewhere it does nothing.
     pub shadows: bool,
-    /// A lights file of the player's, absolute or relative to the save folder, used over the
-    /// pack's; it holds the track it is for.
+    /// Whether a track without a lights file takes its own lights, those the game lights its
+    /// cars with.
+    pub game_lights: bool,
+    /// A lights file of the player's, or a folder of them named `<TRACK>.toml`, absolute or
+    /// relative to the save folder, used over the pack's; a file holds the track it is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
 }
@@ -171,6 +180,7 @@ impl Default for LightingSettings {
             intensity: 1.0,
             cars: true,
             shadows: true,
+            game_lights: true,
             file: None,
         }
     }
@@ -667,13 +677,16 @@ mod tests {
     #[test]
     fn placed_lights_are_on_with_a_file_and_in_range() {
         let config = NitroConfig::from_toml("").unwrap();
-        assert!(config.lighting.enabled && config.lighting.cars && config.lighting.shadows);
+        let lighting = &config.lighting;
+        assert!(lighting.enabled && lighting.cars && lighting.shadows && lighting.game_lights);
         assert_eq!(config.lighting.file_path(Path::new("save")), None);
         let config = NitroConfig::from_toml(
-            "[lighting]\nenabled = false\nintensity = 9.0\nshadows = false\nfile = \"l.toml\"\n",
+            "[lighting]\nenabled = false\nintensity = 9.0\nshadows = false\n\
+             game_lights = false\nfile = \"l.toml\"\n",
         )
         .unwrap();
-        assert!(!config.lighting.enabled && !config.lighting.shadows);
+        let lighting = &config.lighting;
+        assert!(!lighting.enabled && !lighting.shadows && !lighting.game_lights);
         let path = config.lighting.file_path(Path::new("save"));
         assert_eq!(path, Some(Path::new("save").join("l.toml")));
         let (lighting, notes) = config.lighting.checked();
