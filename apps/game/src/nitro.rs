@@ -46,6 +46,29 @@ fn load_config<S: AssetSource>(data: &GameData<S>) -> (NitroConfig, Option<PathB
     }
 }
 
+/// `[bloom]` for a race: none when off (logged when on).
+pub(crate) fn bloom_look<S: AssetSource>(data: &GameData<S>) -> Option<open_pod_render::BloomLook> {
+    let bloom = load_config(data).0.bloom;
+    if !bloom.shows() {
+        return None;
+    }
+    log::info!(
+        "Nitro: bloom at {} from {}{}",
+        bloom.intensity,
+        bloom.threshold,
+        if bloom.everywhere {
+            ", everywhere"
+        } else {
+            ", in tunnels and dark views"
+        }
+    );
+    Some(open_pod_render::BloomLook {
+        intensity: bloom.intensity,
+        threshold: bloom.threshold,
+        everywhere: bloom.everywhere,
+    })
+}
+
 /// `nitro.toml`, the defaults without one.
 pub(crate) fn nitro_config<S: AssetSource>(data: &GameData<S>) -> NitroConfig {
     load_config(data).0

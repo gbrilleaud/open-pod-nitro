@@ -2,6 +2,7 @@
 //! Open-Pod Nitro's own features, kept apart from the upstream open-pod crates so that merges
 //! from upstream touch as little as possible (`CLAUDE.md` §5).
 //!
+//! - [`bloom`]: `[bloom]`, the glow around bright lights (tunnels first); graphics only.
 //! - [`boost`]: the catch-up nitro of solo races, stepped with the physics.
 //! - [`config`]: `nitro.toml`, Nitro's settings beside open-pod's in the save folder.
 //! - [`dynamic_sky`]: the dynamic sky's parameters per track, derived from the game's sky,
@@ -24,6 +25,7 @@
 //! The upstream crates carry only narrow hooks: `Car::drive_boost`, `Car::geared_top_speed`,
 //! and the read-only `Car::wall_touches` and `car_touch` in `open-pod-physics`.
 
+pub mod bloom;
 pub mod boost;
 pub mod config;
 pub mod dynamic_sky;
@@ -39,6 +41,7 @@ pub mod sounds;
 pub mod texture_pack;
 pub mod ui_pack;
 
+pub use bloom::BloomSettings;
 pub use boost::{CatchUpBoost, Gauge, Push, damage_per_mille};
 pub use config::{
     BoostTuning, ConfigError, GenerateSettings, InterfaceSettings, LightingSettings, NitroConfig,

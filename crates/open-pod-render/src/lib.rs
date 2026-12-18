@@ -8,6 +8,7 @@
 //! own window loop; nothing here owns the window.
 
 mod audio;
+mod bloom;
 pub mod bvh;
 mod camera;
 pub mod convert;
@@ -31,6 +32,7 @@ mod track;
 mod viewport;
 
 pub use audio::AudioOutput;
+pub use bloom::{BloomLook, GpuBloom};
 pub use camera::OrbitCamera;
 pub use dynamic_sky::{CloudLook, DynamicLook, MomentAt, SkyMoment};
 pub use error::RenderError;
