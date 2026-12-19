@@ -2,6 +2,36 @@
 
 Each release's section is its release notes on GitHub.
 
+## 1.3.0
+
+Adds an attract mode, which starts automatically when the game is left idle on the main menu. Also
+new: bug fixes and performance improvements.
+
+**Network and internet games need this version on every machine:** 1.3.0 can't play with 1.2.6 or older.
+
+### Attract mode
+
+* After two minutes on the main menu, a demo race of computer drivers starts. Further waits show
+  the credits, then the records. Any key or click ends the demo race.
+
+### Race
+
+* An overtake shows in the ranking at once, also when a car falls back.
+* Computer drivers take hidden shortcuts only once they are open.
+* Computer drivers no longer shift into reverse during the countdown.
+
+### Camera and graphics
+
+* A car put back on the track has the camera behind it at once.
+* `RETRO`: the scenery no longer hides parts of the rear-view mirror.
+* Split screen is side by side by default.
+
+### Performance
+
+* Cars and objects are lit on the graphics card, and what is out of view is not drawn. The graphics
+  stay the same, apart from tiny differences in the light.
+* Network races no longer lose about 2 ms once a second to a check that all machines agree.
+
 ## 1.2.6
 
 Internet games are easier to join. Also new: the `FOX` cheat, and smaller fixes.
