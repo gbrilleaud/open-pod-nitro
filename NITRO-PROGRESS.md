@@ -426,12 +426,22 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      de ComfyUI) puis ×2 : packs `pod-fork/nitro-work/panoramas/pack-esrgan` et
      `pack-esrgan-platinum`, planches `pod-fork/nitro-captures/panoramas/esrgan-{gold,platinum}`.
      Raccord des bandes HD sous celui du jeu partout (CITYOEM : 27,6 contre 117,7 dans le jeu).
-     **Qwen, en attente** : `pod-fork/nitro-work/panoramas/qwen.py` (prompts dans
-     `panoramas.json`, 704 tuiles de 1024², 8 à 12 h estimées), testé en mode simulé seulement ;
-     `go.sh` lancé en tâche détachée le 18/12 à 12 h 44, il attend « FINI » dans
-     `cars-qwen/go.log` et une file ComfyUI vide, puis génère et assemble (`pack-qwen*`, planches
-     `qwen-*` et `avant-apres/`). Journal `panoramas/go.log`. Reste : relire les planches Qwen,
-     choisir ESRGAN ou Qwen par piste, installer dans `NITRO\SKIES` (accord de Guillaume ;
-     fusionner les `panoramas.toml` Gold et Platinum en dédoublonnant les `hash`), essai en course.
+     **Qwen, fait et relu** : `pod-fork/nitro-work/panoramas/qwen.py` (prompts dans
+     `panoramas.json`), 704 tuiles de 1024² sur la bande ESRGAN, débruitage 0,35 (0,42 redessinait
+     les bâtiments), 20 pas, 2 essais par tuile au plus. Une tuile est refaite si sa couleur dérive
+     ou si plus de 10 % d'un bord de 12 px de la silhouette est repeint en ciel ; 151 tuiles gardent
+     leur meilleur essai (« écart persistant » dans `go.log`, surtout SPIN, ARCADE, EISCAVE, PARC,
+     ESCAPE, NATURA : silhouettes sombres ou éparses, faux positifs à la relecture). Passe finie le
+     19/12 à 23 h 39 (environ 33 h, ComfyUI partagé). Les 32 triptyques
+     (`nitro-captures/panoramas/avant-apres/`) relus : Qwen au moins aussi bon qu'ESRGAN partout,
+     retenu pour toutes les pistes. **Installé** le 19/12 avec l'accord de Guillaume dans
+     `H:\POD_RUST\POD-Nitro` : `open-pod.exe` compilé au commit 4f31d17 (l'exe installé, ciel
+     dynamique et sons, plus les bandes HD ; ni bloom ni lumières), `NITRO\SKIES\panoramas\`
+     (32 images pour 37 pistes, 90 Mo) et 37 `[[panorama]]` ajoutés à `NITRO\SKIES\pack.toml`,
+     `panorama_hd` / `panorama_smooth` écrits dans `SAVES\nitro.toml`, readme joueur mis à jour ;
+     copies `.avant-panoramas` de ces quatre fichiers. Lecture des 37 bandes installées vérifiée
+     (test jetable, non commité). Limite : les 72 `[[sky]]` du pack ont `panorama = false`, donc la
+     bande n'apparaît qu'en ciel dynamique, sur une piste sans `[[sky]]`, ou en passant
+     `panorama = true` ; à trancher par Guillaume à l'essai en course (jeu non lancé ici).
      Fusions à surveiller : `GpuSky` gagne `has_panorama`, `smooth_panorama`, `use_hd_panorama` ;
      `Manifest` gagne `panoramas` ; `SkySettings` perd son `Default` dérivé.
