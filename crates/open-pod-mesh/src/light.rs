@@ -16,6 +16,7 @@
 //! `((z − start) · rate) >> 16`, i.e. `rate` per unit of view depth. Only PODMMX adds it.
 
 use glam::Vec3;
+use open_pod_formats::common::Mesh;
 use open_pod_formats::track::{TrackLighting, World};
 
 use crate::{Rgba, coords};
@@ -61,11 +62,33 @@ pub fn fog_rate(profile: RenderProfile) -> f32 {
 
 /// The far plane of a race on the track: PODX3DFX draws the panorama first and leaves the far plane
 /// at 800, so it draws the track up to there; PODMMX restores it.
-pub fn draw_distance(profile: RenderProfile, world: &World) -> f32 {
+///
+/// PODX3DFX drops only faces wholly beyond its far plane and draws the others whole, so its edge
+/// reaches out by up to the `largest_face`. The port cuts per pixel, that much further: nothing
+/// PODX3DFX shows is cut off. PODMMX clips at its far plane, as the port.
+pub fn draw_distance(profile: RenderProfile, world: &World, largest_face: f32) -> f32 {
     match profile {
-        RenderProfile::Glide if world.background_on != 0 => PANORAMA_DRAW_DISTANCE,
-        RenderProfile::Glide | RenderProfile::Software => DRAW_DISTANCE,
+        RenderProfile::Glide if world.background_on != 0 => PANORAMA_DRAW_DISTANCE + largest_face,
+        RenderProfile::Glide => DRAW_DISTANCE + largest_face,
+        RenderProfile::Software => DRAW_DISTANCE,
     }
+}
+
+/// The largest face's size: the most two of its corners lie apart.
+pub fn largest_face<'a>(meshes: impl IntoIterator<Item = &'a Mesh>) -> f32 {
+    let mut largest = 0.0_f32;
+    for mesh in meshes {
+        let corner = |i: &u32| Vec3::from(mesh.vertices[*i as usize].to_f32_array());
+        for face in &mesh.faces {
+            let corners: Vec<Vec3> = face.indices.as_slice().iter().map(corner).collect();
+            for (k, a) in corners.iter().enumerate() {
+                for b in &corners[k + 1..] {
+                    largest = largest.max(a.distance(*b));
+                }
+            }
+        }
+    }
+    largest
 }
 
 /// Row of the 16-bit shading tables for a light index: the face code stores
@@ -327,19 +350,46 @@ mod tests {
         }
     }
 
-    /// PODX3DFX leaves 800 after a panorama; PODMMX restores 418. The fog stays.
+    /// PODX3DFX leaves 800 after a panorama, and draws a face whole while a corner is within;
+    /// PODMMX restores 418 and clips there. The fog stays.
     #[test]
-    fn a_panorama_takes_the_3dfx_far_plane_to_800() {
-        assert_eq!(draw_distance(RenderProfile::Glide, &world(2)), 800.0);
+    fn a_panorama_takes_the_3dfx_far_plane_to_800_and_a_face_beyond() {
+        assert_eq!(draw_distance(RenderProfile::Glide, &world(2), 120.0), 920.0);
         assert_eq!(
-            draw_distance(RenderProfile::Glide, &world(0)),
-            DRAW_DISTANCE
+            draw_distance(RenderProfile::Glide, &world(0), 120.0),
+            DRAW_DISTANCE + 120.0
         );
         assert_eq!(
-            draw_distance(RenderProfile::Software, &world(1)),
+            draw_distance(RenderProfile::Software, &world(1), 120.0),
             DRAW_DISTANCE
         );
         assert_eq!(FOG_START, DRAW_DISTANCE - 10.0);
+    }
+
+    /// A 3 × 4 quad's diagonal, 5, is the largest of its corners' distances.
+    #[test]
+    fn a_face_measures_its_corners_furthest_apart() {
+        use open_pod_formats::common::{Face, FaceFill, FaceIndices, FaceProperty, Shading};
+
+        let v =
+            |x: i32, y: i32| FixedVec3::new(Fixed::from_int(x), Fixed::from_int(y), Fixed::ZERO);
+        let mesh = Mesh {
+            vertices: vec![v(0, 0), v(3, 0), v(3, 4), v(0, 4)],
+            faces: vec![Face {
+                material: None,
+                indices: FaceIndices::Quad([0, 1, 2, 3]),
+                normal: v(0, 0),
+                shading: Shading::Flat,
+                fill: FaceFill::Color(0),
+                unknown: [0; 4],
+                mirror: None,
+                property: FaceProperty(1),
+            }],
+            vertex_normals: Vec::new(),
+            radius: Fixed::ZERO,
+        };
+        assert_eq!(largest_face([&mesh]), 5.0);
+        assert_eq!(largest_face([]), 0.0);
     }
 
     /// PODX3DFX passes the race fog to its vertex light, which never reads it.

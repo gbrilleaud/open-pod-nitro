@@ -18,6 +18,30 @@ use open_pod_frame::{ScreenLayout, Split};
 use raylib::ffi;
 use raylib::prelude::*;
 
+/// A projection's near and far clip planes, in world units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipPlanes {
+    /// Nearer is cut.
+    pub near: f64,
+    /// Further is cut.
+    pub far: f64,
+}
+
+impl ClipPlanes {
+    /// The ones raylib's own 3-D mode projects with.
+    #[must_use]
+    pub fn raylib() -> Self {
+        #[allow(unsafe_code)]
+        // SAFETY: reads rlgl's constants.
+        unsafe {
+            Self {
+                near: ffi::rlGetCullDistanceNear(),
+                far: ffi::rlGetCullDistanceFar(),
+            }
+        }
+    }
+}
+
 /// A view's rectangle on the screen, in pixels, y down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Viewport {
@@ -65,18 +89,23 @@ impl Viewport {
     /// Draws 3-D from here on into the view: call inside the 3-D mode, before drawing. Its
     /// camera's `fovy` is the view's ([`Self::fov_degrees`]).
     pub fn project(self, camera: &Camera3D, screen_height: i32) {
-        self.project_squeezed(camera, self.aspect(), screen_height);
+        self.project_squeezed(camera, self.aspect(), screen_height, ClipPlanes::raylib());
     }
 
     /// As [`Self::project`], but the frustum's sides as for a view of `aspect` (width over height):
     /// a picture squeezed into the view, as the original projects with a view's own width and
     /// height.
-    pub fn project_squeezed(self, camera: &Camera3D, aspect: f32, screen_height: i32) {
+    pub fn project_squeezed(
+        self,
+        camera: &Camera3D,
+        aspect: f32,
+        screen_height: i32,
+        clip: ClipPlanes,
+    ) {
+        let ClipPlanes { near, far } = clip;
         #[allow(unsafe_code)]
         // SAFETY: rlgl state calls on the window's thread, inside raylib's drawing.
         unsafe {
-            // The clip distances raylib's own 3-D mode projects with.
-            let (near, far) = (ffi::rlGetCullDistanceNear(), ffi::rlGetCullDistanceFar());
             let top = near * (f64::from(camera.fovy) / 2.0).to_radians().tan();
             let right = top * f64::from(aspect);
             ffi::rlDrawRenderBatchActive();

@@ -41,7 +41,7 @@ pub use projection::game_fov_degrees;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
 pub use track::{GpuTrack, TrackView};
-pub use viewport::{Viewport, views};
+pub use viewport::{ClipPlanes, Viewport, views};
 
 #[cfg(test)]
 mod tests {

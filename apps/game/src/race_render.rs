@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLight, CarLook, Culling, FlareView, Frustum, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke,
-    GpuTrack, LensFlare, Occluders, PartLight, SpecularView, Viewport,
+    CarLight, CarLook, ClipPlanes, Culling, FlareView, Frustum, GpuScene, GpuSkidMarks, GpuSky,
+    GpuSmoke, GpuTrack, LensFlare, Occluders, PartLight, SpecularView, Viewport,
 };
 use raylib::prelude::*;
 
@@ -226,6 +226,11 @@ pub(crate) fn chrome_variant(car: &open_pod_formats::car::Car) -> AssetVariant {
         _ => AssetVariant::Software,
     }
 }
+
+/// The near clip plane: raylib's 0.01 leaves a 24-bit depth buffer some 8 units coarse at 1200,
+/// where the panorama tracks reach; 0.1, under 1. The original's 1.305 cuts walls the chase camera
+/// passes.
+const NEAR_PLANE: f64 = 0.1;
 
 /// A ghost fades as the camera comes near: 30 at the camera, 255 from 35 away.
 fn ghost_opacity(distance: f32) -> u8 {
@@ -544,7 +549,11 @@ impl RaceRenderer {
         };
         {
             let mut d3 = d.begin_mode3D(shot.camera);
-            (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1);
+            let clip = ClipPlanes {
+                near: NEAR_PLANE,
+                far: ClipPlanes::raylib().far.max(f64::from(scene.draw_distance)),
+            };
+            (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1, clip);
             self.sky.draw(&mut d3, shot.eye, seconds);
             self.track.draw(
                 &mut d3,

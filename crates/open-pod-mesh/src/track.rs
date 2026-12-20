@@ -177,7 +177,11 @@ impl TrackScene {
             animated_faces,
             wrong_way,
             sky: SkyView::from_track(track),
-            draw_distance: crate::light::draw_distance(profile, &track.world),
+            draw_distance: crate::light::draw_distance(
+                profile,
+                &track.world,
+                crate::light::largest_face(track_meshes(track)),
+            ),
             object_light,
             visibility: track.visibility.clone(),
         }
@@ -593,6 +597,12 @@ fn triangles_first(file: &AnimationFile) -> AnimationFile {
             .sort_by_key(|face| matches!(face.indices, FaceIndices::Quad(_)));
     }
     file
+}
+
+/// The track's faces PODX3DFX drops at its far plane: the sectors' and the decorations'.
+fn track_meshes(track: &Track) -> impl Iterator<Item = &Mesh> {
+    let decorations = track.environment.iter().flat_map(|e| &e.descriptors);
+    (track.route.sectors.iter().map(|s| &s.mesh)).chain(decorations.map(|d| &d.decor.mesh))
 }
 
 /// The 3dfx build's stand-in for a part without its chapter: flat white faces.
