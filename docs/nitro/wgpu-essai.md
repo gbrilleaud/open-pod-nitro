@@ -194,7 +194,8 @@ bougent pas.
 **GO conditionnel, par étapes, sans arrêter raylib.** L'essai montre que la piste est sans
 risque technique : rendu fidèle, perfs largement suffisantes sur les trois API natives,
 WGSL suffisant pour le lancer de rayons (portable là où raylib demandait GL 4.3, que macOS n'a
-pas), compilation wasm et premier affichage dans le navigateur acquis. Le gros du coût est du portage régulier de shaders et de
+pas), compilation wasm et premier affichage dans le navigateur acquis. Le gros du coût est
+du portage régulier de shaders et de
 dessin 2D, pas de l'inconnu.
 
 Proposition, chaque étape décidée sur pièces :
