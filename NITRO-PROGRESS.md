@@ -235,6 +235,14 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      sans données ; avec données 918 + les 18 échecs de la baseline. Non fait : tracé de la
      carte antialiasé, autres langues, Platinum, écran partagé ; validation en mouvement par
      Guillaume ;
+     suite (20/12/2026) : **pack Qwen** de l'interface (cockpit, 34 fonds, 466 boutons en
+     26 planches, 85 images repeints par Qwen-Image sur la base ESRGAN `anime`, couleurs
+     verrouillées sur celles du jeu, écritures protégées par masques et `keep.json`).
+     `nitro-pack interface-export` écrit en plus `glyph-text/` (masque des lettres du cockpit,
+     `ui_pack::text_masks`, test ajouté). Pack hors dépôt `nitro-work/packs/ui-qwen/qwen`
+     (777/792 images, 8/8 pages), installé dans `POD-Nitro/NITRO/INTERFACE/qwen` et pointé par
+     les `nitro.toml` de POD-Nitro et POD-Nitro-rt (sauvegardes `.avant-ui-qwen`). Vu sur
+     captures `nitro-captures/ui-qwen-*.png` ; à juger en mouvement par Guillaume ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
