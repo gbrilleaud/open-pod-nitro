@@ -9,7 +9,7 @@
 
 mod audio;
 mod bloom;
-pub mod bvh;
+pub use open_pod_mesh::bvh;
 mod camera;
 pub mod convert;
 mod detail;
@@ -37,7 +37,7 @@ pub use camera::OrbitCamera;
 pub use dynamic_sky::{CloudLook, DynamicLook, MomentAt, SkyMoment};
 pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};
-pub use fly_camera::FlyCamera;
+pub use fly_camera::{FlyCamera, ToCamera3D};
 pub use gpu::{
     CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
 };

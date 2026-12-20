@@ -32,6 +32,11 @@ open-pod-iroh = { path = "crates/open-pod-iroh" }
 open-pod-nitro = { path = "crates/open-pod-nitro" }
 
 # External crates
+# Open-Pod Nitro: the wgpu spike (apps/wgpu-viewer).
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"
+wgpu = "31"
+winit = "0.30"
 # Open-Pod Nitro: the vector font's glyphs.
 ab_glyph = "0.2"
 anyhow = "1"

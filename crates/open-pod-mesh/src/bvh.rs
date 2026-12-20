@@ -5,7 +5,8 @@
 //! Built once on the CPU when the track loads (binned surface area heuristic), flattened into
 //! two arrays the track shader reads from shader storage buffers (OpenGL 4.3, feature
 //! `nitro-gl43`), and walked on the CPU by [`Bvh::occluded`] the same way the shader walks it:
-//! the tests compare that walk with every triangle tried in turn.
+//! the tests compare that walk with every triangle tried in turn. It lives here, without any
+//! renderer, so that other back ends (the wgpu spike, `apps/wgpu-viewer`) walk the same one.
 //!
 //! Only what never moves is in it: the road and decoration layers. The animated objects, the
 //! decorations that move, the animated faces, the wrong-way sign, the 3dfx mirror faces and the
@@ -14,7 +15,8 @@
 //! configuration.
 
 use glam::Vec3;
-use open_pod_mesh::{KEYED_UNLIT_ALPHA, LayerKind, STIPPLE_ALPHA, TrackScene};
+
+use crate::{KEYED_UNLIT_ALPHA, LayerKind, STIPPLE_ALPHA, TrackScene};
 
 /// A triangle's corners.
 pub type Triangle = [Vec3; 3];
