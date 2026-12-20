@@ -38,6 +38,7 @@ mod net_watch;
 mod nitro;
 mod nitro_background;
 mod nitro_sounds;
+mod opengl;
 mod pads;
 mod race_loop;
 mod race_render;
@@ -303,6 +304,8 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let saves = locate_save_dir(cli.save_dir.as_deref());
+    // Open-Pod Nitro: `[render] opengl = "4.3"`, the OpenGL 4.3 build in this one's place.
+    opengl::hand_over(saves.as_deref());
     let data_dir = data_dir(&cli, saves.as_deref())?;
     let root = match &data_dir {
         DataDir::Found(path) | DataDir::Chosen(path) => path.clone(),
@@ -325,7 +328,7 @@ fn main() -> Result<()> {
         .resizable()
         .msaa_4x()
         .log_level(TraceLogLevel::LOG_WARNING);
-    let (mut rl, thread) = builder.build();
+    let (mut rl, thread) = opengl::window(&builder);
     // Escape is the menus' and the race's, not the window's.
     rl.set_exit_key(None);
     // No system pointer: the menus draw their glove, the race none.

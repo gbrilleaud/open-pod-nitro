@@ -72,17 +72,22 @@
 //! enabled = true               # Nitro's own sounds: the nitro's rush, the hits' cracks
 //! nitro = 1.0                  # the nitro's rush, 0 (silent) to 2
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
+//!
+//! [render]                     # read once, as the game starts
+//! opengl = "3.3"               # "4.3": the OpenGL 4.3 build, open-pod-gl43 beside open-pod,
+//!                              # with the placed lights' shadows; back to 3.3 without it
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use open_pod_input::{Key, PadButton};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::bloom::BloomSettings;
 use crate::fonts::FontSettings;
@@ -142,6 +147,117 @@ pub struct NitroConfig {
     pub sounds: SoundSettings,
     /// A glow around the bright lights, the tunnels' first.
     pub bloom: BloomSettings,
+    /// The OpenGL the game draws with.
+    pub render: RenderSettings,
+}
+
+/// `[render]`: the OpenGL the game draws with. A build has one, chosen as it is compiled
+/// (raylib's backend): `open-pod` draws with OpenGL 3.3, as open-pod does, and `open-pod-gl43`,
+/// built with the `nitro-gl43` feature, with OpenGL 4.3 and the placed lights' shadows. Read
+/// once as the game starts ([`RenderSettings::load`]): asked for 4.3, `open-pod` runs
+/// `open-pod-gl43` in its place (`docs/nitro/raytracing-study.md` §5.5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RenderSettings {
+    /// The OpenGL asked for.
+    pub opengl: OpenGl,
+}
+
+impl RenderSettings {
+    /// `[render]` alone, from `nitro.toml` in `save_dir`: the defaults without the file or the
+    /// section. The other sections are not read: this runs before the game, which reads them.
+    pub fn load(save_dir: &Path) -> Result<Self, ConfigError> {
+        let path = NitroConfig::path(save_dir);
+        match fs::read_to_string(&path) {
+            Ok(text) => Self::from_toml(&text).map_err(|source| ConfigError::Toml {
+                path,
+                source: Box::new(source),
+            }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(source) => Err(ConfigError::Io { path, source }),
+        }
+    }
+
+    /// `[render]` alone, from a file's text, whatever the other sections hold.
+    pub fn from_toml(text: &str) -> Result<Self, toml::de::Error> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct RenderOnly {
+            render: RenderSettings,
+        }
+        Ok(toml::from_str::<RenderOnly>(text)?.render)
+    }
+}
+
+/// An OpenGL a Nitro build draws with, `"3.3"` or `"4.3"` in the file (a bare `3.3` or `4.3`
+/// too).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OpenGl {
+    /// OpenGL 3.3, open-pod's: a build without the `nitro-gl43` feature.
+    #[default]
+    V3_3,
+    /// OpenGL 4.3: the build with the `nitro-gl43` feature, the placed lights' shadows with it.
+    V4_3,
+}
+
+impl OpenGl {
+    /// Its name in the file.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::V3_3 => "3.3",
+            Self::V4_3 => "4.3",
+        }
+    }
+
+    /// The version named, spaces around it ignored.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim() {
+            "3.3" => Some(Self::V3_3),
+            "4.3" => Some(Self::V4_3),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for OpenGl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl Serialize for OpenGl {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for OpenGl {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Version;
+        impl de::Visitor<'_> for Version {
+            type Value = OpenGl;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("\"3.3\" or \"4.3\"")
+            }
+
+            fn visit_str<E: de::Error>(self, name: &str) -> Result<OpenGl, E> {
+                OpenGl::from_name(name)
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Str(name), &self))
+            }
+
+            // `opengl = 4.3`, unquoted: a TOML float.
+            fn visit_f64<E: de::Error>(self, number: f64) -> Result<OpenGl, E> {
+                [OpenGl::V3_3, OpenGl::V4_3]
+                    .into_iter()
+                    .find(|version| (version.name().parse::<f64>().ok()) == Some(number))
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Float(number), &self))
+            }
+        }
+        deserializer.deserialize_any(Version)
+    }
 }
 
 /// `[lighting]`: the placed lights of a track ([`crate::lights`]), drawn per pixel over its baked
@@ -629,6 +745,7 @@ impl NitroConfig {
             skies: config.skies,
             sounds,
             bloom,
+            render: config.render,
         }
     }
 
@@ -934,6 +1051,57 @@ mod tests {
         assert_eq!(
             NitroConfig::from_toml_lenient(&good).unwrap(),
             (NitroConfig::default(), Vec::new())
+        );
+    }
+
+    /// `[render] opengl`: 3.3 by default, 4.3 quoted or not; another version costs the section.
+    #[test]
+    fn the_opengl_is_3_3_unless_4_3_is_asked() {
+        assert_eq!(NitroConfig::default().render.opengl, OpenGl::V3_3);
+        for text in ["[render]\nopengl = \"4.3\"\n", "[render]\nopengl = 4.3\n"] {
+            let config = NitroConfig::from_toml(text).unwrap();
+            assert_eq!(config.render.opengl, OpenGl::V4_3, "{text}");
+        }
+        let config = NitroConfig::from_toml("[render]\nopengl = 3.3\n").unwrap();
+        assert_eq!(config.render.opengl, OpenGl::V3_3);
+        assert_eq!(OpenGl::from_name(" 4.3 "), Some(OpenGl::V4_3));
+        for bad in ["\"4.6\"", "4.6", "43", "\"vulkan\""] {
+            let text = format!("[render]\nopengl = {bad}\n");
+            assert!(NitroConfig::from_toml(&text).is_err(), "{bad}");
+            let (config, notes) = NitroConfig::from_toml_lenient(&text).unwrap();
+            assert_eq!(
+                (config.render.opengl, notes.len()),
+                (OpenGl::V3_3, 1),
+                "{bad}"
+            );
+        }
+        assert!(NitroConfig::from_toml("[render]\nvulkan = true\n").is_err());
+        let asked = NitroConfig {
+            render: RenderSettings {
+                opengl: OpenGl::V4_3,
+            },
+            ..NitroConfig::default()
+        };
+        assert!(asked.to_toml().contains("opengl = \"4.3\""));
+        assert_eq!(NitroConfig::from_toml(&asked.to_toml()).unwrap(), asked);
+    }
+
+    /// At start `[render]` is read alone: the other sections, even unreadable ones, do not count.
+    #[test]
+    fn the_opengl_is_read_alone_at_start() {
+        let text = "[boost]\nnot_a_key = 1\n\n[future]\nx = 1\n\n[render]\nopengl = \"4.3\"\n";
+        let render = RenderSettings::from_toml(text).unwrap();
+        assert_eq!(render.opengl, OpenGl::V4_3);
+        assert_eq!(
+            RenderSettings::from_toml("").unwrap(),
+            RenderSettings::default()
+        );
+        assert!(RenderSettings::from_toml("[render]\nopengl = \"2.1\"\n").is_err());
+        assert!(RenderSettings::from_toml("[render").is_err());
+        let dir = std::env::temp_dir().join("open-pod-nitro-config-test-missing");
+        assert_eq!(
+            RenderSettings::load(&dir).unwrap(),
+            RenderSettings::default()
         );
     }
 
