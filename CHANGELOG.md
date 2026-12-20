@@ -23,6 +23,8 @@ new: bug fixes and performance improvements.
 ### Menus
 
 * A name typed into an empty setup slot replaces the "...".
+* `settings.toml`: `championship_saves = "every_race"` offers Save after every race of a simple
+  or custom championship, not only after races 4, 8 and 12.
 
 ### Camera and graphics
 

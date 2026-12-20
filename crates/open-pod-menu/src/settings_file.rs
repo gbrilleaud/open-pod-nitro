@@ -18,6 +18,7 @@
 //! player2_name = "Player 2"
 //! mirrors = ["easy"]       # the difficulties whose mirrored tracks are open
 //! lan_port = 1616          # LAN sessions; a host takes the next
+//! championship_saves = "every_fourth_race"  # or "every_race"
 //!
 //! [sound]
 //! music_volume = 100
@@ -42,7 +43,9 @@ use open_pod_data::Language;
 use open_pod_options::{CameraMode, DamageMode, Difficulty};
 use serde::{Deserialize, Serialize};
 
-use crate::choice::{Dolby, Intro, MAX_VOLUME, MirrorUnlocks, Settings, SoundSettings, Stereo};
+use crate::choice::{
+    ChampionshipSaves, Dolby, Intro, MAX_VOLUME, MirrorUnlocks, Settings, SoundSettings, Stereo,
+};
 use crate::graphics_settings::{
     CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync, WindowMode,
 };
@@ -77,6 +80,7 @@ struct File {
     player2_name: Option<String>,
     mirrors: Option<Vec<DifficultyFile>>,
     lan_port: Option<u16>,
+    championship_saves: Option<ChampionshipSavesFile>,
     sound: Option<SoundFile>,
     graphics: Option<GraphicsFile>,
 }
@@ -196,6 +200,13 @@ enum DolbyFile {
     On,
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ChampionshipSavesFile {
+    EveryFourthRace,
+    EveryRace,
+}
+
 /// Only the data folder, read before the game data is: the rest may not parse yet.
 #[derive(Deserialize)]
 struct DataOnly {
@@ -270,6 +281,9 @@ impl Settings {
         if let Some(port) = file.lan_port.filter(|port| LAN_PORTS.contains(port)) {
             self.lan_port = port;
         }
+        if let Some(saves) = file.championship_saves {
+            self.championship_saves = saves.into();
+        }
         if let Some(sound) = file.sound {
             self.sound = self.sound.with_file(sound);
         }
@@ -304,6 +318,7 @@ impl Settings {
             player2_name: Some(player2.clone()),
             mirrors: Some(self.mirrors.difficulties().map(Into::into).collect()),
             lan_port: Some(self.lan_port),
+            championship_saves: Some(self.championship_saves.into()),
             sound: Some(SoundFile {
                 music_volume: Some(self.sound.music_volume),
                 effects_volume: Some(self.sound.effects_volume),
@@ -413,6 +428,12 @@ file_enum!(SplitFile, Split, Horizontal, Vertical);
 file_enum!(DifficultyFile, Difficulty, Easy, Normal, Hard);
 file_enum!(DamageFile, DamageMode, Off, Global, Local);
 file_enum!(IntroFile, Intro, Shown, Skipped);
+file_enum!(
+    ChampionshipSavesFile,
+    ChampionshipSaves,
+    EveryFourthRace,
+    EveryRace
+);
 file_enum!(StereoFile, Stereo, Normal, Reversed);
 file_enum!(DolbyFile, Dolby, Off, On);
 file_enum!(WindowFile, WindowMode, Windowed, Borderless, Exclusive);
@@ -441,6 +462,7 @@ mod tests {
             graphics: GraphicsSettings::default(),
             mirrors: MirrorUnlocks::NONE,
             lan_port: 1616,
+            championship_saves: ChampionshipSaves::EveryFourthRace,
             data: None,
         }
     }
@@ -478,6 +500,7 @@ mod tests {
                 .with(Difficulty::Easy)
                 .with(Difficulty::Hard),
             lan_port: 2000,
+            championship_saves: ChampionshipSaves::EveryRace,
             data: Some(PathBuf::from("/games/POD/DATA")),
         };
 

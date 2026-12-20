@@ -135,6 +135,7 @@ fn front_end_with(sound: SoundSettings) -> Option<(FrontEnd, MenuFile)> {
         graphics: open_pod_menu::GraphicsSettings::default(),
         mirrors: all_mirrors(),
         lan_port: DEFAULT_LAN_PORT,
+        championship_saves: open_pod_menu::ChampionshipSaves::EveryFourthRace,
         data: None,
     };
     let texts = result_texts(&dictionary);

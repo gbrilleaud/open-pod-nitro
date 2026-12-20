@@ -100,6 +100,8 @@ pub struct Settings {
     pub mirrors: MirrorUnlocks,
     /// Where LAN sessions are found; a host takes the next port (menu 53's socket box).
     pub lan_port: u16,
+    /// After which championship races Save is offered; only in the file.
+    pub championship_saves: ChampionshipSaves,
     /// The game's `DATA` folder, chosen when it wasn't found.
     pub data: Option<PathBuf>,
 }
@@ -196,6 +198,26 @@ pub enum Dolby {
     Off,
     /// Surround.
     On,
+}
+
+/// After which championship races Save is offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChampionshipSaves {
+    /// After races 4, 8 and 12, as the original.
+    #[default]
+    EveryFourthRace,
+    /// After every race.
+    EveryRace,
+}
+
+impl ChampionshipSaves {
+    /// The races between two saves.
+    pub(crate) fn interval(self) -> usize {
+        match self {
+            Self::EveryFourthRace => 4,
+            Self::EveryRace => 1,
+        }
+    }
 }
 
 /// Whether the start plays the intro.

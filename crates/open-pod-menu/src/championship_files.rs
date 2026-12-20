@@ -39,8 +39,6 @@ const LOAD: usize = 17;
 const BACK: usize = 16;
 /// A track list's unused entries.
 const NO_TRACK: i32 = -1;
-/// Saves every fourth race.
-const SAVE_EVERY: usize = 4;
 /// The second player's gearbox byte, which a single-player championship leaves automatic.
 const SECOND_GEARBOX: Gearbox = Gearbox::Automatic;
 
@@ -270,15 +268,16 @@ impl FrontEnd {
     }
 
     /// Save is offered after every fourth race but the last, not in a random championship
-    ///  *(port: whether the game has its configuration, is not asked, as for the setups)*.
+    ///  *(port: whether the game has its configuration, is not asked, as for the setups; the
+    /// settings file may offer it after every race)*.
     pub(crate) fn may_save_championship(&self) -> bool {
         let championship = &self.championship;
         let done = championship.done;
         // A single player's.
         self.views == open_pod_options::Views::Single
             && championship.kind.saves()
-            && done > 0
-            && (done + 1).is_multiple_of(SAVE_EVERY)
+            // `done` is the race just run, 0 after the first.
+            && (done + 1).is_multiple_of(self.settings.championship_saves.interval())
             && !championship.last_race()
     }
 
@@ -379,6 +378,7 @@ impl FrontEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::choice::ChampionshipSaves;
     use open_pod_math::Fixed;
 
     fn standing(name: &str, points: i32) -> Standing {
@@ -387,6 +387,33 @@ mod tests {
             points,
             time: Fixed::from_int(points * 10),
         }
+    }
+
+    /// The settings file's `every_race` offers Save after each race but the last, simple and
+    /// custom only; the default after races 4, 8 and 12.
+    #[test]
+    fn saves_follow_the_setting() {
+        let Some(mut front_end) = crate::navigation::tests::front_end() else {
+            return;
+        };
+        front_end.mode = GameMode::Championship;
+        front_end.championship.kind = ChampionshipKind::Simple;
+        front_end.championship.tracks = (0..16).map(ChampionshipTrack::forward).collect();
+        let offered = |front_end: &mut FrontEnd| {
+            (0..16)
+                .filter(|&done| {
+                    front_end.championship.done = done;
+                    front_end.may_save_championship()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(offered(&mut front_end), [3, 7, 11]);
+
+        front_end.settings.championship_saves = ChampionshipSaves::EveryRace;
+        assert_eq!(offered(&mut front_end), (0..15).collect::<Vec<_>>());
+
+        front_end.championship.kind = ChampionshipKind::RandomTracks;
+        assert_eq!(offered(&mut front_end), Vec::<usize>::new());
     }
 
     /// A custom championship saved after race 4 of 16, its second race mirrored, loaded

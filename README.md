@@ -188,7 +188,9 @@ is closed. A broken `settings.toml` falls back to the defaults.
   - **Random:** random tracks, random cars, or both.
 
   Points or times add up over the races, and damage carries from race to race. Save after
-  races 4, 8 and 12. Winning a simple championship unlocks that difficulty's mirrored tracks.
+  races 4, 8 and 12, or, in a simple or custom championship, after every race with
+  `championship_saves = "every_race"` in `settings.toml`. Winning a simple championship
+  unlocks that difficulty's mirrored tracks.
 
 Between cars, **car swap** exchanges a slot for a bonus car.
 

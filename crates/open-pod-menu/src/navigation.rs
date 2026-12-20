@@ -177,6 +177,7 @@ pub(crate) mod tests {
                 .with(Difficulty::Normal)
                 .with(Difficulty::Hard),
             lan_port: 1616,
+            championship_saves: crate::ChampionshipSaves::EveryFourthRace,
             data: None,
         };
         let start = Start { track: 0, car: 0 };

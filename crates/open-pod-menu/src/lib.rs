@@ -59,10 +59,10 @@ mod turns;
 
 pub use championship_files::ChampionshipRequest;
 pub use choice::{
-    CarChoice, CarFinish, CarLists, Carry, Catalog, ChampionshipRace, DemoChoice, Dolby,
-    GhostChoice, GhostLine, Grid, Intro, MAX_VOLUME, MirrorUnlocks, MusicPlayer, Outcome, OwnGhost,
-    RaceChoice, RaceTrack, SecondCar, Settings, Showing, SoundSettings, Start, Stereo, TEST_TRACK,
-    TrackChoice,
+    CarChoice, CarFinish, CarLists, Carry, Catalog, ChampionshipRace, ChampionshipSaves,
+    DemoChoice, Dolby, GhostChoice, GhostLine, Grid, Intro, MAX_VOLUME, MirrorUnlocks, MusicPlayer,
+    Outcome, OwnGhost, RaceChoice, RaceTrack, SecondCar, Settings, Showing, SoundSettings, Start,
+    Stereo, TEST_TRACK, TrackChoice,
 };
 pub use control_texts::ControlTexts;
 pub use controls::{PLAYER_IMAGE_MENU, PLAYER_IMAGES};
