@@ -83,7 +83,12 @@ miroir 3dfx, objets animés, panneau « wrong way », reflet du soleil, bloom.
   fenêtre dans un `<canvas>`, crée le GPU en asynchrone (`spawn_local` → événement winit),
   WebGPU si le navigateur l'a, sinon WebGL2 (feature `webgl` de wgpu). Dans le navigateur il
   montre la **scène de test** (`--test-scene` en natif) : il n'a pas les fichiers du jeu.
-  Pas encore lancé dans un navigateur (il faudrait `wasm-bindgen-cli` et une page HTML).
+  **Lancé dans un navigateur** (Chromium du panneau de l'application, **WebGPU**, mesuré) :
+  `cargo build --release --target wasm32-unknown-unknown -p wgpu-viewer`, puis
+  `wasm-bindgen --target web` (`wasm-bindgen-cli` 0.2.130, même version que le `Cargo.lock`),
+  une page de quatre lignes qui appelle `init()`, un serveur statique local : la scène s'affiche,
+  la caméra répond (`navigateur-webgpu-scene-test.jpg`). Poids : 5,0 Mo de wasm (sans
+  `wasm-opt`) + 146 Ko de JS. Repli WebGL2 compilé mais **non essayé**.
 - **Ombres RT en WGSL : portables.** `rt_probe.wgsl` est le `shadowRay` du shader GL 4.3
   traduit ligne à ligne en compute shader, sur **le même BVH** (`gpu_nodes` /
   `gpu_triangles`). `--rt-probe` tire 1 048 576 rayons d'ombre au hasard et compare 20 000
@@ -112,7 +117,8 @@ Captures **hors dépôt** (elles montrent les textures du jeu) dans
 | `alderon-hd-depart.png`, `alderon-hd-dessus.png` | pack HD `pod-platinum-hd`, ciel Qwen du pack ; vue de dessus de tout le circuit |
 | `beltane-jeu.png`, `beltane-hd.png` | textures du jeu puis HD ×4 (le ciel du pack par l'ouverture) |
 | `pompeii-hd-ciel.png`, `arcade-hd-ciel.png` | ciels du pack en extérieur |
-| `test-scene.png` | la scène de test (celle du navigateur) |
+| `test-scene.png` | la scène de test en natif |
+| `navigateur-webgpu-scene-test.jpg` | la même, en wasm dans le navigateur (WebGPU) |
 
 Performances, **mesurées** (`--bench`, 1280 × 800, MSAA ×4, sans synchro verticale, pendant
 qu'une passe ComfyUI occupait le GPU à ~80 % et 11 Go de ses 12) :
@@ -188,7 +194,7 @@ bougent pas.
 **GO conditionnel, par étapes, sans arrêter raylib.** L'essai montre que la piste est sans
 risque technique : rendu fidèle, perfs largement suffisantes sur les trois API natives,
 WGSL suffisant pour le lancer de rayons (portable là où raylib demandait GL 4.3, que macOS n'a
-pas), compilation wasm acquise. Le gros du coût est du portage régulier de shaders et de
+pas), compilation wasm et premier affichage dans le navigateur acquis. Le gros du coût est du portage régulier de shaders et de
 dessin 2D, pas de l'inconnu.
 
 Proposition, chaque étape décidée sur pièces :

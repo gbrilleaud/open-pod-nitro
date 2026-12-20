@@ -472,8 +472,8 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      ciel du pack ou ciel du jeu cuit, caméra libre, par wgpu 31 + winit 0.30, sans raylib.
      `FlyCamera` et `bvh` déplacés de `open-pod-render` vers `open-pod-mesh` (réexportés, raylib
      inchangé). Rendu quasi identique à `track-viewer` ; ~2 700 fps Vulkan, ~1 700 DX12, ~900 GL
-     sur Alderon HD (ComfyUI en parallèle). Compile en `wasm32-unknown-unknown` (scène de test,
-     non lancé dans un navigateur). `--rt-probe` : le `shadowRay` GL 4.3 en compute WGSL sur le même
+     sur Alderon HD (ComfyUI en parallèle). Compile en `wasm32-unknown-unknown` ; scène de test
+     affichée dans un navigateur en WebGPU (WebGL2 non essayé). `--rt-probe` : le `shadowRay` GL 4.3 en compute WGSL sur le même
      BVH, ~700 Mrayons/s, 1–2 écarts sur 20 000 avec le CPU. Estimation : 8–11 semaines pour le jeu
      natif complet, +4–6 pour le navigateur (solo, sans vidéos ni en ligne). Recommandation : go
      conditionnel par étapes, raylib gardé comme référence ; décision à Guillaume.
