@@ -2132,6 +2132,107 @@ fn a_championship_runs_every_track_in_turn() {
     assert_eq!(fe.menu_id(), MenuId::Main);
 }
 
+/// Back from the next track (menu 20) undoes Continue's count (`MENU_PREC`): the standings still
+/// rank after the races run, and Continue goes on to the same next track.
+#[test]
+fn back_from_the_next_track_keeps_the_race_count() {
+    const CHAMPIONSHIP: usize = 1;
+    const NEW: usize = 16;
+    const CAR_GO: usize = 0;
+    const TRACK_OK: usize = 0;
+    const OVERALL: usize = 3;
+    const PAGE_OK: usize = 11;
+    const CONTINUE: usize = 7;
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    if fe.catalog().tracks.len() < 3 {
+        return;
+    }
+    click(&mut fe, &menus, 0);
+    click(&mut fe, &menus, CHAMPIONSHIP);
+    click(&mut fe, &menus, NEW);
+    click(&mut fe, &menus, CAR_GO);
+    assert!(matches!(
+        click(&mut fe, &menus, TRACK_OK),
+        Some(Outcome::Race(_))
+    ));
+    fe.after_race(Some(championship_results()));
+    dropped_frame(&mut fe);
+
+    click(&mut fe, &menus, CONTINUE);
+    assert_eq!(fe.menu_id(), MenuId::NextTrack);
+    press(&mut fe, Action::Escape);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
+    click(&mut fe, &menus, OVERALL);
+    let ranking = |t: &String| t.starts_with("Ranking after");
+    let shown: Vec<String> = texts(&mut fe).into_iter().filter(ranking).collect();
+    assert_eq!(shown, ["Ranking after 1 track"]);
+
+    click(&mut fe, &menus, PAGE_OK);
+    click(&mut fe, &menus, CONTINUE);
+    let Some(Outcome::Race(next)) = click(&mut fe, &menus, TRACK_OK) else {
+        panic!("no race");
+    };
+    assert_eq!(next.track, RaceTrack::Listed(1));
+}
+
+/// A championship race quit from the pause goes back to its track (menu 20); back from there,
+/// the standings rank after the races finished, and Continue offers the quit race again.
+#[test]
+fn back_from_a_quit_race_keeps_the_race_count() {
+    const CHAMPIONSHIP: usize = 1;
+    const NEW: usize = 16;
+    const CAR_GO: usize = 0;
+    const TRACK_OK: usize = 0;
+    const OVERALL: usize = 3;
+    const PAGE_OK: usize = 11;
+    const CONTINUE: usize = 7;
+    const QUIT_MODE: usize = 2;
+    const YES: usize = 6;
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    if fe.catalog().tracks.len() < 3 {
+        return;
+    }
+    click(&mut fe, &menus, 0);
+    click(&mut fe, &menus, CHAMPIONSHIP);
+    click(&mut fe, &menus, NEW);
+    click(&mut fe, &menus, CAR_GO);
+    click(&mut fe, &menus, TRACK_OK);
+    fe.after_race(Some(championship_results()));
+    dropped_frame(&mut fe);
+    click(&mut fe, &menus, CONTINUE);
+    assert!(matches!(
+        click(&mut fe, &menus, TRACK_OK),
+        Some(Outcome::Race(_))
+    ));
+
+    // Race 2 given up.
+    fe.pause();
+    dropped_frame(&mut fe);
+    click(&mut fe, &menus, QUIT_MODE);
+    assert_eq!(click(&mut fe, &menus, YES), Some(Outcome::EndRace));
+    fe.after_race(None);
+    dropped_frame(&mut fe);
+    assert_eq!(fe.menu_id(), MenuId::NextTrack);
+
+    press(&mut fe, Action::Escape);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
+    click(&mut fe, &menus, OVERALL);
+    let ranking = |t: &String| t.starts_with("Ranking after");
+    let shown: Vec<String> = texts(&mut fe).into_iter().filter(ranking).collect();
+    assert_eq!(shown, ["Ranking after 1 track"]);
+
+    click(&mut fe, &menus, PAGE_OK);
+    click(&mut fe, &menus, CONTINUE);
+    let Some(Outcome::Race(again)) = click(&mut fe, &menus, TRACK_OK) else {
+        panic!("no race");
+    };
+    assert_eq!(again.track, RaceTrack::Listed(1));
+}
+
 /// A championship saved after its fourth race (menu 60's Save, menu 45), then loaded from menu 40:
 /// its standings and next track again.
 #[test]

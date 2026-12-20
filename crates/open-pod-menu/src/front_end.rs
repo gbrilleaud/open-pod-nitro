@@ -645,6 +645,10 @@ impl FrontEnd {
 
     /// Back to the menu the current one was opened from (`MENU_PREC`).
     pub(crate) fn back(&mut self) {
+        // Back from the next track undoes Continue's count.
+        if self.menu_id() == MenuId::NextTrack {
+            self.championship.done = self.championship.done.saturating_sub(1);
+        }
         let previous = self.menus[self.current].previous;
         self.enter(MenuId::from(previous));
     }
