@@ -122,12 +122,16 @@ impl FrontEnd {
                 let OptionKind::EditBox(edit) = &self.option(option).kind else {
                     return;
                 };
-                let (text, length) = (edit.text.clone(), edit.length);
+                let (before, length) = (edit.text.clone(), edit.length);
+
+                // An empty slot starts without its placeholder "..."; the original kept it.
+                let used = self.catalog.cars[self.car].slots.slots[slot].used;
+                let text = if used { before.clone() } else { String::new() };
                 self.start_typing(Edit::new(
                     option,
                     Purpose::SlotName(slot),
-                    text.clone(),
                     text,
+                    before,
                     usize::try_from(length).unwrap_or(1),
                     Filter::Text,
                 ));

@@ -1088,6 +1088,26 @@ fn a_setup_is_saved_under_a_name() {
     assert_eq!(fe.take_saves(), Vec::new());
 }
 
+/// An empty slot's placeholder goes once typing starts, and comes back on Escape.
+#[test]
+fn an_empty_slot_is_typed_without_the_placeholder() {
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    setup_screen(&mut fe, &menus);
+    click(&mut fe, &menus, 2);
+    click(&mut fe, &menus, 24);
+    type_keys(&mut fe, &[EditKey::Escape]);
+    assert_eq!(texts(&mut fe).iter().filter(|t| *t == "...").count(), 4);
+
+    click(&mut fe, &menus, 2);
+    click(&mut fe, &menus, 24);
+    let mut keys: Vec<EditKey> = "Mine".chars().map(EditKey::Char).collect();
+    keys.push(EditKey::Enter);
+    type_keys(&mut fe, &keys);
+    assert_eq!(fe.take_saves()[0].1.slots[1].name, "Mine");
+}
+
 /// Test drives the car alone and undamaged, then comes back to the setup (`AS_TEST_TRACK`).
 #[test]
 fn the_test_drive_returns_to_the_setup() {

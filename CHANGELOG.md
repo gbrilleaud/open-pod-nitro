@@ -20,6 +20,10 @@ new: bug fixes and performance improvements.
 * Computer drivers take hidden shortcuts only once they are open.
 * Computer drivers no longer shift into reverse during the countdown.
 
+### Menus
+
+* A name typed into an empty setup slot replaces the "...".
+
 ### Camera and graphics
 
 * A car put back on the track has the camera behind it at once.
