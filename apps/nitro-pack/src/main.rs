@@ -465,12 +465,7 @@ fn main() -> Result<()> {
                 &track,
                 Chapter::pick(atlas, chapter.as_deref()),
             )?;
-            let relief = hd_generate::Relief {
-                strength,
-                smooth,
-                flatten,
-                roughness: roughness.into(),
-            };
+            let relief = relief_of(strength, smooth, flatten, roughness);
             assemble(&name, &chapter, &from, relief, &out)?;
         }
         Command::Catalog => catalog(&data, variant)?,
@@ -948,6 +943,21 @@ fn generate(data: &GameData<DirSource>, variant: AssetVariant, args: &GenerateAr
         started.elapsed().as_secs_f32()
     );
     Ok(())
+}
+
+/// The relief settings of `assemble`, out of `main` to keep it short.
+fn relief_of(
+    strength: f32,
+    smooth: Option<usize>,
+    flatten: usize,
+    roughness: RoughnessArg,
+) -> hd_generate::Relief {
+    hd_generate::Relief {
+        strength,
+        smooth,
+        flatten,
+        roughness: roughness.into(),
+    }
 }
 
 /// `export-mesh`: the car's intact body and wheels, or the track's atlas `atlas` (route sectors
