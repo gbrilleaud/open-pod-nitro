@@ -294,6 +294,7 @@ rendu (décision de Guillaume).
 | **5** | SSAO de contact | 3 à 4 j | cible intermédiaire de la phase 2 |
 | **6** (option) | Lumière cuite hors ligne : recalcul des couleurs de sommets, puis lightmap si besoin (`nitro-pack bake`) | 3 à 15 j | phases 1 et 4 |
 | **7** (option, **accord de Guillaume le 14/12/2026** ; ombres faites le 16/12/2026, §5.2) | GL 4.3 facultatif : ombres et AO par rayons en compute contre un BVH de piste | 10 à 20 j | décision de Guillaume (plate-forme minimale) |
+| **7 bis** (fait, §5.5) | Choix d'OpenGL dans `nitro.toml` (`[render] opengl`) : `open-pod` (3.3) passe la main à `open-pod-gl43` (4.3), retour en 3.3 sans lui ; script des deux exe | 1 j | phase 7 |
 | **8** (proposition seulement) | Portage du rendu sur wgpu avec ray queries | 2 à 3 mois | décision de Guillaume ; wgpu RT stabilisé |
 
 Points d'intégration avec l'amont (pour les fusions) : le shader de piste (`TRACK_FS`, bloc
@@ -546,6 +547,66 @@ Non testé : West, Galleria et les pistes Platinum avec le réglage final, en jo
 
 Points d'intégration avec l'amont : l'appel de `placed_lamps` dans `run_race` reçoit la piste
 chargée (une ligne de plus) ; le reste vit dans les fichiers Nitro.
+
+### 5.5 OpenGL 3.3 ou 4.3 depuis `nitro.toml` (20/12/2026, `feature/nitro-opengl-choice`)
+
+raylib choisit son OpenGL à la compilation (§5.2) : un même exe ne peut pas dessiner tantôt en
+3.3, tantôt en 4.3. D'où **deux exe côte à côte** et un relais au démarrage, demandés par
+Guillaume (« quitte à avoir deux exécutables »).
+
+| Fichier | Contenu |
+| --- | --- |
+| `crates/open-pod-nitro/src/config.rs` | `[render] opengl = "3.3"` (défaut) ou `"4.3"` (avec ou sans guillemets) ; `RenderSettings::load` lit cette seule section, avant le jeu ; 2 tests |
+| `apps/game/src/opengl.rs` (nouveau) | `hand_over` : le relais ; `window` : la fenêtre, avec le cas « pas d'OpenGL 4.3 » ; 5 tests |
+| `apps/game/src/main.rs` | deux lignes : `opengl::hand_over` juste après la recherche du dossier de sauvegarde (avant le choix des données et la fenêtre), `opengl::window` au lieu de `builder.build()` |
+| `packaging/nitro/build-opengl.sh` | construit `open-pod` et `open-pod-gl43` dans `target/nitro-opengl` |
+
+**Fonctionnement** :
+
+- `open-pod` (3.3) lit `[render]`. Pour `"4.3"`, si `open-pod-gl43` est à côté de lui, il le
+  lance avec les mêmes arguments et le même dossier de travail, attend sa fin et se termine
+  avec son code de sortie. Il attend plutôt que de quitter tout de suite : la console et le
+  journal restent les mêmes, et il peut reprendre la main.
+- **Retour en 3.3**, avec une ligne d'avertissement dans le journal : `open-pod-gl43` absent,
+  impossible à lancer (erreur au lancement, DLL manquante sous Windows), ou sorti avec le code
+  75. C'est ce que fait `open-pod-gl43` quand raylib ne peut pas créer sa fenêtre en 4.3 :
+  raylib panique, `opengl::window` rattrape la panique, l'écrit dans le journal et sort avec 75.
+- **Pas de boucle** : `open-pod-gl43` ne lance jamais rien. Lancé directement avec `"3.3"`, il
+  le signale et dessine en 4.3. La variable `OPEN_POD_NITRO_HANDED_OVER`, posée pour le
+  programme relancé, empêche aussi un exe 3.3 renommé `open-pod-gl43` de relancer à son tour.
+- Sans `nitro.toml` ou sans `[render]` : 3.3, comme Open-Pod.
+
+**Construire les deux exe** : `bash packaging/nitro/build-opengl.sh` (Git Bash ou Linux ; les
+arguments passent aux deux `cargo build`). Les deux builds partagent le même dossier `target`.
+Cargo y garde à part les crates compilées avec et sans `nitro-gl43`, donc après la première
+fois chaque build ne coûte qu'une édition de liens (12 s ici). Un dossier `target/gl43` à part
+échoue sous Windows : les chemins de CMake pour raylib y dépassent 260 caractères
+(`FileTracker : error FTK1011`).
+
+**Essais** (20/12/2026, exe release construits par le script, dossiers d'essai jetables, course
+directe sur Beltane de 60 ticks) :
+
+| Cas | Journal | Sortie |
+| --- | --- | --- |
+| `open-pod`, sans `nitro.toml` | `OpenGL 3.3` ; ombres : « need OpenGL 4.3 » | 0 |
+| `open-pod`, `"4.3"`, les deux exe | « the game goes on in …open-pod-gl43.exe », `OpenGL 4.3`, `placed light shadows on (ray-traced)` | 0 |
+| `open-pod`, `4.3` sans guillemets, exe 4.3 absent | avertissement « is not there: OpenGL 3.3 » | 0 |
+| `open-pod-gl43` lancé directement, `"3.3"` | avertissement, reste en 4.3, ombres actives | 0 |
+| faux `open-pod-gl43` qui sort avec 75 | « no OpenGL 4.3 on this machine: OpenGL 3.3 », la course se fait en 3.3 | 0 |
+| faux `open-pod-gl43` qui sort avec 7 | code transmis | 7 |
+| exe 3.3 renommé `open-pod-gl43` | un seul relais, puis « run as the OpenGL 4.3 build, but this program is a 3.3 one » | 0 |
+
+Le faux exe affiche ce qu'il reçoit : tous les arguments, le dossier de travail d'origine et
+`OPEN_POD_NITRO_HANDED_OVER=1`.
+
+**Non testé** : une vraie machine sans OpenGL 4.3 (le chemin `opengl::window` → code 75 n'a
+pas tourné pour de bon), le lanceur `.cmd`, le passage par les menus, Linux, le zip Windows
+croisé (`packaging/windows/build.sh`, amont, inchangé : il ne livre que `open-pod.exe`).
+Portable à deux cartes graphiques : le choix de la carte fait dans les paramètres de Windows
+vaut pour un exe ; le refaire pour `open-pod-gl43.exe`. La simulation est inchangée.
+
+Points d'intégration avec l'amont : deux lignes dans `main` (un appel, une fenêtre), un module
+Nitro, une section de `nitro.toml`.
 
 ## Sources externes
 

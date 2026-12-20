@@ -379,6 +379,15 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `file` accepte un dossier ; `nitro-pack lights --all`. 7 pistes de POD Gold sur 29 gardent
      des lampes ; essayé sur Zed, Galleria, Roc, Bank, Sewer : effet discret à nul hors de
      Beltane. Suite utile : lampes posées à la main (phase 4) ou devinées depuis les textures.
+     OpenGL 3.3 ou 4.3 depuis `nitro.toml` (20/12/2026, `feature/nitro-opengl-choice`, étude
+     §5.5) : `[render] opengl = "3.3"` (défaut) ou `"4.3"`. `open-pod` (3.3) passe la main à
+     `open-pod-gl43` (feature `nitro-gl43`), posé à côté de lui : mêmes arguments, même dossier,
+     code de sortie transmis. Il reste ou revient en 3.3, en le disant dans le journal, si
+     l'exe 4.3 manque, ne démarre pas ou ne peut pas créer de fenêtre en 4.3 (code 75).
+     `open-pod-gl43` ne relance jamais rien. `packaging/nitro/build-opengl.sh` construit les
+     deux. Essayé avec les vrais exe et un faux exe 4.3 (7 cas) ; non testé : machine sans
+     OpenGL 4.3, Linux, lanceur `.cmd`. À faire à l'installation : copier `open-pod-gl43.exe`
+     (le script `nitro-work\installer-pod-nitro.ps1` ne le fait pas encore).
   13. étincelles et débris des chocs (16/12/2026, `claude/nitro-sparks-149084` sur
      `feature/nitro-essai`, roadmap §3 première partie) : contacts exposés en lecture seule par
      `open-pod-physics::touch` (`Car::wall_touches` après le tick, `car_touch` avant

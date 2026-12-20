@@ -148,8 +148,8 @@ enabled = true                # false : jamais de lampes placées
 intensity = 1.0               # toutes les lampes plus fortes ou plus faibles : 0 à 4
 cars = true                   # elles éclairent aussi les voitures
 shadows = true                # ombres des lampes par lancer de rayons (murs, piliers, toits) ;
-                              #   seulement dans un jeu compilé en OpenGL 4.3 (feature cargo
-                              #   nitro-gl43, pas sur macOS) ; sans effet dans le jeu ordinaire
+                              #   seulement en OpenGL 4.3 ([render] plus bas, pas sur macOS) ;
+                              #   sans effet en OpenGL 3.3
 game_lights = true            # pistes sans fichier : leurs lampes d'origine, en teinte
                               #   chaude, plus fortes et plus étendues (les grandes sphères
                               #   adoucies) ; false : aucune
@@ -253,3 +253,19 @@ style = "shards"              # "shards" : étincelles, éclats de métal rougeo
 enabled = true                # false : les sons du jeu seulement
 nitro = 1.0                   # volume du nitro : 0 (muet) à 2 ; 1 = réglage prévu
 impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) à 2
+
+
+# --------------------------------------------------------------------------------------------
+#  [render] : OpenGL 3.3 ou 4.3
+# --------------------------------------------------------------------------------------------
+#
+#  Le jeu existe en deux programmes, côte à côte dans le dossier d'installation : open-pod
+#  dessine en OpenGL 3.3, comme Open-Pod ; open-pod-gl43 dessine en OpenGL 4.3, avec les ombres
+#  des lampes placées ([lighting] shadows). On lance toujours open-pod : avec opengl = "4.3",
+#  il passe aussitôt la main à open-pod-gl43 (mêmes options, même dossier) et attend qu'il se
+#  ferme. Il reste en 3.3, en le disant dans le journal, si open-pod-gl43 manque, ne démarre
+#  pas, ou si la carte graphique n'a pas OpenGL 4.3. Lu une fois, au lancement du jeu.
+#  Fabriquer les deux programmes : packaging/nitro/build-opengl.sh.
+
+[render]
+opengl = "3.3"                # "4.3" : open-pod-gl43, les ombres des lampes (pas sur macOS)

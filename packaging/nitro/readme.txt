@@ -30,6 +30,7 @@ records d'une autre installation d'Open-Pod (%APPDATA%\open-pod).
 
 Contenu du dossier :
   open-pod.exe, *.dll     le jeu et la bibliothèque vidéo FFmpeg
+  open-pod-gl43.exe       le jeu en OpenGL 4.3 (chapitre 6 bis), s'il est là
   DATA\                   copie des données de POD (+ ajouts Platinum)
   SAVES\                  réglages, records, nitro.toml
   NITRO\TEXTURES\         packs de textures HD faits à la main
@@ -390,9 +391,8 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
                              piste du jeu (game_lights : 7 pistes de POD
                              Gold en ont, dont Beltane, Zed et Galleria) ;
                              shadows (ombres par lancer de rayons) ne marche
-                             que dans un jeu compilé en OpenGL 4.3 (option
-                             de compilation nitro-gl43, pas sur macOS) ; le
-                             jeu ordinaire (OpenGL 3.3) l'ignore
+                             qu'en OpenGL 4.3 ([render], chapitre 6 bis) ;
+                             en OpenGL 3.3 il est sans effet
   [bloom]     halo lumineux : enabled, intensity (0 à 4), threshold (0.3
                              à 1), everywhere ; un halo autour des
                              lumières vives (néons, plafonniers) ; par
@@ -403,6 +403,7 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
+  [render]    OpenGL       : opengl ("3.3" ou "4.3", chapitre 6 bis)
 
 [boost], [textures], [lighting], [bloom], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
@@ -414,6 +415,35 @@ sections restent prises en compte. Si un réglage semble ignoré, vérifiez
 l'orthographe et le journal du jeu.
 
 Modèle complet commenté : docs/nitro/nitro.toml.example dans le code source.
+
+
+--------------------------------------------------------------------------------
+ 6 bis. OPENGL 3.3 OU 4.3
+--------------------------------------------------------------------------------
+
+Le jeu existe en deux programmes, côte à côte dans ce dossier :
+  open-pod.exe        OpenGL 3.3, comme Open-Pod : toutes les cartes graphiques
+  open-pod-gl43.exe   OpenGL 4.3 : en plus, les ombres des lampes placées
+                      ([lighting] shadows : murs, piliers et toits portent
+                      leur ombre sous les plafonniers)
+
+On lance toujours open-pod.exe (le lanceur le fait). Pour OpenGL 4.3, dans
+SAVES\nitro.toml :
+
+  [render]
+  opengl = "4.3"
+
+open-pod.exe passe alors la main à open-pod-gl43.exe, avec les mêmes options
+et le même dossier, et attend qu'il se ferme (deux open-pod dans le
+gestionnaire des tâches : c'est normal). Il reste en OpenGL 3.3, en le disant
+dans le journal, si open-pod-gl43.exe manque, ne démarre pas, ou si la carte
+graphique ou son pilote n'a pas OpenGL 4.3. opengl = "3.3" (par défaut) :
+open-pod.exe seul. Lu au lancement : relancer le jeu après un changement.
+
+Lancé directement, open-pod-gl43.exe dessine toujours en 4.3 (il le signale
+dans le journal si nitro.toml demande 3.3). Portable à deux cartes
+graphiques : le choix de la carte fait dans les paramètres graphiques de
+Windows vaut pour un programme ; le refaire pour open-pod-gl43.exe.
 
 
 --------------------------------------------------------------------------------
