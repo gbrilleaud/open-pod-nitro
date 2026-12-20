@@ -107,3 +107,68 @@ Conséquences :
 - **Non vérifié** : import réel dans Blender, projection et bake (Blender, le module de
   projection et un ControlNet de profondeur ne sont pas installés sur ce poste) ; le pack issu
   d'une vraie peinture IA n'a donc pas été vu en jeu. Linux et macOS non essayés.
+
+# Voitures retexturées par Qwen-Image, tuile par tuile (17/12/2026)
+
+Méthode retenue après l'essai sur AV1 (16/12/2026) et appliquée à toutes les voitures de POD Gold
+et POD Platinum : chaque image logique d'une page (une « tuile ») passe en img2img dans
+Qwen-Image (ComfyUI), puis la page recomposée devient une page ×8 d'un pack ordinaire. Les
+scripts du lot, les images et les journaux vivent hors dépôt (`pod-fork/nitro-work/cars-qwen/`) :
+ils dérivent des données du joueur.
+
+## Outils `nitro-pack` ajoutés
+
+```sh
+# Les triangles texturés de la voiture, tous états de dégâts et roues compris :
+nitro-pack export-mesh --car AV1 --faces work/av1-faces.tsv --out work/av1-mesh
+# Pack avec une rugosité « par matière » (acier nu brillant, rouille et peinture mates) :
+nitro-pack assemble --car AV1 --from work/av1-qwen-x8 --roughness material --out work/pack
+```
+
+- `export-mesh --faces FICHIER` (avec `--car`) : une ligne par triangle texturé, colonnes
+  `part page x0 y0 x1 y1 x2 y2` (coins en texels de la page, y vers le bas). `part` vaut
+  `body_<pièce>_<Intact|Damaged|Wrecked>` ou `wheel_<roue>`. Contrairement à l'OBJ, il couvre
+  les carrosseries abîmées, donc la page des dégâts.
+- `assemble --roughness color|material` : `color` (défaut, comportement d'avant) rend brillants
+  les texels clairs et peu saturés ; `material`
+  (`open_pod_nitro::texture_pack::roughness_from_material`) devine la matière : métal nu (peu
+  saturé) brillant, d'autant plus qu'il est clair ; rouille (orange à brun, saturée) mate ;
+  peinture (autres couleurs saturées) presque mate ; quasi-noir mat. Fait pour les pages riches
+  en détails d'un retexturage IA, où `color` rend presque tout mat.
+
+## Chaîne (scripts hors dépôt)
+
+1. `tiles.py` : les rectangles UV de chaque page, fusionnés quand ils se recouvrent (les deux
+   triangles d'un quad, les secteurs d'une roue) ; genre `wheel` / `body` ; pour chaque tuile
+   peinte seulement par des pièces abîmées, sa jumelle intacte (même taille, au moins la moitié
+   des texels identiques), où qu'elle soit dans le chapitre.
+2. `batch.py prep` : pages Real-ESRGAN ×8 du pack `pod-hd` (déjà faites, identiques à celle de
+   l'essai AV1), agrandies en page de travail ×16 (2048) ; découpes : une tuile, ou plusieurs
+   petites tuiles du même genre regroupées jusqu'à 64 texels, avec 3 texels de contexte et au
+   moins 32 texels (512 px).
+3. `batch.py run` : Qwen-Image 2512 GGUF Q8, sans LoRA, 30 pas, cfg 4, euler/simple, graine
+   tirée du nom de la découpe ; débruitage 0.55 par défaut, 0.35 pour les tuiles de logos, de
+   chiffres et de textes et pour les voitures dessinées (`cars.json`). Une dérive grossière
+   (écart de couleur > 0.07 ou corrélation < 0.3 à l'échelle de 3 texels) relance à 0.35, puis
+   avec une autre graine. Tuiles abîmées jumelées : l'entrée est la tuile intacte déjà refaite là
+   où les deux pages du jeu sont identiques, la tuile abîmée ailleurs ; le résultat ne garde le
+   nouveau que là où elles diffèrent : la voiture abîmée reste la même voiture.
+4. `batch.py build` : page 2048 réduite en ×8 (Lanczos), puis `assemble --roughness material`.
+
+## Reflets de l'environnement (étude, non fait)
+
+Aujourd'hui le reflet est un éclat spéculaire de la lumière au-dessus de l'œil
+(`reliefAt`, `crates/open-pod-render/src/track.rs`), dosé par la brillance de la carte (alpha de
+la carte de relief) et `shine`. Refléter le ciel sur la carrosserie demanderait :
+
+- une texture de ciel liée au shader des voitures (le shader de relief est partagé avec la
+  piste ; raylib n'a plus de place libre évidente hors des cartes de matériau inutilisées) et un
+  uniforme pour ne l'activer que sur les voitures ;
+- l'image équirectangulaire du ciel de pack (`GpuSky::picture`) ou, avec le ciel dynamique, un
+  rendu du ciel dans une cubemap basse résolution à chaque changement d'heure ;
+- dans `reliefAt`, `reflect(-eye, bumped)` passé en coordonnées monde, échantillonné et mêlé
+  selon `gloss × Fresnel` ;
+- de vérifier la parité avec le rendu Glide/logiciel et le rétroviseur.
+
+Ce n'est pas un petit changement (shader commun, liaison de texture dans `gpu.rs` et
+`sky.rs`) : proposé pour un lot dédié, non engagé.

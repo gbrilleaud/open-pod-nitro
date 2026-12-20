@@ -445,3 +445,16 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `panorama = true` ; à trancher par Guillaume à l'essai en course (jeu non lancé ici).
      Fusions à surveiller : `GpuSky` gagne `has_panorama`, `smooth_panorama`, `use_hd_panorama` ;
      `Manifest` gagne `panoramas` ; `SkySettings` perd son `Default` dérivé.
+  17. voitures retexturées par Qwen-Image, style « tôle rouillée » (17/12/2026,
+     `claude/nitro-cars-qwen-a9531a`) : voitures de Gold et de Platinum refaites tuile par tuile
+     en img2img comme l'essai AV1, pages ×8 avec normales et rugosité. **Code, fusionné** :
+     `nitro-pack export-mesh --faces` (triangles de toutes les carrosseries, abîmées comprises, et
+     des roues) et `assemble --roughness material` (`texture_pack::roughness_from_material` :
+     acier nu brillant, rouille et peinture mates ; défaut `color` inchangé). **Passe arrêtée** à
+     56 tuiles sur 850 (DOPPLE, ADEO/ED, une partie d'AKIR7 et de BAKAR) : le 20/12 Guillaume a
+     retenu un autre style, la carrosserie « réinventée » (`pod-fork/nitro-work/cars-reinvent/`,
+     qui réutilise ces outils). DOPPLE « tôle rouillée » est installé dans `H:\POD_RUST\POD-Nitro`
+     à sa demande (`NITRO\TEXTURES\pod-hd-qwen\dopple`, copies `.avant-voitures-qwen`). Scripts,
+     pack et journaux hors dépôt (`pod-fork/nitro-work/cars-qwen/`), planches
+     `pod-fork/nitro-captures/cars-qwen/`. Méthode et étude des reflets d'environnement (non
+     faits) : `docs/nitro/ai-retexture.md`. Jeu non lancé ici.

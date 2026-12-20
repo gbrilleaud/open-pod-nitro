@@ -85,6 +85,9 @@ relief = 1.0                  # force du relief éclairé (creux et bosses selon
 parallax = 1.0                # profondeur apparente des creux quand la vue bouge
 cavity = 1.0                  # assombrissement du fond des creux
 shine = 1.0                   # éclat des reflets sur les surfaces brillantes
+                              #   (zones brillantes de la carte de rugosité du pack : avec
+                              #   nitro-pack assemble --roughness material, l'acier nu brille,
+                              #   la rouille et la peinture restent mates)
 detail = 1.0                  # grain fin de la piste vue de près (pas les voitures)
 
 

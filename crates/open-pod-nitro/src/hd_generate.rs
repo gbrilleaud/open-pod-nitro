@@ -28,7 +28,7 @@ use open_pod_mesh::{RgbaImage, TextureAtlas};
 use crate::png_io::{PngError, read_png, write_png};
 use crate::texture_pack::{
     MANIFEST, MAX_SCALE, Manifest, PageEntry, TexturePack, keep_color_key, normals_from_detail,
-    page_hash, roughness_from_color,
+    page_hash, roughness_from_color, roughness_from_material,
 };
 
 /// Bumped whenever the pictures made from an enlarged page change: a cache of another recipe is
@@ -106,6 +106,19 @@ pub struct Relief {
     pub smooth: Option<usize>,
     /// Texels of the game's page over which painted light is taken out of the height.
     pub flatten: usize,
+    /// How the roughness is guessed from the colour.
+    pub roughness: Roughness,
+}
+
+/// How a page's roughness is guessed from its enlarged colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Roughness {
+    /// Light and unsaturated texels glossy ([`roughness_from_color`]): for plain enlargements.
+    #[default]
+    Color,
+    /// By the material the colour looks like ([`roughness_from_material`]): bare metal glossy,
+    /// rust and paint matte; for richly detailed retextures.
+    Material,
 }
 
 impl Default for Relief {
@@ -114,6 +127,7 @@ impl Default for Relief {
             strength: 6.0,
             smooth: None,
             flatten: 6,
+            roughness: Roughness::Color,
         }
     }
 }
@@ -175,7 +189,10 @@ pub fn page_pictures(
         relief.smooth.unwrap_or((scale / 4).max(1)),
         relief.flatten * scale,
     );
-    let roughness = roughness_from_color(&color);
+    let roughness = match relief.roughness {
+        Roughness::Color => roughness_from_color(&color),
+        Roughness::Material => roughness_from_material(&color),
+    };
     Some(PagePictures {
         color,
         normal,
