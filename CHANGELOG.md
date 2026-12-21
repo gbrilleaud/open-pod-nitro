@@ -34,7 +34,9 @@ new: bug fixes and performance improvements.
 * `RETRO`: the scenery no longer hides parts of the rear-view mirror.
 * Split screen is side by side by default.
 * Computer drivers' cars leave skid marks and tyre smoke too, not only the players'.
-* 3dfx and Optimized styles: distant parts of the track no longer pop in at the far plane.
+* 3dfx and Optimized styles: distant parts of the track are no longer cut off at the far plane.
+  This does *not* resolve pop-in, as the rendering still follows the original's track sector
+  visibility rules to avoid severe rendering issues.
 * The cars' shadows flicker less on the road.
 * 3dfx and Optimized styles: mirroring floors and walls reflect the cars (`SEWER`, `PLANT21`,
   `LOON`, `SPIN`), as in the original's 3dfx version.
