@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::{Fixed, FixedVec3, Rand};
 
-use crate::car::{Car, Part, WHEELS};
+use crate::car::{Car, PARTS, Part, WHEELS};
 use crate::trail::Trail;
 
 /// Vertices and quads of a wheel's smoke.
@@ -37,6 +37,8 @@ const SPEED_KEPT: Fixed = Fixed::from_raw(53_000);
 const LIGHT_KEPT: Fixed = Fixed::from_raw(60_500);
 /// Light to alpha.
 const ALPHA_SHIFT: u32 = 5;
+/// The least light that shows. Unused vertices come up to [`DARK`] from below.
+const FAINTEST: Fixed = Fixed::from_raw(DARK.raw() + (1 << ALPHA_SHIFT));
 
 /// The game's generator, seeded when the smoke is created.
 const RANDOM_SEED: u32 = 1000;
@@ -46,6 +48,11 @@ const BRIGHTNESS_RANGE: i32 = 6090;
 const LOWEST_BRIGHTNESS: i32 = 2000;
 /// Draws the game then spends on a table nothing here reads.
 const UNUSED_DRAWS: usize = 32;
+
+/// A vertex's alpha: the light's low byte, 0 at [`DARK`].
+fn alpha(light: Fixed) -> u8 {
+    (light.raw() >> ALPHA_SHIFT) as u8
+}
 
 /// How far a plume has got (values as in the game).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -114,7 +121,8 @@ impl Plume {
     }
 }
 
-/// The smoke of a human's car; the others make none.
+/// A car's smoke: in the race a human's, for the display a computer driver's too
+/// ([`crate::FollowedTrails`]).
 #[derive(Clone, Debug, Hash)]
 pub struct TyreSmoke {
     /// One plume per wheel.
@@ -156,11 +164,30 @@ impl TyreSmoke {
             plume.trail.quads.iter().map(|quad| {
                 quad.map(|corner| {
                     let corner = usize::from(corner);
-                    let alpha = plume.lights[corner].raw() >> ALPHA_SHIFT;
-                    (plume.trail.vertices[corner], alpha as u8)
+                    (plume.trail.vertices[corner], alpha(plume.lights[corner]))
                 })
             })
         })
+    }
+
+    /// Whether any of it still shines.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        (self.plumes.iter().flat_map(|plume| &plume.lights)).any(|&light| light >= FAINTEST)
+    }
+
+    /// Smokes the wheels of a tick. `axes` are the car's as drawn, so as of the last tick.
+    pub(crate) fn emit(&mut self, parts: &[Part; PARTS], axes: &[FixedVec3; 3]) {
+        for (w, part) in parts[..WHEELS].iter().enumerate() {
+            self.update_wheel(w, part, axes);
+        }
+    }
+
+    /// One tick's drift and fade.
+    pub(crate) fn drift(&mut self) {
+        for plume in &mut self.plumes {
+            plume.drift();
+        }
     }
 
     fn update_wheel(&mut self, w: usize, part: &Part, axes: &[FixedVec3; 3]) {
@@ -212,20 +239,40 @@ impl TyreSmoke {
 impl Car {
     /// Smokes the wheels of this tick. `axes` are the car's as drawn, so as of the last tick.
     pub(crate) fn emit_smoke(&mut self, axes: &[FixedVec3; 3]) {
-        let Some(smoke) = &mut self.smoke else {
-            return;
-        };
-        for w in 0..WHEELS {
-            smoke.update_wheel(w, &self.parts[w], axes);
+        if let Some(smoke) = &mut self.smoke {
+            smoke.emit(&self.parts, axes);
         }
     }
 
     /// The smoke moves on once a tick.
     pub(crate) fn drift_smoke(&mut self) {
         if let Some(smoke) = &mut self.smoke {
-            for plume in &mut smoke.plumes {
-                plume.drift();
-            }
+            smoke.drift();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two seconds: longer than the brightest ring shines.
+    const FADED: usize = 120;
+
+    #[test]
+    fn smoke_shows_until_it_has_faded() {
+        let mut smoke = TyreSmoke::new();
+        smoke.drift();
+        assert!(!smoke.is_visible(), "unused vertices show nothing");
+
+        let axes = [FixedVec3::ZERO; 3];
+        let brightness = smoke.next_brightness();
+        smoke.plumes[0].emit(FixedVec3::ZERO, &axes, brightness);
+        assert!(smoke.is_visible());
+
+        for _ in 0..FADED {
+            smoke.drift();
+        }
+        assert!(!smoke.is_visible());
     }
 }

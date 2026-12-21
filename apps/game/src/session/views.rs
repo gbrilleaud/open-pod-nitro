@@ -14,6 +14,7 @@ use super::{
     pose_view,
 };
 use crate::correction::{Correction, Fading};
+use crate::trails::{RivalTrails, ShownTrails};
 use crate::viewer::Viewer;
 
 /// Checks of the graph the wrong way before the sign shows.
@@ -157,14 +158,24 @@ impl Session {
         viewer.camera.set_mode(mode, ceiling);
     }
 
-    /// The quads of a human's skid marks to draw, in POD axes.
-    pub(crate) fn skid_mark_quads(&self, human: usize) -> &[[[f32; 3]; 4]] {
-        &self.humans[human].shown_marks
+    /// The computer drivers' cars leave marks and smoke, from wheels of these half widths, by
+    /// rival.
+    pub(crate) fn trail_rivals(&mut self, half_widths: impl Iterator<Item = [Fixed; WHEELS]>) {
+        self.rival_trails = half_widths.map(RivalTrails::new).collect();
     }
 
-    /// The quads of a human's smoke to draw, in POD axes, corners with their alpha.
-    pub(crate) fn smoke_quads(&self, human: usize) -> &[[([f32; 3], u8); 4]] {
-        &self.humans[human].shown_smoke
+    /// The computer drivers' trails as of this tick, before their cars move.
+    pub(super) fn follow_rivals(&mut self) {
+        let cars = &self.cars[self.humans.len()..];
+        for (trails, car) in self.rival_trails.iter_mut().zip(cars) {
+            trails.follow(car);
+        }
+    }
+
+    /// The skid marks and smoke to draw, by racer.
+    pub(crate) fn trails(&self) -> impl Iterator<Item = &ShownTrails> {
+        let humans = self.humans.iter().map(|human| &human.trails);
+        humans.chain(self.rival_trails.iter().map(|rival| &rival.shown))
     }
 
     /// Whether the watched car shows from a view's camera.

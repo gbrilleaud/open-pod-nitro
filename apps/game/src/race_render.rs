@@ -30,6 +30,57 @@ use crate::hud::{GameHud, Label};
 use crate::look;
 use crate::rear_view::RearView;
 use crate::session::{PLAYER, Session};
+use crate::trails::ShownTrails;
+
+/// A car's skid marks and smoke on the GPU, with what was last uploaded.
+struct GpuTrails {
+    skid_marks: GpuSkidMarks,
+    smoke: GpuSmoke,
+    uploaded: ShownTrails,
+}
+
+impl GpuTrails {
+    fn new(rl: &mut RaylibHandle, thread: &RaylibThread) -> Result<Self> {
+        Ok(Self {
+            skid_marks: GpuSkidMarks::upload(rl, thread, &trail_mesh(RIBBON_QUADS * WHEELS))?,
+            smoke: GpuSmoke::upload(rl, thread, &trail_mesh(PLUME_QUADS * WHEELS))?,
+            uploaded: ShownTrails::default(),
+        })
+    }
+
+    /// Uploads `shown` where it changed; what shows nothing is not drawn and needs none.
+    fn update(&mut self, shown: &ShownTrails) {
+        if self.uploaded.marks != shown.marks {
+            self.uploaded.marks.clone_from(&shown.marks);
+            if !shown.marks.is_empty() {
+                let positions = trail_positions(shown.marks.iter().copied());
+                self.skid_marks.set_positions(&positions);
+            }
+        }
+
+        if self.uploaded.smoke != shown.smoke {
+            self.uploaded.smoke.clone_from(&shown.smoke);
+            if !shown.smoke.is_empty() {
+                let quads = shown.smoke.iter();
+                let positions = trail_positions(quads.clone().map(|quad| quad.map(|(at, _)| at)));
+                let colors = trail_white(quads.map(|quad| quad.map(|(_, alpha)| alpha)));
+                self.smoke.update(&positions, &colors);
+            }
+        }
+    }
+
+    fn draw_marks(&self, d: &mut impl RaylibDraw3D) {
+        if !self.uploaded.marks.is_empty() {
+            self.skid_marks.draw(d);
+        }
+    }
+
+    fn draw_smoke(&self, d: &mut impl RaylibDraw3D) {
+        if !self.uploaded.smoke.is_empty() {
+            self.smoke.draw(d);
+        }
+    }
+}
 
 /// What is on screen.
 pub(crate) struct RaceRenderer {
@@ -42,9 +93,9 @@ pub(crate) struct RaceRenderer {
     rivals: Vec<CarGraphics>,
     /// The ghosts' cars, by ghost.
     ghosts: Vec<CarGraphics>,
-    /// The humans' skid marks and smoke, by human.
-    trails: Vec<(GpuSkidMarks, GpuSmoke)>,
-    /// The tick the skid marks and smoke were last moved for.
+    /// The cars' skid marks and smoke, by racer.
+    trails: Vec<GpuTrails>,
+    /// The tick they were last moved for.
     trails_tick: Option<u32>,
     lighting: CarLighting,
     profile: RenderProfile,
@@ -272,14 +323,8 @@ impl RaceRenderer {
         let humans = upload(cars.humans, CarLook::Solid, cars.chrome)?;
         let rivals = upload(cars.rivals, CarLook::Solid, None)?;
         let ghosts = upload(cars.ghosts, CarLook::Ghost, None)?;
-        let trails = humans
-            .iter()
-            .map(|_| {
-                Ok((
-                    GpuSkidMarks::upload(rl, thread, &trail_mesh(RIBBON_QUADS * WHEELS))?,
-                    GpuSmoke::upload(rl, thread, &trail_mesh(PLUME_QUADS * WHEELS))?,
-                ))
-            })
+        let trails = (0..humans.len() + rivals.len())
+            .map(|_| GpuTrails::new(rl, thread))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             viewed: Vec::new(),
@@ -334,21 +379,15 @@ impl RaceRenderer {
         }
     }
 
-    /// Moves the humans' skid marks and smoke to the state of the session's tick.
+    /// Moves the cars' skid marks and smoke to the state of the session's tick.
     pub(crate) fn update_trails(&mut self, session: &Session) {
         if self.trails_tick == Some(session.ticks) {
             return;
         }
         self.trails_tick = Some(session.ticks);
 
-        for (human, (skid_marks, smoke)) in self.trails.iter_mut().enumerate() {
-            let marks = session.skid_mark_quads(human).iter().copied();
-            skid_marks.set_positions(&trail_positions(marks));
-
-            let quads = session.smoke_quads(human);
-            let positions = trail_positions(quads.iter().map(|quad| quad.map(|(at, _)| at)));
-            let colors = trail_white(quads.iter().map(|quad| quad.map(|(_, alpha)| alpha)));
-            smoke.update(&positions, &colors);
+        for (trails, shown) in self.trails.iter_mut().zip(session.trails()) {
+            trails.update(shown);
         }
     }
 
@@ -562,8 +601,8 @@ impl RaceRenderer {
                 open_pod_render::FillMode::Solid,
                 Culling::Frustum(&params.frustum),
             );
-            for (skid_marks, _) in &mut self.trails {
-                skid_marks.draw(&mut d3);
+            for trails in &self.trails {
+                trails.draw_marks(&mut d3);
             }
             // A bonnet camera hides the car it watches.
             let hidden = (shot.own_car == OwnCar::Hidden).then(|| session.watched(view));
@@ -592,8 +631,8 @@ impl RaceRenderer {
                 let near = glam::Vec3::from(pose.chassis).distance(shot.position);
                 graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near), params);
             }
-            for (_, smoke) in &mut self.trails {
-                smoke.draw(&mut d3);
+            for trails in &self.trails {
+                trails.draw_smoke(&mut d3);
             }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);

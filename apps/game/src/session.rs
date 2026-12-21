@@ -32,6 +32,7 @@ use crate::countdown::Beat;
 use crate::ghosts::Ghosts;
 use crate::human::{Driving, Human};
 use crate::rivals::{AiState, Rival};
+use crate::trails::{RivalTrails, ShownTrails};
 use crate::viewer::Viewer;
 use decorations::Decorations;
 use drivers::Drivers;
@@ -268,6 +269,8 @@ pub(crate) struct Session {
     /// By racer, the steps a rollback moved the cars by, fading as they are drawn
     /// (`correction.rs`): the display's, kept over a restore.
     corrections: Vec<Option<Correction>>,
+    /// By rival, its skid marks and smoke: the display's, neither saved nor resimulated.
+    rival_trails: Vec<RivalTrails>,
 }
 
 /// How a view takes another racer.
@@ -337,6 +340,7 @@ impl Session {
             ceilings: Vec::new(),
             nudge: (Fixed::ZERO, Fixed::ZERO),
             corrections: Vec::new(),
+            rival_trails: Vec::new(),
         }
     }
 
@@ -491,7 +495,11 @@ impl Session {
         // everywhere.
         self.tick_countdown();
         for (human, car) in self.humans.iter_mut().zip(&self.cars) {
-            human.keep_trails(car);
+            human.trails = ShownTrails::of(car);
+        }
+        // A resimulated tick's are laid already.
+        if run == TickRun::First {
+            self.follow_rivals();
         }
 
         self.drive_cars();

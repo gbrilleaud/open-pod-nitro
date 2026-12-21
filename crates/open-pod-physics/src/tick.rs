@@ -175,7 +175,7 @@ impl Car {
         if fell {
             self.respawn(world);
         }
-        let rolling_before = std::array::from_fn(|w| Rolling::of(self.parts[w].spin));
+        let rolling_before = Rolling::of_wheels(&self.parts);
         self.wheel_spin(&torque, &brake, dt);
         self.lay_skid_marks(rolling_before);
         self.emit_smoke(&axes_before);

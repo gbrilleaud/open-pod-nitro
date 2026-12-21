@@ -217,6 +217,7 @@ pub(crate) fn start_session_on(
             slots,
             race.as_ref(),
         );
+        session.trail_rivals((rivals.iter()).map(|(_, car)| wheel_half_widths(&car.models)));
     }
     // The start ranks are the slots; Time Attack's one racer has rank 1.
     if run.kind == RunKind::Race {

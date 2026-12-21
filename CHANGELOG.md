@@ -32,6 +32,7 @@ new: bug fixes and performance improvements.
 * A car put back on the track has the camera behind it at once.
 * `RETRO`: the scenery no longer hides parts of the rear-view mirror.
 * Split screen is side by side by default.
+* Computer drivers' cars leave skid marks and tyre smoke too, not only the players'.
 * 3dfx and Optimized styles: the track reaches as far as in the original's 3dfx version.
 
 ### Performance

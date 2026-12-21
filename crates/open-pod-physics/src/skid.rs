@@ -2,7 +2,7 @@
 use open_pod_formats::car::CarModels;
 use open_pod_math::{Fixed, FixedVec3};
 
-use crate::car::{Car, Part, WHEELS};
+use crate::car::{Car, PARTS, Part, WHEELS};
 use crate::trail::Trail;
 
 /// Vertices and quads a wheel's ribbon holds. Older marks are overwritten.
@@ -120,9 +120,15 @@ impl Rolling {
             Self::Forward
         }
     }
+
+    /// Each wheel's.
+    pub(crate) fn of_wheels(parts: &[Part; PARTS]) -> [Self; WHEELS] {
+        std::array::from_fn(|w| Self::of(parts[w].spin))
+    }
 }
 
-/// The marks of a human's car; the others leave none.
+/// A car's marks: in the race a human's, for the display a computer driver's too
+/// ([`crate::FollowedTrails`]).
 #[derive(Clone, Debug, Hash)]
 pub struct SkidMarks {
     /// One ribbon per wheel.
@@ -152,6 +158,24 @@ impl SkidMarks {
                 .iter()
                 .map(|quad| quad.map(|corner| ribbon.trail.vertices[usize::from(corner)]))
         })
+    }
+
+    /// Whether there is a mark to see.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.quads().any(|[from, _, to, _]| from != to)
+    }
+
+    /// Lays a tick's marks, with the rolling before the spin's update.
+    pub(crate) fn lay(
+        &mut self,
+        parts: &[Part; PARTS],
+        car_side: FixedVec3,
+        before: [Rolling; WHEELS],
+    ) {
+        for (w, rolling) in before.into_iter().enumerate() {
+            self.update_wheel(w, &parts[w], car_side, rolling);
+        }
     }
 
     fn update_wheel(&mut self, w: usize, part: &Part, car_side: FixedVec3, before: Rolling) {
@@ -187,12 +211,8 @@ impl SkidMarks {
 impl Car {
     /// Lays the marks of this tick, with the rolling before the spin's update.
     pub(crate) fn lay_skid_marks(&mut self, before: [Rolling; WHEELS]) {
-        let Some(marks) = &mut self.skid_marks else {
-            return;
-        };
-        let side = self.rot[1];
-        for (w, rolling) in before.into_iter().enumerate() {
-            marks.update_wheel(w, &self.parts[w], side, rolling);
+        if let Some(marks) = &mut self.skid_marks {
+            marks.lay(&self.parts, self.rot[1], before);
         }
     }
 }

@@ -45,6 +45,7 @@ mod rivals;
 mod session;
 mod speakers;
 mod track_audio;
+mod trails;
 mod viewer;
 
 use std::path::{Path, PathBuf};

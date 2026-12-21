@@ -1034,6 +1034,75 @@ fn a_restored_race_runs_on_as_never_left() {
     });
 }
 
+/// The computer drivers' trails lie where their cars would lay them, and the race never sees them:
+/// not its checksum, and a rollback lays none twice.
+#[test]
+fn the_computer_drivers_trails_are_the_displays_only() {
+    use open_pod_physics::{Input, SkidMarks, TyreSmoke};
+    /// The followed marks may miss a tick's last corrections of the car, in world units.
+    const TOLERANCE: f32 = 0.1;
+    let (Some(data), Some((mut a, _)), Some((mut b, _))) =
+        (crate::fixtures::game_data(), two_humans(), two_humans())
+    else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let widths = open_pod_physics::wheel_half_widths(
+        &crate::fixtures::car(&data, crate::fixtures::TEST_CAR).models,
+    );
+    let rivals = a.rivals.len();
+    a.trail_rivals(std::iter::repeat_n(widths, rivals));
+    b.trail_rivals(std::iter::empty());
+
+    // The same trails laid by the physics, on cars of a third race.
+    let mut c = two_humans().expect("data").0;
+    for car in &mut c.cars[2..] {
+        car.skid_marks = Some(SkidMarks::new(widths));
+        car.smoke = Some(TyreSmoke::new());
+    }
+
+    let driving = [Driving::held(Input::ACCELERATE); 2];
+    let (mut marked, mut smoked) = (0, 0);
+    for tick in 0..1500 {
+        for session in [&mut a, &mut b, &mut c] {
+            session.step_tick(&driving, &[], TickRun::First);
+        }
+
+        // A rollback of the tick just run.
+        if tick % 100 == 0 {
+            let saved = a.snapshot();
+            a.step_tick(&driving, &[], TickRun::First);
+            let shown: Vec<_> = a.trails().skip(2).cloned().collect();
+            a.restore(&saved);
+            a.step_tick(&driving, &[], TickRun::Resimulated);
+            assert!(shown.iter().eq(a.trails().skip(2)), "laid twice at {tick}");
+            b.step_tick(&driving, &[], TickRun::First);
+            c.step_tick(&driving, &[], TickRun::First);
+        }
+
+        for shown in a.trails().skip(2) {
+            marked += usize::from(!shown.marks.is_empty());
+            smoked += usize::from(!shown.smoke.is_empty());
+        }
+    }
+    assert!(marked > 0 && smoked > 0, "{marked} {smoked}");
+    assert_eq!(a.checksum(), b.checksum());
+
+    // One more tick shows the state `c` has now. A quad may close a tick apart, so corners are
+    // matched by place, not by index.
+    a.step_tick(&driving, &[], TickRun::First);
+    let (mut corners, mut matched) = (0, 0);
+    for (shown, car) in a.trails().skip(2).zip(&c.cars[2..]) {
+        let laid = ShownTrails::of(car).marks;
+        for corner in shown.marks.iter().flatten() {
+            let near = |other: &[f32; 3]| Vec3::from(*corner).distance(Vec3::from(*other));
+            corners += 1;
+            matched += usize::from(laid.iter().flatten().any(|other| near(other) < TOLERANCE));
+        }
+    }
+    assert!(matched * 100 >= corners * 95, "{matched} of {corners}");
+}
+
 /// Lockstep's ground: two races loaded apart and fed the same controls stay the same, tick
 /// for tick, computer drivers, collisions and objects included.
 #[test]
