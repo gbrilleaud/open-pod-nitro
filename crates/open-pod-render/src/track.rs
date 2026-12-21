@@ -9,7 +9,7 @@ use raylib::prelude::*;
 
 use crate::convert::vec3;
 use crate::frustum::{BoundingSphere, Culling};
-use crate::gpu::Switch;
+use crate::gpu::{Switch, set_depth_writes};
 use crate::lit::{LitLocations, SpecularView};
 use crate::{FillMode, Filtering, GpuModel, GpuTexture, RenderError};
 
@@ -402,9 +402,8 @@ void main() {
 "
 );
 
-/// Fragment shader of the 3dfx mirror faces: `texel·α + grey`, blended with α over black. The
-/// game's blend sees only black and the reflected cars there, and the viewer has no cars, so the
-/// result is opaque.
+/// Fragment shader of the 3dfx mirror faces: `texel·α + grey`, blended with α over the reflected
+/// cars ([`GpuTrack::draw_mirrors`]).
 pub(crate) const MIRROR_FS: &str = r"#version 330
 centroid in vec2 fragTexCoord;
 in vec4 fragColor;
@@ -419,7 +418,7 @@ void main() {
         discard;
     }
     vec3 lit = min(texture(texture0, fragTexCoord).rgb * alpha + fragColor.rgb, 1.0);
-    finalColor = vec4(lit * alpha, 1.0);
+    finalColor = vec4(lit, alpha);
 }
 ";
 
@@ -792,6 +791,7 @@ impl GpuTrack {
         culling: Culling<'_>,
     ) {
         let drawn = (self.layers.iter())
+            .filter(|layer| layer.kind != LayerKind::Mirror)
             .filter(|layer| shows(layer.kind) && sectors(layer.sector))
             .filter(|layer| culling.keeps(layer.bounds));
         for layer in drawn {
@@ -815,6 +815,49 @@ impl GpuTrack {
                     model.draw(d, fill);
                 }
             }
+        }
+        if shows(LayerKind::Mirror) {
+            self.draw_mirrors(d, sectors, fill, culling, |_| {});
+        }
+    }
+
+    /// Draws the mirror faces of the route sectors `sectors` accepts, over what `reflected`
+    /// draws; after the rest of the track, whose depth hides both. Nothing without such a face.
+    ///
+    /// ```text
+    /// 1. the faces in black, no depth   nothing else may show through, such as the sky
+    /// 2. the reflected cars             behind the faces, so the faces' depth would hide them
+    /// 3. the faces, blended by α
+    /// ```
+    pub fn draw_mirrors<D: RaylibDraw3D>(
+        &self,
+        d: &mut D,
+        sectors: impl Fn(usize) -> bool,
+        fill: FillMode,
+        culling: Culling<'_>,
+        reflected: impl FnOnce(&mut D),
+    ) {
+        let faces: Vec<&GpuModel> = (self.layers.iter())
+            .filter(|layer| layer.kind == LayerKind::Mirror && sectors(layer.sector))
+            .filter(|layer| culling.keeps(layer.bounds))
+            .map(|layer| &layer.model)
+            .collect();
+        if faces.is_empty() {
+            return;
+        }
+
+        set_depth_writes(Switch::Off);
+        set_black_out(Switch::On);
+        for model in &faces {
+            model.draw(d, fill);
+        }
+        set_black_out(Switch::Off);
+        set_depth_writes(Switch::On);
+
+        reflected(d);
+
+        for model in &faces {
+            model.draw(d, fill);
         }
     }
 }
@@ -844,6 +887,24 @@ impl GpuTrack {
             model.draw(d, FillMode::Solid);
         }
         set_depth_test(Switch::On);
+    }
+}
+
+/// Switches between drawing everything black, by the blend factors (`ZERO, ZERO`), and the usual
+/// alpha blending.
+fn set_black_out(switch: Switch) {
+    use raylib::ffi::rlBlendMode::{RL_BLEND_ALPHA, RL_BLEND_CUSTOM};
+    use raylib::ffi::{RL_FUNC_ADD, RL_ZERO};
+    let mode = match switch {
+        Switch::On => RL_BLEND_CUSTOM,
+        Switch::Off => RL_BLEND_ALPHA,
+    };
+    // SAFETY: these only change GL state; the window exists while a scene is being drawn.
+    #[allow(unsafe_code)]
+    unsafe {
+        raylib::ffi::rlDrawRenderBatchActive();
+        raylib::ffi::rlSetBlendFactors(RL_ZERO as i32, RL_ZERO as i32, RL_FUNC_ADD as i32);
+        raylib::ffi::rlSetBlendMode(mode as i32);
     }
 }
 

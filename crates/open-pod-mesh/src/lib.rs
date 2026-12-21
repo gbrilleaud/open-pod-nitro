@@ -19,6 +19,7 @@ mod image;
 pub mod light;
 pub mod light_source;
 mod markers;
+mod mirror;
 pub mod sky;
 mod track;
 mod trails;
@@ -33,6 +34,7 @@ pub use car_light::{CarLighting, LightMode, SurfacePoint};
 pub use headlight::Headlight;
 pub use image::{Rgba, RgbaImage};
 pub use markers::{MarkerKind, MarkerSet, StartPose, TrackMarkers};
+pub use mirror::Mirrors;
 pub use track::{LayerKind, MovableObject, TrackLayer, TrackScene};
 pub use trails::{trail_mesh, trail_positions, trail_white};
 pub use trimesh::{

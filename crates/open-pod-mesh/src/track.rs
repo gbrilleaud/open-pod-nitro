@@ -9,6 +9,7 @@ use open_pod_math::{FixedMat3, FixedVec3};
 use crate::animation::{AnimatedFaces, AnimatedObject, variant_of_key};
 use crate::light::{self, ObjectLight, RenderProfile};
 use crate::light_source::{self, LightSource};
+use crate::mirror::Mirrors;
 use crate::sky::SkyView;
 use crate::trimesh::ray_intersects_aabb;
 use crate::wrong_way::{SignLight, SignPart, SignTiming, WrongWaySign};
@@ -108,6 +109,8 @@ pub struct TrackScene {
     pub animated_objects: Vec<AnimatedObject>,
     /// Route faces with animated texture mapping.
     pub animated_faces: Vec<AnimatedFaces>,
+    /// The planes that reflect the cars.
+    pub mirrors: Mirrors,
     /// The wrong-way sign, played per view (not in [`Self::animated_objects`]).
     pub wrong_way: Option<WrongWaySign>,
     /// Sky plane, panorama and sun.
@@ -176,6 +179,7 @@ impl TrackScene {
             movable_objects,
             animated_objects,
             animated_faces,
+            mirrors: Mirrors::new(track, profile),
             wrong_way,
             sky: SkyView::from_track(track),
             draw_distance: light::draw_distance(profile, size),

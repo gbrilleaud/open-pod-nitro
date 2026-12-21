@@ -12,7 +12,7 @@ use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_emissive, repair_tint};
 use open_pod_mesh::{
-    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitVertex, PartKind,
+    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LayerKind, LightMode, LitVertex, PartKind,
     SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene,
     build_lit_vertices, sign_frame, trail_mesh, trail_positions, trail_white,
 };
@@ -208,10 +208,11 @@ impl CarGraphics {
         });
     }
 
-    /// Moves the car's parts to `pose`.
-    fn place(&mut self, pose: &CarPose) {
+    /// Moves the car's parts to `pose`, then through `reflection`; the identity for the car itself.
+    fn place(&mut self, pose: &CarPose, reflection: glam::Mat4) {
         let rig = self.rig;
-        self.scene.place(|kind| rig.transform(kind, pose));
+        self.scene
+            .place(|kind| reflection * rig.transform(kind, pose));
         self.scene.set_wheels(&rig.wheel_matrices(pose));
     }
 
@@ -223,7 +224,7 @@ impl CarGraphics {
         opacity: u8,
         params: ViewParams,
     ) {
-        self.place(pose);
+        self.place(pose, glam::Mat4::IDENTITY);
         let options = SceneOptions {
             body: Some(BodyDamage::default()),
             ..SceneOptions::default()
@@ -239,20 +240,39 @@ impl CarGraphics {
         body: BodyDamage,
         params: ViewParams,
     ) {
-        self.place(pose);
-        let options = SceneOptions {
-            shadow: pose.shadow.is_some(),
-            body: Some(body),
-            ..SceneOptions::default()
-        };
-        self.map_chrome(&options, pose, params);
+        self.place(pose, glam::Mat4::IDENTITY);
+        let options = car_options(pose, body);
+        self.map_chrome(&options, pose, glam::Mat4::IDENTITY, params);
         let culling = Culling::Frustum(&params.frustum);
         (self.scene).draw(d3, &options, open_pod_render::FillMode::Solid, culling);
     }
 
+    /// Draws the car as a mirror plane reflects it, no shadow. In full detail: the original
+    /// takes the car's simpler model, which the port shows nowhere in a race.
+    fn draw_reflected(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        body: BodyDamage,
+        reflection: glam::Mat4,
+        params: ViewParams,
+    ) {
+        self.place(pose, reflection);
+        let options = car_options(pose, body);
+        self.map_chrome(&options, pose, reflection, params);
+        let culling = Culling::Frustum(&params.frustum);
+        self.scene.draw_reflected(d3, &options, culling);
+    }
+
     /// `DURAL`'s chrome for this view: each shown chromed part's textured vertices on the chrome
     /// page, as the view's reflection off them falls.
-    fn map_chrome(&mut self, options: &SceneOptions, pose: &CarPose, params: ViewParams) {
+    fn map_chrome(
+        &mut self,
+        options: &SceneOptions,
+        pose: &CarPose,
+        reflection: glam::Mat4,
+        params: ViewParams,
+    ) {
         let Some(chrome) = &self.chrome else {
             return;
         };
@@ -261,12 +281,21 @@ impl CarGraphics {
         let mapped = chrome.map(
             &self.atlas,
             |kind| options.shows(kind),
-            |kind| rig.transform(kind, pose),
+            |kind| reflection * rig.transform(kind, pose),
             view,
         );
         for (kind, uvs) in mapped {
             self.scene.set_uvs(kind, &uvs);
         }
+    }
+}
+
+/// The parts of a car shown at `pose`: with its damage, and its shadow if a face lies below.
+fn car_options(pose: &CarPose, body: BodyDamage) -> SceneOptions {
+    SceneOptions {
+        shadow: pose.shadow.is_some(),
+        body: Some(body),
+        ..SceneOptions::default()
     }
 }
 
@@ -596,10 +625,29 @@ impl RaceRenderer {
             self.sky.draw(&mut d3, shot.eye, seconds);
             self.track.draw(
                 &mut d3,
-                |_| true,
+                |kind| kind != LayerKind::Mirror,
                 drawn,
                 open_pod_render::FillMode::Solid,
                 Culling::Frustum(&params.frustum),
+            );
+            // The cars in the mirror faces: also the one a bonnet camera hides, but no ghosts.
+            let poses = (session.humans.iter().enumerate())
+                .map(|(car, _)| (session.car_pose(car), session.body_damage(car)))
+                .chain(session.rival_poses());
+            let cars = self.humans.iter_mut().chain(&mut self.rivals).zip(poses);
+            self.track.draw_mirrors(
+                &mut d3,
+                drawn,
+                open_pod_render::FillMode::Solid,
+                Culling::Frustum(&params.frustum),
+                |d3| {
+                    for (graphics, (pose, body)) in cars {
+                        let at = from_pod_f32(pose.chassis);
+                        for reflection in scene.mirrors.reflections(params.eye, at, drawn) {
+                            graphics.draw_reflected(d3, &pose, body, reflection, params);
+                        }
+                    }
+                },
             );
             for trails in &self.trails {
                 trails.draw_marks(&mut d3);

@@ -278,6 +278,35 @@ fn mirror_faces_leave_the_road_only_in_the_glide_profile() {
     );
 }
 
+/// The 3dfx build's mirror planes: every mirror face of a track lies in the plane of its group.
+#[test]
+fn the_mirror_tracks_have_their_planes() {
+    const PLANES: [(&str, usize); 4] = [("LOON", 7), ("PLANT21", 1), ("SEWER", 3), ("SPIN", 1)];
+
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    for entry in data.tracks(AssetVariant::Voodoo).unwrap() {
+        let track = data.load_track(&entry).unwrap();
+        let planes = |profile| {
+            TrackScene::from_track(&track, profile)
+                .mirrors
+                .plane_count()
+        };
+        let expected = (PLANES.iter()).find(|(id, _)| entry.id.eq_ignore_ascii_case(id));
+
+        assert_eq!(
+            planes(RenderProfile::Glide),
+            expected.map_or(0, |(_, count)| *count),
+            "{}",
+            entry.id
+        );
+        assert_eq!(planes(RenderProfile::Software), 0, "{}", entry.id);
+    }
+}
+
 /// ROAD70's propeller (`Helice.ani`) names the chapter `SEWER`, which ROAD70 lacks: the 3dfx build
 /// draws it flat white. Its restart lies past its last frame, so it plays once and vanishes. Every
 /// other animation of every track loops.

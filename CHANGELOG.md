@@ -34,7 +34,9 @@ new: bug fixes and performance improvements.
 * Split screen is side by side by default.
 * Computer drivers' cars leave skid marks and tyre smoke too, not only the players'.
 * 3dfx and Optimized styles: distant parts of the track no longer pop in at the far plane.
-* The cars' shadows no longer flicker on the road.
+* The cars' shadows flicker less on the road.
+* 3dfx and Optimized styles: mirroring floors and walls reflect the cars (`SEWER`, `PLANT21`,
+  `LOON`, `SPIN`), as in the original's 3dfx version.
 
 ### Performance
 

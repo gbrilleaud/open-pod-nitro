@@ -693,6 +693,23 @@ impl GpuScene {
         }
     }
 
+    /// Draws the car placed by a reflection: its faces, no shadow. A reflection reverses their
+    /// winding, so the front faces are culled. Only the parts `culling` keeps.
+    pub fn draw_reflected(
+        &mut self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        culling: Culling<'_>,
+    ) {
+        use raylib::ffi::rlCullMode::{RL_CULL_FACE_BACK, RL_CULL_FACE_FRONT};
+        self.select(options);
+        set_culled_faces(RL_CULL_FACE_FRONT);
+        for model in self.visible(Pass::Faces, culling) {
+            model.draw(d, FillMode::Solid);
+        }
+        set_culled_faces(RL_CULL_FACE_BACK);
+    }
+
     /// Draws a ghost: its faces blended by `opacity` (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), no shadow.
     /// Only the parts `culling` keeps.
     pub fn draw_ghost(
@@ -798,6 +815,16 @@ impl GpuScene {
     /// The shared atlas texture.
     pub fn atlas(&self) -> &GpuTexture {
         &self.atlas
+    }
+}
+
+/// Culls the front or the back faces, after drawing what is queued.
+fn set_culled_faces(mode: raylib::ffi::rlCullMode) {
+    // SAFETY: these only change GL state; the window exists while a scene is being drawn.
+    #[allow(unsafe_code)]
+    unsafe {
+        raylib::ffi::rlDrawRenderBatchActive();
+        raylib::ffi::rlSetCullFace(mode as i32);
     }
 }
 
