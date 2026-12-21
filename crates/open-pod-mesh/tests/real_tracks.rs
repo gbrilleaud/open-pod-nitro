@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Builds the scene of every shipped track (skipped when the game data is absent).
 
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_formats::track::TrackDirection;
@@ -449,6 +449,41 @@ fn every_object_can_be_relit() {
         }
         for object in &scene.animated_objects {
             relit(&object.lit, &object.mesh);
+        }
+    }
+}
+
+/// The 3dfx styles cut nothing off that the game draws: from anywhere in a sector, every sector it
+/// lists as visible ends within the draw distance.
+#[test]
+fn the_3dfx_draw_distance_reaches_every_visible_sector() {
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    for entry in data.tracks(AssetVariant::Voodoo).unwrap() {
+        let track = data.load_track(&entry).unwrap();
+        let scene = TrackScene::from_track(&track, RenderProfile::Glide);
+        let boxes: Vec<_> = (scene.layers.iter())
+            .filter_map(|l| Some((l.sector, l.mesh.bounds(Mat4::IDENTITY)?)))
+            .collect();
+
+        for (viewed, (lo, hi)) in &boxes {
+            for (_, (other_lo, other_hi)) in boxes.iter().filter(|(s, _)| scene.draws(*viewed, *s))
+            {
+                // The furthest two corners of the boxes.
+                let furthest = (*hi - *other_lo)
+                    .abs()
+                    .max((*other_hi - *lo).abs())
+                    .length();
+                assert!(
+                    furthest <= scene.draw_distance,
+                    "{}: sector {viewed} sees {furthest} far, drawn to {}",
+                    entry.id,
+                    scene.draw_distance
+                );
+            }
         }
     }
 }

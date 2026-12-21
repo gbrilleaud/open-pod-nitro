@@ -278,8 +278,8 @@ pub(crate) fn chrome_variant(car: &open_pod_formats::car::Car) -> AssetVariant {
     }
 }
 
-/// The near clip plane: raylib's 0.01 leaves a 24-bit depth buffer some 8 units coarse at 1200,
-/// where the panorama tracks reach; 0.1, under 1. The original's 1.305 cuts walls the chase camera
+/// The near clip plane: raylib's 0.01 leaves a 24-bit depth buffer some 20 units coarse at 1800,
+/// where the furthest visible sectors end; 0.1, some 2. The original's 1.305 cuts walls the chase camera
 /// passes.
 const NEAR_PLANE: f64 = 0.1;
 

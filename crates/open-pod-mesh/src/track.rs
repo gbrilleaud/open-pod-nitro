@@ -168,6 +168,7 @@ impl TrackScene {
             build_wrong_way_sign(anims, &chapters, &light)
         });
         let animated_faces = build_animated_faces(track, &atlases[0], profile);
+        let size = bounds(&layers).map_or(0.0, |(lo, hi)| lo.distance(hi));
 
         Self {
             atlases,
@@ -177,11 +178,7 @@ impl TrackScene {
             animated_faces,
             wrong_way,
             sky: SkyView::from_track(track),
-            draw_distance: crate::light::draw_distance(
-                profile,
-                &track.world,
-                crate::light::largest_face(track_meshes(track)),
-            ),
+            draw_distance: light::draw_distance(profile, size),
             object_light,
             visibility: track.visibility.clone(),
         }
@@ -199,10 +196,7 @@ impl TrackScene {
 
     /// Axis-aligned bounds of all layers.
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
-        self.layers
-            .iter()
-            .filter_map(|l| l.mesh.bounds(Mat4::IDENTITY))
-            .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
+        bounds(&self.layers)
     }
 
     /// Total triangle count of the layers of one kind.
@@ -599,10 +593,12 @@ fn triangles_first(file: &AnimationFile) -> AnimationFile {
     file
 }
 
-/// The track's faces PODX3DFX drops at its far plane: the sectors' and the decorations'.
-fn track_meshes(track: &Track) -> impl Iterator<Item = &Mesh> {
-    let decorations = track.environment.iter().flat_map(|e| &e.descriptors);
-    (track.route.sectors.iter().map(|s| &s.mesh)).chain(decorations.map(|d| &d.decor.mesh))
+/// Axis-aligned bounds of all layers.
+fn bounds(layers: &[TrackLayer]) -> Option<(Vec3, Vec3)> {
+    layers
+        .iter()
+        .filter_map(|l| l.mesh.bounds(Mat4::IDENTITY))
+        .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
 }
 
 /// The 3dfx build's stand-in for a part without its chapter: flat white faces.
