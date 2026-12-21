@@ -49,11 +49,14 @@ float headlights(vec3 at) {
 /// (the doubled colour) into the α and the grey PODX3DFX gives a vertex, which Glide then
 /// interpolates each on its own: across a face whose vertices lie on both sides of the plain
 /// light, `texel·α + grey` is not the split of the interpolated `s`.
+///
+/// View and projection apply one after the other, here and in the other 3-D shaders: far from the
+/// origin, one combined matrix rounds depth and `w` apart, and the road swallowed the car's shadow.
 pub(crate) const TRACK_VS: &str = r"#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec4 vertexColor;
-uniform mat4 mvp;
+uniform mat4 matProjection;
 uniform mat4 matView;
 uniform mat4 matModel;
 centroid out vec2 fragTexCoord;
@@ -70,7 +73,7 @@ void main() {
     fragGrey = max(2.0 * vertexColor.rgb - 1.0, 0.0);
     fragWorld = world.xyz;
     fragDepth = -(matView * world).z;
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+    gl_Position = matProjection * (matView * world);
 }
 ";
 
@@ -96,7 +99,7 @@ in vec2 vertexTexCoord;
 in vec4 vertexColor;
 in vec3 vertexNormal;
 in vec2 vertexTexCoord2;
-uniform mat4 mvp;
+uniform mat4 matProjection;
 uniform mat4 matView;
 uniform mat4 matModel;
 uniform int glide;
@@ -289,7 +292,7 @@ void main() {
     fragGrey = max(2.0 * color.rgb - 1.0, 0.0);
     fragWorld = world.xyz;
     fragDepth = -(matView * world).z;
-    gl_Position = mvp * position;
+    gl_Position = matProjection * (matView * world);
 }
 ";
 
@@ -372,7 +375,7 @@ pub(crate) const MIRROR_VS: &str = concat!(
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec4 vertexColor;
-uniform mat4 mvp;
+uniform mat4 matProjection;
 uniform mat4 matView;
 uniform mat4 matModel;
 uniform int gameView;
@@ -394,7 +397,7 @@ void main() {
     int vertex = min(int(clamp(light, 0.0, MAX_LIGHT)) >> 1, 8191) & 32640;
     int grey = vertex < 4096 ? vertex >> 6 : ((vertex >> 6) & 63) + 32;
     fragColor = vec4(vec3(float(grey) / 255.0), vertexColor.a);
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+    gl_Position = matProjection * (matView * world);
 }
 "
 );
