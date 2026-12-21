@@ -12,7 +12,7 @@
 //!        Delete  Add  mirror  Back  OK    OK once the list may race
 //! ```
 
-use open_pod_formats::menu::{NO_IMAGE, OptionKind};
+use open_pod_formats::menu::OptionKind;
 use open_pod_formats::track::TrackDirection;
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack};
@@ -20,7 +20,7 @@ use crate::front_end::FrontEnd;
 use crate::function::Function;
 use crate::handlers::tracks::{
     ADD, BACK, BOX_IMAGES, BOXES, CHAMPIONSHIP_BOXES, COVERS, DELETE, EMPTY_BOX, NAMES, NEXT_PAGE,
-    OK, PER_PAGE, PREVIEW, PREVIOUS_PAGE, TITLE,
+    OK, PER_PAGE, PREVIOUS_PAGE,
 };
 use crate::handlers::{Flow, TRACK_BOX};
 use crate::menu_id::MenuId;
@@ -100,11 +100,7 @@ impl FrontEnd {
         self.set_state(ADD, OptionState::Selectable);
         self.set_state(BACK, OptionState::Selectable);
         self.set_state(OK, OptionState::Hidden);
-        self.option_mut(TITLE).label.text = " ".into();
-        // The squeeze draws the preview (`squeeze.rs`).
-        self.option_mut(PREVIEW).kind = OptionKind::Image {
-            images: [NO_IMAGE; 3],
-        };
+        self.init_track_preview();
         self.show_mirror_button();
 
         // The races go *(port: the next added track forward; the original keeps the mask's bit 0)*.

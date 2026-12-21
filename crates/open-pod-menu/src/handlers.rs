@@ -732,12 +732,7 @@ impl FrontEnd {
         self.checked = None;
         self.set_state(tracks::BACK, OptionState::Selectable);
         self.set_state(tracks::OK, OptionState::Selectable);
-        self.option_mut(tracks::TITLE).label.text = " ".into();
-        // The squeeze draws the preview (`squeeze.rs`).
-        self.option_mut(tracks::PREVIEW).kind = OptionKind::Image {
-            images: [NO_IMAGE; 3],
-        };
-
+        self.init_track_preview();
         self.show_mirror_button();
 
         let count = self.catalog.tracks.len();
@@ -746,6 +741,17 @@ impl FrontEnd {
         self.select_track(self.track);
         let last = (count - self.page).min(tracks::PER_PAGE) - 1;
         self.option_mut(tracks::OK).links.up = tracks::BOXES[last] as i16;
+    }
+
+    /// The track's name and image only show; the squeeze draws the image (`squeeze.rs`).
+    pub(crate) fn init_track_preview(&mut self) {
+        self.option_mut(tracks::TITLE).label.text = " ".into();
+        self.option_mut(tracks::PREVIEW).kind = OptionKind::Image {
+            images: [NO_IMAGE; 3],
+        };
+        for option in [tracks::TITLE, tracks::PREVIEW] {
+            self.set_state(option, OptionState::Shown);
+        }
     }
 
     /// The mirror button: with the difficulty's mirrored tracks open it shows, and ADD and Back
@@ -980,6 +986,8 @@ impl FrontEnd {
             );
         }
         self.show_chooser();
+        // The image only shows.
+        self.set_state(cars::IMAGE, OptionState::Disabled);
         // The car swap, which the game shows only with `Configuration`.
         self.set_state(cars::SWAP, OptionState::Selectable);
         self.set_state(cars::GO, OptionState::Selectable);

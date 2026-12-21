@@ -128,6 +128,7 @@ pub(crate) mod tests {
     use crate::choice::{CarChoice, Catalog, Intro, Settings, SoundSettings, Start, TrackChoice};
     use crate::front_end::MenuInput;
     use crate::function::Function;
+    use crate::handlers;
     use crate::setups::SlotMode;
 
     const ARROWS: [Action; 4] = [Action::Up, Action::Down, Action::Left, Action::Right];
@@ -286,10 +287,43 @@ pub(crate) mod tests {
                 missing.push((name, unreached));
             }
         }
-        // As in the original, the links lead to neither the track names (they link only
-        // among themselves: the mouse picks them) nor the track's or the car's image.
-        let names = (29..=40).chain([42]).chain(47..=50).collect();
-        assert_eq!(missing, [("tracks", names), ("cars", vec![6])]);
+        // As in the original, the links do not lead to the track names (they link only among
+        // themselves): the mouse picks them.
+        let names = (29..=40).chain(47..=50).collect();
+        assert_eq!(missing, [("tracks", names)]);
+    }
+
+    /// The track's and the car's image only show: the mouse on them leaves the focus, as no link
+    /// leads away from them.
+    #[test]
+    fn the_mouse_does_not_focus_the_previews() {
+        let Some(mut fe) = front_end() else {
+            return;
+        };
+        let screens: [(Screen, usize); 3] = [
+            (
+                ("a custom championship's tracks", |fe| {
+                    fe.enter(MenuId::RaceMode);
+                    fe.run(Function::ChampionshipCustom);
+                    fe.enter(MenuId::Tracks);
+                }),
+                handlers::tracks::PREVIEW,
+            ),
+            (("cars", |fe| fe.enter(MenuId::Cars)), handlers::cars::IMAGE),
+            (
+                ("tracks", |fe| {
+                    fe.run(Function::SingleRace);
+                    fe.enter(MenuId::Tracks);
+                }),
+                handlers::tracks::PREVIEW,
+            ),
+        ];
+        for ((name, open), preview) in screens {
+            open(&mut fe);
+            let focus = fe.focus;
+            click(&mut fe, preview);
+            assert_eq!(fe.focus, focus, "{name}");
+        }
     }
 
     fn press(fe: &mut FrontEnd, action: Action) {

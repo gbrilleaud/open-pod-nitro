@@ -24,6 +24,7 @@ new: bug fixes and performance improvements.
 
 * A name typed into an empty setup slot replaces the "...".
 * Championship: going back from the next track to the standings no longer counts a race too many.
+* The mouse no longer highlights the track and car previews, where keys and gamepad got stuck.
 * `settings.toml`: `championship_saves = "every_race"` offers Save after every race of a simple
   or custom championship, not only after races 4, 8 and 12.
 
