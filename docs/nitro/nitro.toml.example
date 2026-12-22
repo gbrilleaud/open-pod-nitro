@@ -274,3 +274,5 @@ impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) 
 [render]
 engine = "opengl"             # "vulkan" : open-pod-vulkan, le moteur wgpu
 opengl = "3.3"                # "4.3" : open-pod-gl43, les ombres des lampes (pas sur macOS)
+hardware_rays = false         # en Vulkan : true confie les ombres des lampes aux unités de lancer
+                              #   de rayons de la carte graphique, si elle en a (expérimental)

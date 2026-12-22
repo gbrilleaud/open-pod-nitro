@@ -97,10 +97,44 @@ mod vulkan_tests {
 
     use crate::{bloom, dynamic_sky, gpu, pack_sky, rt, sky, sprite, track};
 
+    /// What `raylib::rays::want` says holds for the whole program: one test at a time.
+    static WANTED: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Every shader pair of the crate translates, passes naga's validation, and makes a
-    /// pipeline wgpu accepts, vertices and bindings included.
+    /// pipeline wgpu accepts, vertices and bindings included; the traced ones with the card's
+    /// ray tracing too.
     #[test]
     fn the_shaders_make_pipelines() {
+        draw_with_every_shader(raylib::init_checking, false, true);
+        // wgpu builds no scene on its checking adapter: these draws are not sent.
+        draw_with_every_shader(raylib::init_checking, true, false);
+    }
+
+    /// The same on the graphics card, the draws sent, with and without a scene of rays:
+    /// `cargo test -p open-pod-render-wgpu -- --ignored`.
+    #[test]
+    #[ignore = "needs a graphics card with ray tracing"]
+    fn the_card_draws_with_every_shader() {
+        let unseen = || raylib::init_unseen(64, 48);
+        draw_with_every_shader(unseen, false, true);
+        draw_with_every_shader(unseen, true, true);
+    }
+
+    /// What the card's `shadowRay` (`open-pod-raylib-wgpu`'s `glsl.rs`) takes for granted.
+    #[test]
+    fn the_shadow_rays_are_those_of_the_card() {
+        let (_, traced) = rt::track_shader_sources(track::TRACK_VS, track::TRACK_FS);
+        assert!(traced.contains("float shadowRay(vec3 from, vec3 to) {"));
+        assert!(traced.contains("const float LAMP_CLEARANCE = 0.3;"));
+        assert!(traced.contains("return t > 1e-4 && t < tMax;"));
+    }
+
+    /// A wgpu error fails the test, in the builds with debug assertions.
+    fn draw_with_every_shader(
+        open: impl FnOnce() -> (RaylibHandle, RaylibThread),
+        hardware_rays: bool,
+        send: bool,
+    ) {
         let plain = track::TRACK_VS;
         let relief = track::track_relief_shaders();
         let traced = rt::track_shader_sources(plain, track::TRACK_FS);
@@ -127,12 +161,27 @@ mod vulkan_tests {
             (None, bloom::UP_FS),
             (None, bloom::COMPOSITE_FS),
         ];
-        let (mut rl, thread) = raylib::init_checking();
+        let _alone = WANTED.lock();
+        raylib::rays::want(hardware_rays);
+        let (mut rl, thread) = open();
+        let corners = [glam::Vec3::ZERO, glam::Vec3::X, glam::Vec3::Y];
+        let scene = raylib::rays::Scene::new(&[corners]);
+        assert_eq!(scene.is_some(), hardware_rays);
         for (vertex, fragment) in pairs {
             let mut shader = rl.load_shader_from_memory(&thread, vertex, Some(fragment));
             let mut d = rl.begin_drawing(&thread);
-            let mut d = d.begin_shader_mode(&mut shader);
-            d.draw_rectangle(0, 0, 8, 8, Color::WHITE);
+            let quad = |d: &mut RaylibDrawHandle<'_>, shader: &mut Shader| {
+                (d.begin_shader_mode(shader)).draw_rectangle(0, 0, 8, 8, Color::WHITE);
+            };
+            quad(&mut d, &mut shader);
+            // The first shader's first draw finds no scene bound, the others this one.
+            if let Some(scene) = &scene {
+                scene.bind();
+                quad(&mut d, &mut shader);
+            }
+            if !send {
+                std::mem::forget(d);
+            }
         }
     }
 }

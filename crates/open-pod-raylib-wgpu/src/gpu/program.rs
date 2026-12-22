@@ -13,6 +13,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use super::frame::BatchVertex;
 use super::{COLOR, DEPTH, Gpu};
 use crate::glsl::{self, ATTRIBUTES};
+use crate::rays::SCENE_BINDING;
 
 /// The textures raylib binds from a material's maps, or a batch's texture for the first, by
 /// map (albedo, metalness, normal).
@@ -119,7 +120,14 @@ impl Gpu {
         let compiled = if let Some(known) = known {
             known
         } else {
-            let source = glsl::translate(vertex, fragment)?;
+            let source = match glsl::translate(vertex, fragment, self.hardware_rays) {
+                Err(error) if self.hardware_rays => {
+                    log::warn!("a shader without the card's ray tracing: {error}");
+                    debug_assert!(false, "{error}");
+                    glsl::translate(vertex, fragment, false)?
+                }
+                read => read?,
+            };
             let compiled = Compiled::new(&self.device, hash, source);
             self.compiled.push(compiled);
             self.compiled.len() - 1
@@ -242,7 +250,7 @@ impl Compiled {
             .collect();
         let textures = (!pictures.is_empty()).then(|| group("textures", &pictures));
 
-        let storage: Vec<_> = (source.buffers.iter())
+        let mut storage: Vec<_> = (source.buffers.iter())
             .map(|&binding| {
                 let ty = wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -252,6 +260,12 @@ impl Compiled {
                 entry(binding, wgpu::ShaderStages::FRAGMENT, ty)
             })
             .collect();
+        if source.hardware_rays {
+            let ty = wgpu::BindingType::AccelerationStructure {
+                vertex_return: false,
+            };
+            storage.push(entry(SCENE_BINDING, wgpu::ShaderStages::FRAGMENT, ty));
+        }
         let buffers = (!storage.is_empty()).then(|| group("buffers", &storage));
 
         let mut groups = vec![Some(&uniforms), textures.as_ref(), buffers.as_ref()];

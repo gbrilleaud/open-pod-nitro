@@ -135,6 +135,9 @@ mod gl43 {
     pub(super) struct Buffers {
         nodes: u32,
         triangles: u32,
+        /// The same triangles for the card's own ray tracing (`[render] hardware_rays`).
+        #[cfg(feature = "nitro-vulkan")]
+        scene: Option<raylib::rays::Scene>,
     }
 
     impl Buffers {
@@ -171,6 +174,8 @@ mod gl43 {
             let buffers = Self {
                 nodes: nodes_id,
                 triangles: tris_id,
+                #[cfg(feature = "nitro-vulkan")]
+                scene: raylib::rays::Scene::new(&triangles),
             };
             if nodes_id == 0 || tris_id == 0 {
                 log::warn!("Nitro: no shader storage buffer for the track's BVH: no shadows");
@@ -188,6 +193,10 @@ mod gl43 {
         }
 
         pub(super) fn bind(&self) {
+            #[cfg(feature = "nitro-vulkan")]
+            if let Some(scene) = &self.scene {
+                scene.bind();
+            }
             // SAFETY: binds buffers this owns; the window exists while a scene is drawn.
             #[allow(unsafe_code)]
             unsafe {

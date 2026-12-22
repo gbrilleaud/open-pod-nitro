@@ -18,6 +18,7 @@
 pub(crate) mod frame;
 pub(crate) mod present;
 pub(crate) mod program;
+mod scene;
 
 use std::collections::HashMap;
 
@@ -120,6 +121,7 @@ enum Dead {
     Mesh(u32),
     Program(u32),
     Buffer(u32),
+    Scene(u32),
 }
 
 pub(crate) struct Gpu {
@@ -133,6 +135,8 @@ pub(crate) struct Gpu {
     pub(crate) programs: Vec<Option<Program>>,
     pub(crate) compiled: Vec<Compiled>,
     pub(crate) buffers: Vec<Option<wgpu::Buffer>>,
+    /// What rays are traced through; the first, made when needed, is empty.
+    scenes: Vec<Option<wgpu::Tlas>>,
     samplers: HashMap<Sampling, wgpu::Sampler>,
     halving: Option<Halving>,
     pub(crate) window: present::WindowTargets,
@@ -145,6 +149,8 @@ pub(crate) struct Gpu {
     pub(crate) defaults: wgpu::Buffer,
     /// Features the adapter may lack.
     pub(crate) wireframe: bool,
+    /// The card traces the rays ([`crate::rays`]).
+    pub(crate) hardware_rays: bool,
 }
 
 /// The default of each attribute: texture coordinate (0, 0), normal (0, 0, 1), colour white;
@@ -158,14 +164,38 @@ impl Gpu {
         samples: u32,
         size: (u32, u32),
     ) -> Result<Self, wgpu::RequestDeviceError> {
-        let wanted = wgpu::Features::POLYGON_MODE_LINE;
+        let mut wanted = wgpu::Features::POLYGON_MODE_LINE;
+        if crate::rays::wanted() {
+            wanted |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
+        }
         let features = adapter.features() & wanted;
+        let hardware_rays = features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        if crate::rays::wanted() {
+            let has = if hardware_rays {
+                "on"
+            } else {
+                "not on this card"
+            };
+            log::info!("hardware ray tracing: {has}");
+        }
+        let experimental_features = if hardware_rays {
+            // SAFETY: the player asked for it knowing wgpu calls it experimental
+            // (`[render] hardware_rays`); the shaders ask one kind of query, of scenes built
+            // before.
+            #[allow(unsafe_code)]
+            unsafe {
+                wgpu::ExperimentalFeatures::enabled()
+            }
+        } else {
+            wgpu::ExperimentalFeatures::disabled()
+        };
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("open-pod"),
                 required_features: features,
                 // The adapter's own: HD atlases and the track's BVH are large.
                 required_limits: adapter.limits(),
+                experimental_features,
                 ..Default::default()
             }))?;
         // A mistake of ours in one draw is a missing draw and a line in the log, not a crash.
@@ -192,6 +222,7 @@ impl Gpu {
             programs: vec![None],
             compiled: Vec::new(),
             buffers: vec![None],
+            scenes: vec![None],
             samplers: HashMap::new(),
             halving: None,
             window,
@@ -201,6 +232,7 @@ impl Gpu {
             waiting_bytes: 0,
             defaults,
             wireframe: features.contains(wgpu::Features::POLYGON_MODE_LINE),
+            hardware_rays,
             device,
             queue,
         };
@@ -523,6 +555,10 @@ impl Gpu {
                 Dead::Program(id) => self.programs[id as usize] = None,
                 Dead::Buffer(id) => {
                     self.buffers[id as usize] = None;
+                    self.frame.forget_buffer(id);
+                }
+                Dead::Scene(id) => {
+                    self.scenes[id as usize] = None;
                     self.frame.forget_buffer(id);
                 }
             }

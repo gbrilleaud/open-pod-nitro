@@ -13,7 +13,7 @@ bytemuck.workspace = true
 cpal = "0.18"
 glam.workspace = true
 log.workspace = true
-naga = { version = "31", features = ["glsl-in", "wgsl-in", "wgsl-out"] }
+naga = { version = "31", features = ["glsl-in", "wgsl-in"] }
 png.workspace = true
 pollster.workspace = true
 thiserror.workspace = true

@@ -49,8 +49,8 @@ fn a_white_square_glows() {
     }
     let image = rl.load_image_from_screen(&thread);
     // Inside the square, then further and further from it.
-    let glow = [-8, 2, 8, 16, 32, 64, 128]
-        .map(|away| image.get_color(SQUARE[0] - away, HEIGHT / 2).g);
+    let glow =
+        [-8, 2, 8, 16, 32, 64, 128].map(|away| image.get_color(SQUARE[0] - away, HEIGHT / 2).g);
     // As raylib draws it on an RTX 5070; another card may round otherwise.
     let expected = [255, 33, 21, 13, 7, 3, 1];
     let near = |(got, wanted): (&u8, &u8)| got.abs_diff(*wanted) <= 2;

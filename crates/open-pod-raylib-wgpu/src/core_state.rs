@@ -123,7 +123,8 @@ pub(crate) struct Rl {
     scissor: Option<[u32; 4]>,
     /// The framebuffers a blit reads and writes.
     pub(crate) framebuffers: [u32; 2],
-    pub(crate) buffers: [u32; 2],
+    /// The storage buffers and the ray scene bound, by binding.
+    pub(crate) buffers: [u32; 3],
     batch: Vec<BatchVertex>,
     runs: Vec<Run>,
     texture: u32,
@@ -162,7 +163,7 @@ impl Rl {
             viewport: [0; 4],
             scissor: None,
             framebuffers: [0; 2],
-            buffers: [0; 2],
+            buffers: [0; 3],
             batch: Vec::new(),
             runs: vec![FIRST_RUN],
             texture: WHITE,

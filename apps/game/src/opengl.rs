@@ -130,6 +130,8 @@ pub(crate) fn hand_over(save_dir: Option<&Path>) {
         }
         None => RenderSettings::default(),
     };
+    #[cfg(feature = "nitro-vulkan")]
+    raylib::rays::want(asked.hardware_rays);
     let handed_over = env::var_os(HANDED_OVER).is_some();
     for other in others(asked, BUILT, handed_over) {
         let name = format!("{}{}", other.program(), env::consts::EXE_SUFFIX);
@@ -246,7 +248,11 @@ mod tests {
     const GL43: Api = Api::Gl(OpenGl::V4_3);
 
     fn asked(engine: Engine, opengl: OpenGl) -> RenderSettings {
-        RenderSettings { engine, opengl }
+        RenderSettings {
+            engine,
+            opengl,
+            ..RenderSettings::default()
+        }
     }
 
     /// Every wish the file can hold.

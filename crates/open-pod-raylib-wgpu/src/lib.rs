@@ -34,6 +34,7 @@ mod glsl;
 mod gpu;
 mod image;
 mod keys;
+pub mod rays;
 mod resources;
 mod shapes;
 mod types;

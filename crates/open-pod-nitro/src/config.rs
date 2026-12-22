@@ -78,6 +78,7 @@
 //!                              # back to what `opengl` says without it
 //! opengl = "3.3"               # "4.3": the OpenGL 4.3 build, open-pod-gl43 beside open-pod,
 //!                              # with the placed lights' shadows; back to 3.3 without it
+//! hardware_rays = false        # Vulkan: those shadows by the card's own ray tracing
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -166,6 +167,9 @@ pub struct RenderSettings {
     pub engine: Engine,
     /// The OpenGL asked for, with that engine or for want of the other.
     pub opengl: OpenGl,
+    /// Vulkan: the placed lights' shadows (`[lighting] shadows`) traced by the graphics card's
+    /// ray tracing instead of the shader, if it has any. Off: wgpu calls it experimental.
+    pub hardware_rays: bool,
 }
 
 /// What draws the game, `"opengl"` or `"vulkan"` in the file.
@@ -1096,6 +1100,7 @@ mod tests {
             render: RenderSettings {
                 engine: Engine::Vulkan,
                 opengl: OpenGl::V4_3,
+                hardware_rays: true,
             },
             ..NitroConfig::default()
         };
@@ -1118,6 +1123,7 @@ mod tests {
         );
         let render = read("[render]\nengine = \"opengl\"\n").unwrap();
         assert_eq!(render, RenderSettings::default());
+        assert!(!render.hardware_rays);
         for bad in ["\"Vulkan\"", "\"wgpu\"", "4.3", "true"] {
             assert!(
                 read(&format!("[render]\nengine = {bad}\n")).is_err(),

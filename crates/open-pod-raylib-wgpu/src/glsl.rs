@@ -17,6 +17,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use naga::{Expression, TypeInner};
+
 /// raylib's vertex attributes, by their place in a vertex.
 pub(crate) const ATTRIBUTES: [&str; 4] = [
     "vertexPosition",
@@ -71,13 +73,15 @@ pub(crate) struct Program {
     pub(crate) samplers: Vec<String>,
     /// The storage buffers' bindings in set 2.
     pub(crate) buffers: Vec<u32>,
+    /// The fragment shader asks the card for its shadows ([`crate::rays`]).
+    pub(crate) hardware_rays: bool,
     /// The vertex attributes it reads, by [`ATTRIBUTES`]' index.
     pub(crate) attributes: Vec<usize>,
 }
 
 /// Compiles a vertex and a fragment shader; the error names the stage and the line of its
-/// rewritten source.
-pub(crate) fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
+/// rewritten source. With `rays`, a fragment shader's `shadowRay` asks the card.
+pub(crate) fn translate(vertex: &str, fragment: &str, rays: bool) -> Result<Program, String> {
     let stages = [Stage::read(vertex)?, Stage::read(fragment)?];
 
     // Uniforms and samplers are the program's: one of each name for both stages.
@@ -124,9 +128,15 @@ pub(crate) fn translate(vertex: &str, fragment: &str) -> Result<Program, String>
         .into_iter()
         .collect();
     buffers.sort_unstable();
+    let hardware_rays = rays && fragment.contains("float shadowRay(");
+    let mut fragment = compile(&fragment, naga::ShaderStage::Fragment)?;
+    if hardware_rays {
+        trace_in_hardware(&mut fragment)?;
+    }
     Ok(Program {
         vertex: compile(&vertex, naga::ShaderStage::Vertex)?,
-        fragment: compile(&fragment, naga::ShaderStage::Fragment)?,
+        fragment,
+        hardware_rays,
         uniforms,
         uniform_size,
         samplers,
@@ -144,6 +154,86 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<naga::Module, Strin
         .map_err(|errors| format!("{stage:?} shader: {}", errors.emit_to_string(source)))?;
     validate(&module).map_err(|error| format!("{stage:?} shader: {error}"))?;
     Ok(module)
+}
+
+/// `shadowRay` (`open-pod-render`'s `placed_lamps_glsl`) by the card's ray tracing: the same
+/// ray, from as far to as far, stopped by the same triangles from both their sides.
+const SHADOW_RAY: &str = "enable wgpu_ray_query;
+@group(2) @binding(2)
+var rays_scene: acceleration_structure;
+fn shadowRay(ray_from: vec3<f32>, ray_to: vec3<f32>) -> f32 {
+    let way = ray_to - ray_from;
+    let len = length(way);
+    let far = len - 0.3;
+    if far <= 1e-4 {
+        return 1.0;
+    }
+    var query: ray_query;
+    let flags = RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_TERMINATE_ON_FIRST_HIT;
+    rayQueryInitialize(&query, rays_scene, RayDesc(flags, 0xFFu, 1e-4, far, ray_from, way / len));
+    while rayQueryProceed(&query) {}
+    let hit = rayQueryGetCommittedIntersection(&query);
+    return select(0.0, 1.0, hit.kind == RAY_QUERY_INTERSECTION_NONE);
+}
+";
+
+/// Puts [`SHADOW_RAY`] in the place of the fragment shader's own `shadowRay`. naga reads no ray
+/// query in GLSL: the function comes from a WGSL module, with the types and the scene it needs.
+fn trace_in_hardware(module: &mut naga::Module) -> Result<(), String> {
+    let card = naga::front::wgsl::parse_str(SHADOW_RAY)
+        .map_err(|error| error.emit_to_string(SHADOW_RAY))?;
+    let span = naga::Span::default();
+
+    let mut types = HashMap::new();
+    for (known, ty) in card.types.iter() {
+        let mut ty = ty.clone();
+        match &mut ty.inner {
+            TypeInner::Struct { members, .. } => {
+                for member in members {
+                    member.ty = types[&member.ty];
+                }
+            }
+            TypeInner::Pointer { base, .. } | TypeInner::Array { base, .. } => {
+                *base = types[&*base];
+            }
+            _ => {}
+        }
+        types.insert(known, module.types.insert(ty, span));
+    }
+    let special = |ty: Option<naga::Handle<naga::Type>>| ty.map(|ty| types[&ty]);
+    module.special_types.ray_desc = special(card.special_types.ray_desc);
+    module.special_types.ray_intersection = special(card.special_types.ray_intersection);
+    let mut globals = HashMap::new();
+    for (known, global) in card.global_variables.iter() {
+        let mut global = global.clone();
+        global.ty = types[&global.ty];
+        globals.insert(known, module.global_variables.append(global, span));
+    }
+
+    let (_, function) = card.functions.iter().next().ok_or("no function")?;
+    let mut function = function.clone();
+    for argument in &mut function.arguments {
+        argument.ty = types[&argument.ty];
+    }
+    if let Some(result) = &mut function.result {
+        result.ty = types[&result.ty];
+    }
+    for (_, local) in function.local_variables.iter_mut() {
+        local.ty = types[&local.ty];
+    }
+    for (_, expression) in function.expressions.iter_mut() {
+        match expression {
+            Expression::Compose { ty, .. } | Expression::ZeroValue(ty) => *ty = types[&*ty],
+            Expression::GlobalVariable(global) => *global = globals[&*global],
+            _ => {}
+        }
+    }
+    let own = (module.functions.iter())
+        .find(|(_, own)| own.name == function.name)
+        .map(|(own, _)| own)
+        .ok_or("no shadowRay in it")?;
+    module.functions[own] = function;
+    validate(module)
 }
 
 /// Whether wgpu will take the module, as far as naga can tell without a device.

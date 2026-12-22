@@ -15,6 +15,7 @@ use std::ops::Range;
 use super::program::{Geometry, State};
 use super::{DEFAULTS, DEPTH, Gpu, Stream, UNBOUND, WINDOW, extent};
 use crate::glsl::{ATTRIBUTES, DrawUniforms};
+use crate::rays::SCENE_BINDING;
 
 /// A vertex of raylib's immediate mode.
 #[repr(C)]
@@ -77,8 +78,8 @@ pub(crate) struct Setup {
     /// From the target's lower left corner: x, y, width, height.
     pub(crate) viewport: [f32; 4],
     pub(crate) scissor: Option<[u32; 4]>,
-    /// The storage buffers bound, by binding.
-    pub(crate) buffers: [u32; 2],
+    /// The storage buffers and the ray scene bound, by binding.
+    pub(crate) buffers: [u32; 3],
 }
 
 /// A buffer rewritten for each submit, growing to the most a frame needed.
@@ -140,7 +141,7 @@ pub(crate) struct Frame {
     /// Uniform groups by compiled program, made anew when the arena is.
     uniform_groups: HashMap<u32, wgpu::BindGroup>,
     texture_groups: Groups<Vec<(u32, u32)>>,
-    buffer_groups: Groups<[u32; 2]>,
+    buffer_groups: Groups<[u32; 3]>,
     /// The distance between dynamic uniform offsets.
     align: usize,
 }
@@ -430,7 +431,7 @@ impl Gpu {
 
     /// The bind group of a program's storage buffers; the defaults' where none is bound, which
     /// a program must not read then.
-    fn buffer_group(&mut self, compiled: usize, bound: [u32; 2]) -> Option<u32> {
+    fn buffer_group(&mut self, compiled: usize, bound: [u32; 3]) -> Option<u32> {
         let layout = self.compiled[compiled].buffers.clone()?;
         let key = (compiled as u32, bound);
         if let Some(&known) = self.frame.buffer_groups.by_key.get(&key) {
@@ -442,7 +443,9 @@ impl Gpu {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        let entries: Vec<_> = (self.compiled[compiled].source.buffers.iter())
+        let scene = (self.compiled[compiled].source.hardware_rays)
+            .then(|| self.scene_or_empty(bound[SCENE_BINDING as usize]));
+        let mut entries: Vec<_> = (self.compiled[compiled].source.buffers.iter())
             .map(|&binding| {
                 let buffer = (bound.get(binding as usize))
                     .and_then(|&id| self.buffers.get(id as usize)?.as_ref())
@@ -453,6 +456,12 @@ impl Gpu {
                 }
             })
             .collect();
+        if let Some(scene) = &scene {
+            entries.push(wgpu::BindGroupEntry {
+                binding: SCENE_BINDING,
+                resource: scene.as_binding(),
+            });
+        }
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &layout,
