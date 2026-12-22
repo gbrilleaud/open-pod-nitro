@@ -406,7 +406,7 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
   [render]    moteur       : engine ("opengl" ou "vulkan"), opengl ("3.3" ou
-                             "4.3"), chapitre 6 bis
+                             "4.3"), hardware_rays, chapitre 6 bis
 
 [boost], [textures], [lighting], [bloom], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
@@ -438,6 +438,9 @@ SAVES\nitro.toml :
   [render]
   engine = "vulkan"       Vulkan ; "opengl" (par défaut) : OpenGL
   opengl = "4.3"          OpenGL 4.3 ; "3.3" (par défaut) : OpenGL 3.3
+  hardware_rays = true    en Vulkan, expérimental : les ombres des lampes par
+                          les unités de lancer de rayons de la carte, si elle
+                          en a ; même image. false (par défaut) : par calcul
 
 open-pod.exe passe alors la main à l'autre programme, avec les mêmes options
 et le même dossier, et attend qu'il se ferme (deux open-pod dans le
