@@ -395,6 +395,7 @@ impl Window {
             Some(_) => None,
             None => Some(Fullscreen::Borderless(self.handle.current_monitor())),
         };
+        keep_screen_on(next.is_some());
         self.handle.set_fullscreen(next);
         self.pump(Duration::ZERO);
         self.refresh_size();
@@ -454,6 +455,33 @@ pub(crate) fn instance() -> wgpu::Instance {
         backends: backends(),
         ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
     })
+}
+
+/// Keeps the screen from going dark in full screen, as GLFW does: a race driven with a pad
+/// touches neither keyboard nor mouse. Windows only (GLFW: X11 and macOS too).
+fn keep_screen_on(on: bool) {
+    #[cfg(windows)]
+    {
+        const ES_CONTINUOUS: u32 = 0x8000_0000;
+        const ES_DISPLAY_REQUIRED: u32 = 2;
+        #[allow(unsafe_code)]
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn SetThreadExecutionState(flags: u32) -> u32;
+        }
+        let flags = if on {
+            ES_CONTINUOUS | ES_DISPLAY_REQUIRED
+        } else {
+            ES_CONTINUOUS
+        };
+        // SAFETY: takes flags alone; it lasts as long as this thread, the window's.
+        #[allow(unsafe_code)]
+        unsafe {
+            SetThreadExecutionState(flags);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = on;
 }
 
 fn open_gpu(window: &Arc<winit::window::Window>, samples: u32) -> Result<(Gpu, Screen), String> {
