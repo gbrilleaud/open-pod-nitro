@@ -234,7 +234,7 @@ impl GpuModel {
 /// Fragment shader of car shadows. PODX3DFX darkens every face by `screen · 127/255`. PODMMX
 /// stipples the marked faces in a checkerboard, and draws the rest solid in their doubled vertex
 /// colour.
-const SHADOW_FS: &str = r"#version 330
+pub(crate) const SHADOW_FS: &str = r"#version 330
 in vec4 fragColor;
 uniform int glide;
 out vec4 finalColor;
@@ -299,7 +299,7 @@ impl GpuSkidMarks {
 }
 
 /// Fragment shader of tyre smoke: white, what the vertex alpha lets through.
-const SMOKE_FS: &str = r"#version 330
+pub(crate) const SMOKE_FS: &str = r"#version 330
 in vec4 fragColor;
 out vec4 finalColor;
 void main() {

@@ -28,7 +28,7 @@ void main() {
 /// The sky plane (`open_pod_mesh::sky::SkyPlane`), mapped per pixel. Drawn on a box around the eye: each
 /// view ray is intersected with the plane here, so the plane has no far limit, as in the game.
 /// Renderer axes: POD (x, y) = (x, −z).
-const PLANE_FS: &str = r"#version 330
+pub(crate) const PLANE_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;
 uniform vec3 eye;
@@ -128,7 +128,7 @@ void main() {
 /// Open-Pod Nitro: `smoothBand` filters it and redraws its skyline where the filtered alpha crosses
 /// one half, a pixel wide, so the edge of the colour-0 holes runs smooth rather than in blocks;
 /// without, it is drawn exactly as before.
-const PANORAMA_FS: &str = r"#version 330
+pub(crate) const PANORAMA_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;
 uniform vec3 eye;
@@ -211,7 +211,7 @@ void main() {
 /// colours premultiplied by its alpha: trilinear with mipmaps, its alpha blended over the sky.
 /// The mip level comes from the continuous position along the horizon, so the seam where it
 /// wraps has none of the coarse level a plain `texture()` would take there.
-const PANORAMA_HD_FS: &str = r"#version 330
+pub(crate) const PANORAMA_HD_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;
 uniform vec3 eye;

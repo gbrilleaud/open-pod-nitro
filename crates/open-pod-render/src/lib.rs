@@ -89,3 +89,50 @@ mod tests {
         }
     }
 }
+
+/// Open-Pod Nitro: the build on wgpu.
+#[cfg(all(test, feature = "nitro-vulkan"))]
+mod vulkan_tests {
+    use raylib::prelude::*;
+
+    use crate::{bloom, dynamic_sky, gpu, pack_sky, rt, sky, sprite, track};
+
+    /// Every shader pair of the crate translates, passes naga's validation, and makes a
+    /// pipeline wgpu accepts, vertices and bindings included.
+    #[test]
+    fn the_shaders_make_pipelines() {
+        let plain = track::TRACK_VS;
+        let relief = track::track_relief_shaders();
+        let traced = rt::track_shader_sources(plain, track::TRACK_FS);
+        let traced_relief = rt::track_shader_sources(&relief.0, &relief.1);
+        let pairs = [
+            (Some(plain), track::TRACK_FS),
+            (Some(&relief.0), &relief.1),
+            (Some(&traced.0), &traced.1),
+            (Some(&traced_relief.0), &traced_relief.1),
+            (Some(plain), track::SIGN_FS),
+            (Some(plain), gpu::SHADOW_FS),
+            (Some(plain), gpu::SMOKE_FS),
+            (Some(plain), gpu::GHOST_FS),
+            (Some(track::MIRROR_VS), track::MIRROR_FS),
+            (Some(sky::SKY_VS), sky::PLANE_FS),
+            (Some(sky::SKY_VS), sky::PANORAMA_FS),
+            (Some(sky::SKY_VS), sky::PANORAMA_HD_FS),
+            (Some(sky::SKY_VS), pack_sky::PACK_SKY_FS),
+            (Some(sky::SKY_VS), dynamic_sky::DYNAMIC_SKY_FS),
+            (Some(sprite::SPRITE_VS), sprite::SPRITE_FS),
+            (Some(sprite::SPRITE_VS), sky::GLIDE_FLARE_FS),
+            (None, bloom::PREFILTER_FS),
+            (None, bloom::DOWN_FS),
+            (None, bloom::UP_FS),
+            (None, bloom::COMPOSITE_FS),
+        ];
+        let (mut rl, thread) = raylib::init_checking();
+        for (vertex, fragment) in pairs {
+            let mut shader = rl.load_shader_from_memory(&thread, vertex, Some(fragment));
+            let mut d = rl.begin_drawing(&thread);
+            let mut d = d.begin_shader_mode(&mut shader);
+            d.draw_rectangle(0, 0, 8, 8, Color::WHITE);
+        }
+    }
+}

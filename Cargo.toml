@@ -64,6 +64,9 @@ toml = "1"
 [workspace.lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"
+# Open-Pod Nitro: `nitro-vulkan` is a feature of the crates that compile the same sources on
+# wgpu (docs/nitro/vulkan.md), unknown to the ones the sources are in.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("nitro-vulkan"))'] }
 rust_2018_idioms = { level = "warn", priority = -1 }
 unreachable_pub = "warn"
 

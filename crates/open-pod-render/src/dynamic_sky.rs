@@ -96,7 +96,7 @@ pub struct SkyMoment {
 /// What the game gives for the events, from the race's render clock in seconds.
 pub type MomentAt = Box<dyn FnMut(f32) -> SkyMoment>;
 
-const DYNAMIC_SKY_FS: &str = r"#version 330
+pub(crate) const DYNAMIC_SKY_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform vec3 eye;
 uniform float cloudTime;
