@@ -20,6 +20,9 @@ use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
 
 /// How long to leave the system before opening a device again.
 const RETRY: Duration = Duration::from_millis(500);
+/// How loud raylib plays a stream panned to the centre: `x * (3 - x * x) / 2` at a half, its
+/// pan law (`MixAudioFrames`).
+const CENTRE: f32 = 0.6875;
 
 /// raylib's handle; the stream itself is the module's, the game having only one.
 #[derive(Clone, Copy, Debug)]
@@ -125,7 +128,7 @@ fn stream<T: SizedSample + FromSample<f32>>(
         move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
             let mut queue = lock(&queue);
             for frame in out.chunks_mut(channels) {
-                write_frame(frame, queue.next(rate));
+                write_frame(frame, queue.next(rate).map(|side| side * CENTRE));
             }
         },
         move |error| match error.kind() {
