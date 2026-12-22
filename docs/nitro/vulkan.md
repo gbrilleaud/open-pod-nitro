@@ -148,7 +148,7 @@ Une version de Nitro antérieure ne connaît pas `engine` : elle ignore alors to
 | 2. Voitures (pièces, chromes, ombres, dégâts, traces, fumée, particules) | fait, comparé ; **fantômes** : leur shader dessine sur la carte, mais pas vus en course |
 | 3. Ciels (jeu, packs, dynamique), halo, rétroviseur, écran partagé | fait, comparé |
 | 4. Menus, HUD, polices, images HD, fondus, vidéos | fait, comparé (15 menus) |
-| 5. Fenêtre, clavier, souris, son, plein écran | fait, essayé ; **manette et presse-papiers** : code en place, pas essayés |
+| 5. Fenêtre, clavier, souris, son, plein écran | fait, essayé ; **manette** : détectée, conduite pas essayée ; **presse-papiers** : pas essayé |
 | 6. Partie complète | fait : menus, 3 tours de Beltane, classement, records, menu principal |
 | 7. Ombres des lampes | fait, par calcul et par la carte |
 | 8. Choix du moteur | fait, 8 cas de relais essayés |
@@ -210,7 +210,7 @@ retard.
   qu'OpenGL 3.3 ne permet pas, à décider ensuite.
 
 Non testé : Linux et macOS (la crate est écrite pour, `keep_screen_on` n'agit que sous Windows),
-cartes AMD et Intel, manette, presse-papiers, réseau local et internet, moteurs `dx12`, `gl` et
+cartes AMD et Intel, conduite à la manette, presse-papiers, réseau local et internet, moteurs `dx12`, `gl` et
 `metal` de wgpu.
 
 ## 7. À surveiller aux fusions avec Open-Pod
