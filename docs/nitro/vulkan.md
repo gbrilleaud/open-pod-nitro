@@ -203,6 +203,8 @@ retard.
   fabriquer les pipelines (OpenGL en a une de 70 à 90 ms).
 - **Plein écran exclusif** : comme avec raylib, il prend la taille de l'écran, pas celle du
   réglage `resolution`. En Vulkan c'est une fenêtre sans bord sur tout l'écran.
+- **F12** : raylib écrit de lui-même `screenshot000.png` dans le dossier courant. La version
+  Vulkan ne le fait pas ; les captures du jeu (code `SCRSHOTS`, puis F12) marchent.
 - **Rayons matériels** : expérimentaux dans wgpu, et sans gain mesurable ici (§5.2).
 - **Même rendu, même lumière** : ce moteur ne change pas l'image. Il ouvre la porte à des effets
   qu'OpenGL 3.3 ne permet pas, à décider ensuite.

@@ -497,7 +497,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      0,51 sur 255 (bords). 1,4 à 1,7 fois les images par seconde d'OpenGL 4.3, sauf Roc en HD
      (−7 %, cause non cherchée).
      Testé : fmt ; clippy `-D warnings` du workspace, en GL 3.3 et en `nitro-gl43` ; 1 227 tests
-     sans données ; tests sur la carte (`-- --ignored`) ; les trois exe par `build-opengl.sh`.
+     sans données, avec Gold 1 209 + les 18 échecs de la baseline ; tests sur la carte (`-- --ignored`) ; les trois exe par `build-opengl.sh`.
      Non testé : Linux, macOS, AMD, Intel, manette, presse-papiers, réseau, fantômes en course.
      Suite : essai de Guillaume, puis décision de fusion ; ensuite seulement, des effets propres
      à Vulkan.
