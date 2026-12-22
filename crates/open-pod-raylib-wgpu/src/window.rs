@@ -482,6 +482,17 @@ fn open_gpu(window: &Arc<winit::window::Window>, samples: u32) -> Result<(Gpu, S
     Ok((gpu, screen))
 }
 
+/// The graphics card with no window: for tests of what it draws.
+pub(crate) fn unseen_gpu(size: (u32, u32), samples: u32) -> Result<Gpu, String> {
+    let wanted = wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    };
+    let adapter = pollster::block_on(instance().request_adapter(&wanted))
+        .map_err(|error| format!("no {:?} graphics card: {error}", backends()))?;
+    Gpu::new(&adapter, samples, size).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

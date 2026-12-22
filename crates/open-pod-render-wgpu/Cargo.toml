@@ -31,5 +31,10 @@ open-pod-mesh.workspace = true
 raylib = { package = "open-pod-raylib-wgpu", path = "../open-pod-raylib-wgpu" }
 thiserror.workspace = true
 
+# As raylib is asked, the glow of the bloom.
+[[test]]
+name = "bloom_gpu"
+path = "../open-pod-render/tests/bloom_gpu.rs"
+
 [lints]
 workspace = true

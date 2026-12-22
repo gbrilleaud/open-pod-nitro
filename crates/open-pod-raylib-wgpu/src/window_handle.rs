@@ -111,6 +111,18 @@ pub fn init_checking() -> (RaylibHandle, RaylibThread) {
     (RaylibHandle(PhantomData), RaylibThread(PhantomData))
 }
 
+/// A picture of `width` by `height` that no window shows, drawn by the graphics card, with 4
+/// samples a pixel. For tests of what is drawn: winit opens windows on the main thread only.
+///
+/// # Panics
+/// Without a graphics card.
+#[doc(hidden)]
+pub fn init_unseen(width: i32, height: i32) -> (RaylibHandle, RaylibThread) {
+    let gpu = crate::window::unseen_gpu((width as u32, height as u32), 4).unwrap();
+    core::replace(Some(Core::new(gpu, None)));
+    (RaylibHandle(PhantomData), RaylibThread(PhantomData))
+}
+
 /// The state of a window's flags.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WindowState {

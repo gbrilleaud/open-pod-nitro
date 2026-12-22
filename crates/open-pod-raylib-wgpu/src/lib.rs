@@ -42,7 +42,7 @@ mod window_handle;
 
 pub mod prelude;
 
-pub use window_handle::{RaylibHandle, RaylibThread, init, init_checking, open_url};
+pub use window_handle::{RaylibHandle, RaylibThread, init, init_checking, init_unseen, open_url};
 
 /// raylib-rs's `core`: only the modules named by path.
 pub mod core {

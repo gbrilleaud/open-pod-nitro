@@ -217,6 +217,12 @@ impl Frame {
         at as u32
     }
 
+    /// Adds a draw to the pass into `target`, which starts with it unless it is open already.
+    fn push_draw(&mut self, target: u32, draw: Draw) {
+        self.pass(target).draws.end += 1;
+        self.draws.push(draw);
+    }
+
     /// The pass drawing into `target` now.
     fn pass(&mut self, target: u32) -> &mut Pass {
         let open = matches!(self.steps.last(), Some(Step::Pass(pass)) if pass.target == target);
@@ -348,18 +354,19 @@ impl Gpu {
         let textures = self.texture_group(compiled, setup);
         let buffers = self.buffer_group(compiled, setup.buffers);
 
-        self.frame.draws.push(Draw {
-            compiled: compiled as u32,
-            state,
-            textures,
-            buffers,
-            uniforms,
-            source,
-            viewport: setup.viewport,
-            scissor: setup.scissor,
-        });
-        let end = self.frame.draws.len();
-        self.frame.pass(setup.target).draws.end = end;
+        self.frame.push_draw(
+            setup.target,
+            Draw {
+                compiled: compiled as u32,
+                state,
+                textures,
+                buffers,
+                uniforms,
+                source,
+                viewport: setup.viewport,
+                scissor: setup.scissor,
+            },
+        );
     }
 
     /// The bind group of a program's textures for a draw.
@@ -759,5 +766,42 @@ impl<'a> Bound<'a> {
             self.vertices[slot] = Some((buffer, at));
             render.set_vertex_buffer(slot as u32, buffer.slice(at..));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core_state::{Core, DrawMode};
+
+    fn quad(core: &mut Core) {
+        core.rl.begin(DrawMode::Quads);
+        for (x, y) in [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)] {
+            core.rl.vertex2(x, y);
+        }
+        core.rl.end();
+        core.flush();
+    }
+
+    /// Every draw is in a pass, the first one too of a pass that no clear opened.
+    #[test]
+    fn a_pass_holds_its_first_draw() {
+        let mut core = Core::new(Gpu::checking(), None);
+        let picture = core.gpu.load_render_texture((16, 16));
+        core.gpu.clear(WINDOW, [0; 4]);
+        quad(&mut core);
+        core.begin_texture(picture);
+        quad(&mut core);
+        core.end_texture();
+        quad(&mut core);
+        quad(&mut core);
+        let passes: Vec<_> = (core.gpu.frame.steps.iter())
+            .map(|step| match step {
+                Step::Pass(pass) => (pass.target, pass.draws.clone()),
+                Step::Copy { .. } => unreachable!("nothing was copied"),
+            })
+            .collect();
+        assert_eq!(passes, [(WINDOW, 0..1), (picture, 1..2), (WINDOW, 2..4)]);
+        core.gpu.submit();
     }
 }

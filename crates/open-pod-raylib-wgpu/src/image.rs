@@ -71,6 +71,16 @@ impl Image {
     }
 
     /// Writes a PNG file, whatever the name's ending; a failure goes to the log.
+    /// A texel's colour; blank outside.
+    pub fn get_color(&self, x: i32, y: i32) -> Color {
+        let inside = (0..self.width).contains(&x) && (0..self.height).contains(&y);
+        let at = (y * self.width + x) as usize * TEXEL;
+        match &self.data {
+            Some(data) if inside => Color::new(data[at], data[at + 1], data[at + 2], data[at + 3]),
+            _ => Color::BLANK,
+        }
+    }
+
     pub fn export_image(&self, path: &str) {
         if let Err(error) = self.write_png(path) {
             log::error!("{path} not written: {error}");
