@@ -1,4 +1,6 @@
-# A push to main releases the workspace version: CI, then the Linux and Windows packages built
+# Open-Pod Nitro: no release on push. Guillaume starts one by hand (Actions → Release → Run
+# workflow) on main, once a version is validated; any other branch fails at the first job.
+# Upstream's behaviour was: a push to main releases the workspace version: CI, then the Linux and Windows packages built
 # in their containers (packaging/container.sh), with the macOS zip CI's macOS job built
 # (packaging/macos/build.sh), tagged v<version>, with the version's section of CHANGELOG.md as
 # notes. A version already released, or without notes, fails: bump `version` in
@@ -6,8 +8,7 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,6 +24,10 @@ jobs:
       - name: Version
         id: version
         run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::releases come from main only, not $GITHUB_REF"
+            exit 1
+          fi
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
           tag=v$version
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
@@ -73,4 +78,4 @@ jobs:
           packaging/release-notes.sh "${TAG#v}" > notes.md
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "open-pod ${TAG#v}" --notes-file notes.md --generate-notes
+            --title "Open-Pod Nitro ${TAG#v}" --notes-file notes.md --generate-notes
