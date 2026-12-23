@@ -628,8 +628,13 @@ impl RaceRenderer {
         self.light_cars(session, &headlights);
 
         let fov = open_pod_render::game_fov_degrees(self.profile);
-        let shots: Vec<Shot> = (viewports.iter().enumerate())
-            .map(|(k, &viewport)| self.view_shot(rl, session, k, viewport, screen.1, dt))
+        // Open-Pod Nitro: a quarter shows the whole screen's picture, smaller.
+        let of_height = match layout {
+            ScreenLayout::Quarters => screen.1 / 2,
+            _ => screen.1,
+        };
+        let shots: Vec<Shot> = (viewports.iter().take(session.viewers.len()).enumerate())
+            .map(|(k, &viewport)| self.view_shot(rl, session, k, viewport, of_height, dt))
             .collect();
         let rear = self.rear_shot(session, screen, fov);
         let names = match labels {
@@ -655,25 +660,30 @@ impl RaceRenderer {
             self.draw_view(&mut d, session, 0, shot, screen, seconds);
         }
         self.draw_bloom(&mut d, thread, session, &viewports, dt);
+        // Open-Pod Nitro: three players leave a quarter empty.
+        for spare in &viewports[shots.len()..] {
+            d.draw_rectangle(spare.x, spare.y, spare.width, spare.height, Color::BLACK);
+        }
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
     }
 
-    /// A view's shot: its camera, lens flare, wrong-way sign and whether its own car shows.
+    /// A view's shot: its camera, lens flare, wrong-way sign and whether its own car shows. The
+    /// view shows its share of a picture `of_height` pixels high.
     fn view_shot(
         &mut self,
         rl: &mut RaylibHandle,
         session: &Session,
         k: usize,
         viewport: Viewport,
-        screen_height: i32,
+        of_height: i32,
         dt: f32,
     ) -> Shot {
         let fov = open_pod_render::game_fov_degrees(self.profile);
         // The sign stands for a view of the screen's height or half of it.
         let place = match (session.viewers.len(), self.split) {
-            (1, _) | (_, Split::Vertical) => SignPlace::Alone,
-            (_, Split::Horizontal) => SignPlace::Split,
+            (2, Split::Horizontal) => SignPlace::Split,
+            _ => SignPlace::Alone,
         };
         let timing = self.scene.wrong_way.as_ref().map(|sign| sign.timing);
         let view = session.view(k);
@@ -687,7 +697,7 @@ impl RaceRenderer {
             open_pod_render::convert::vec3(eye),
             open_pod_render::convert::vec3(eye + forward),
             open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
-            viewport.fov_degrees(fov, screen_height),
+            viewport.fov_degrees(fov, of_height),
         );
         // Only what this view draws hides the sun; all of it before a sector is known.
         let occluders =

@@ -752,7 +752,13 @@ fn new_session(
     let camera_views = camera_views(ScreenLayout::of(lineup.views, setup.split));
     let cameras: Vec<_> = match lineup.views {
         1 => vec![setup.camera],
-        _ => setup.split_cameras.to_vec(),
+        // Open-Pod Nitro: players 3 and 4 start behind their cars.
+        views => (setup.split_cameras.into_iter())
+            .chain(std::iter::repeat(open_pod_physics::CameraMode::first(
+                camera_views,
+            )))
+            .take(views)
+            .collect(),
     };
     let cameras: Vec<_> = (cameras.into_iter())
         .map(|c| c.within(camera_views))
@@ -898,10 +904,11 @@ pub(crate) fn save_screenshot(rl: &RaylibHandle, thread: &RaylibThread, path: &P
 }
 
 /// The camera modes for `views` on the screen: a top / bottom view's the original's split
-/// screen ones, lower; *port:* side by side, a view as high as the screen, the single player's.
+/// screen ones, lower; *port:* side by side, a view as high as the screen, the single player's; so a quarter, shaped as the
+/// screen.
 pub(crate) fn camera_views(layout: ScreenLayout) -> open_pod_physics::Views {
     match layout {
-        ScreenLayout::Single | ScreenLayout::Split(Split::Vertical) => {
+        ScreenLayout::Single | ScreenLayout::Split(Split::Vertical) | ScreenLayout::Quarters => {
             open_pod_physics::Views::Single
         }
         ScreenLayout::Split(Split::Horizontal) => open_pod_physics::Views::Split,
@@ -946,6 +953,7 @@ mod tests {
         assert_eq!(camera_views(layout(2)), Views::Split);
         let side_by_side = ScreenLayout::Split(Split::Vertical);
         assert_eq!(camera_views(side_by_side), Views::Single);
+        assert_eq!(camera_views(layout(4)), Views::Single);
     }
 
     /// Time Attack on a track without records makes the table, one sector table per sector of the

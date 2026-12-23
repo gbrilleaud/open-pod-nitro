@@ -576,6 +576,7 @@ impl Menus {
                 settings: Some(second.settings),
                 gearbox: second.gearbox,
             }),
+            more: Vec::new(),
             split: choice.options.split,
             split_cameras: choice.options.split_cameras,
             championship: choice.championship,

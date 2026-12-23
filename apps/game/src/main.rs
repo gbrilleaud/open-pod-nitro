@@ -98,9 +98,6 @@ enum Escape {
     Finish,
 }
 
-/// Players on a split screen.
-const SPLIT_PLAYERS: u8 = 2;
-
 /// The track without `--track` or a last one taken.
 pub(crate) const DEFAULT_TRACK: &str = "BELTANE";
 /// `--race`'s car unless one is kept: the race list's first as shipped (`VOITURES.BIN`).
@@ -137,6 +134,8 @@ pub(crate) struct RaceSetup {
     pub(crate) players: open_pod_hud::Players,
     /// Player 2 in split screen.
     pub(crate) second: Option<SecondPlayer>,
+    /// Open-Pod Nitro: players 3 and 4, when four share the screen.
+    pub(crate) more: Vec<SecondPlayer>,
     /// How two players' views share the screen.
     pub(crate) split: Split,
     /// The split screen's cameras to start with, by view.
@@ -161,7 +160,7 @@ pub(crate) struct Racer<'s> {
     pub(crate) gearbox: Gearbox,
 }
 
-/// Player 2's choice in split screen.
+/// Player 2's choice in split screen (Open-Pod Nitro: players 3's and 4's too).
 pub(crate) struct SecondPlayer {
     pub(crate) name: String,
     /// The car's file stem.
@@ -174,6 +173,15 @@ pub(crate) struct SecondPlayer {
 impl RaceSetup {
     /// The race the command line describes.
     fn from_cli(cli: &Cli, settings: &open_pod_menu::Settings) -> Self {
+        let beside = |name: String| SecondPlayer {
+            name,
+            car: settings
+                .car
+                .clone()
+                .unwrap_or_else(|| DEFAULT_CAR.to_owned()),
+            settings: None,
+            gearbox: Gearbox::Automatic,
+        };
         Self {
             mode: RaceMode::Race,
             kind: RunKind::Race,
@@ -182,15 +190,10 @@ impl RaceSetup {
             language: settings.language,
             camera: settings.camera,
             players: open_pod_hud::Players::One,
-            second: (cli.players == SPLIT_PLAYERS).then(|| SecondPlayer {
-                name: settings.players[1].clone(),
-                car: settings
-                    .car
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_CAR.to_owned()),
-                settings: None,
-                gearbox: Gearbox::Automatic,
-            }),
+            second: (cli.players > 1).then(|| beside(settings.players[1].clone())),
+            more: (3..=cli.players)
+                .map(|number| beside(nitro::player_name(settings.language, number)))
+                .collect(),
             split: settings.split,
             split_cameras: settings.split_cameras,
             championship: None,
@@ -215,7 +218,7 @@ impl RaceSetup {
         }
     }
 
-    /// The humans, by racer: a network race's every machine's, else player 1 and 2.
+    /// The humans, by racer: a network race's every machine's, else the screen's players'.
     /// A session's humans' roster slots; none alone.
     fn slots(&self) -> &[u8] {
         self.network
@@ -239,13 +242,13 @@ impl RaceSetup {
             settings: self.settings,
             gearbox: self.gearbox,
         };
-        let second = self.second.as_ref().map(|second| Racer {
-            name: &second.name,
-            car: &second.car,
-            settings: second.settings,
-            gearbox: second.gearbox,
+        let others = (self.second.iter().chain(&self.more)).map(|other| Racer {
+            name: &other.name,
+            car: &other.car,
+            settings: other.settings,
+            gearbox: other.gearbox,
         });
-        std::iter::once(first).chain(second).collect()
+        std::iter::once(first).chain(others).collect()
     }
 
     /// The race loop sets "over" instead of pausing in a test drive and in free practice.
@@ -476,6 +479,7 @@ mod tests {
             camera: open_pod_physics::CameraMode::ChaseFar,
             players: open_pod_hud::Players::One,
             second: None,
+            more: Vec::new(),
             split: Split::Horizontal,
             split_cameras: [open_pod_physics::CameraMode::SplitNear; 2],
             championship: None,

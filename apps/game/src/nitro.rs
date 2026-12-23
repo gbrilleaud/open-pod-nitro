@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use open_pod_data::{AssetSource, DirSource, GameData};
+use open_pod_data::{AssetSource, DirSource, GameData, Language};
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
@@ -968,10 +968,22 @@ fn pad_fires(
     })
 }
 
+/// The name of a player the settings have none for, as they name the first two.
+pub(crate) fn player_name(language: Language, number: u8) -> String {
+    let player = match language {
+        Language::French => "Joueur",
+        Language::German => "Spieler",
+        Language::Spanish => "Jugador",
+        Language::Italian => "Giocatore",
+        Language::English => "Player",
+    };
+    format!("{player} {number}")
+}
+
 /// Ticks a full gauge's blink lasts.
 const BLINK_TICKS: u32 = 15;
 
-/// A player's nitro, in a race for one player or two on a split screen.
+/// A player's nitro, in a race for the players at the screen.
 #[derive(Clone, Debug)]
 pub(crate) struct PlayerNitro {
     boost: CatchUpBoost,
@@ -979,8 +991,8 @@ pub(crate) struct PlayerNitro {
     player: Player,
     /// How many players race on this machine.
     players: usize,
-    /// The key that fires it.
-    key: Key,
+    /// The key that fires it; players 3 and 4 have none.
+    key: Option<Key>,
     /// The pad button that fires it too, on the player's pads that do not drive with it.
     pad_button: Option<PadButton>,
     /// The key or the pad button went down since the last tick.
@@ -996,7 +1008,7 @@ pub(crate) struct PlayerNitro {
 
 impl PlayerNitro {
     /// The players' nitros for a race, player 1's first: in a single race or a championship race
-    /// for one player or two on a split screen (not a test drive, Time Attack or a network race),
+    /// for the players at the screen (not a test drive, Time Attack or a network race),
     /// with the nitro on in `nitro.toml`; none otherwise. `cars` are the players', set up and on
     /// the grid. All or none: a race with nitro has it for everyone at the screen.
     pub(crate) fn for_race(
@@ -1029,8 +1041,9 @@ impl PlayerNitro {
         car: &Car,
     ) -> Option<Self> {
         let key = match player {
-            Player::One => tuning.key,
-            Player::Two => tuning.key_player2,
+            Player::One => Some(tuning.key),
+            Player::Two => Some(tuning.key_player2),
+            Player::Three | Player::Four => None,
         };
         let Some(top) = car.geared_top_speed() else {
             log::warn!("Nitro: the car has no gears; no nitro");
@@ -1038,13 +1051,13 @@ impl PlayerNitro {
         };
         let boost = CatchUpBoost::new(tuning, top, car.damage.mode);
         log::info!(
-            "Nitro: player {}'s catch-up nitro on {}{} ({:.0} km/h geared top speed: full in {} ticks), from \
+            "Nitro: player {}'s catch-up nitro on {} ({:.0} km/h geared top speed: full in {} ticks), from \
              {} % damage; {} s of +{:.0} % drive, +{} km/h/s push, {} km/h kick",
             player.index() + 1,
-            key,
-            tuning
-                .pad_button
-                .map_or(String::new(), |button| format!(" and pad {button:?}")),
+            (key.map(|key| key.to_string()).into_iter())
+                .chain(tuning.pad_button.map(|button| format!("pad {button:?}")))
+                .collect::<Vec<_>>()
+                .join(" and "),
             top * 3.6,
             boost.ticks_to_full(),
             tuning.damage_threshold,
@@ -1075,7 +1088,8 @@ impl PlayerNitro {
     /// Reads the nitro key and pad button this frame (`pads` polled); a press waits for the next
     /// tick. A pad whose nitro button drives (`bindings`) keeps it for driving.
     pub(crate) fn poll(&mut self, rl: &RaylibHandle, pads: &Pads, bindings: &Bindings) {
-        let key = raylib::core::input::key_from_i32(i32::from(self.key.code()));
+        let key =
+            (self.key).and_then(|key| raylib::core::input::key_from_i32(i32::from(key.code())));
         if key.is_some_and(|key| rl.is_key_pressed(key)) {
             self.fire = true;
         }

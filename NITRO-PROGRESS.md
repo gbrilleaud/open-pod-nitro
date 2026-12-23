@@ -615,3 +615,18 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Vu en jeu : Beltane en OpenGL 3.3, 4.3 et Vulkan, semblable à l'ancienne version ; Loon, Sewer,
      Plant21, Spin, vue capot, deux joueurs, écran de choix de voiture en Vulkan.
      Non vu : reflets des voitures dans les sols miroirs, course de démonstration, réseau, son.
+  26. course à trois ou quatre en écran partagé (23/12/2026, `feature/nitro-four-players` sur
+     `develop` b88b52b, demande de Guillaume). `--race --players 3` ou `4` : un quart d'écran
+     chacun (`ScreenLayout::Quarters`), dans l'ordre haut gauche, haut droite, bas gauche, bas
+     droite ; à trois, le dernier quart reste noir. Un quart montre l'image entière réduite, avec
+     les caméras à un joueur. Tableau de bord à la largeur du jeu (`Seat::QuarterFirst`,
+     `Seat::Quarter`), sans carte ; le temps total est dans la première vue.
+     Commandes : `Player::Three` et `Four`, par défaut la 3e et la 4e manette Xbox (gâchettes, LB
+     et RB, stick gauche ; Y ou Back pour la caméra, B pour le nitro, pas de touche au clavier) ;
+     `[player3]` et `[player4]` dans `controls.toml`, écrits seulement s'ils sont changés, car un
+     jeu d'avant ce lot refuse le fichier entier.
+     Vu en jeu : quatre vues sur Beltane en OpenGL 3.3 et Vulkan, trois sur Loon en OpenGL 4.3.
+     Mesuré (Vulkan, 2560x1440, sans vsync, Beltane) : 760 à 800 images/s à quatre vues, 730 à 810
+     à deux, 760 à 945 à une.
+     Non essayé : la conduite avec quatre manettes (deux seulement sont branchées ici).
+     Testé : fmt ; clippy `-D warnings` du workspace et de `nitro-gl43` ; 1 349 tests sans données.

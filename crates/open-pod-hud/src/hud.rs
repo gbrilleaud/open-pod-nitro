@@ -45,6 +45,10 @@ pub enum Seat {
     SplitFirst,
     /// Split screen's second view.
     SplitSecond,
+    /// Open-Pod Nitro: the first of three or four quarter views, as split screen's first.
+    QuarterFirst,
+    /// Open-Pod Nitro: another quarter view, as split screen's second.
+    Quarter,
 }
 
 impl Seat {
@@ -52,15 +56,15 @@ impl Seat {
     const fn players(self) -> i32 {
         match self {
             Self::Alone => 1,
-            Self::SplitFirst | Self::SplitSecond => 2,
+            _ => 2,
         }
     }
 
     /// The key group of the records' key line.
     const fn key_group(self) -> &'static str {
         match self {
-            Self::Alone | Self::SplitFirst => "0",
-            Self::SplitSecond => "1",
+            Self::Alone | Self::SplitFirst | Self::QuarterFirst => "0",
+            Self::SplitSecond | Self::Quarter => "1",
         }
     }
 
@@ -69,19 +73,25 @@ impl Seat {
     pub const fn layout_height(self) -> i32 {
         match self {
             Self::Alone => LAYOUT_HEIGHT,
-            Self::SplitFirst | Self::SplitSecond => LAYOUT_HEIGHT / 2,
+            _ => LAYOUT_HEIGHT / 2,
         }
     }
 
     /// The least width the layout may be squeezed to: alone the whole layout, which has the
     /// map unanchored; in split screen the corners may come together until the position (to
-    /// x 96) and the ranking (from x 385) are 49 apart.
+    /// x 96) and the ranking (from x 385) are 49 apart. A quarter keeps the whole width, its
+    /// texts smaller: squeezed, the gap messages would lie on the ranking.
     #[must_use]
     pub const fn least_width(self) -> i32 {
         match self {
-            Self::Alone => LAYOUT_WIDTH,
+            Self::Alone | Self::QuarterFirst | Self::Quarter => LAYOUT_WIDTH,
             Self::SplitFirst | Self::SplitSecond => SPLIT_LEAST_WIDTH,
         }
+    }
+
+    /// Not the view that also shows the screen's own elements.
+    const fn later(self) -> bool {
+        matches!(self, Self::SplitSecond | Self::Quarter)
     }
 
     const fn split(self) -> bool {
@@ -455,8 +465,8 @@ impl Hud {
         let shown_here = |record: &&&LayoutRecord| match (seat, record.class) {
             (Seat::Alone, _) | (_, ElementClass::Chronos) => true,
             (_, ElementClass::Map) => false,
-            (Seat::SplitFirst, _) => true,
-            (Seat::SplitSecond, _) => record.players > 0,
+            (Seat::SplitFirst | Seat::QuarterFirst, _) => true,
+            (Seat::SplitSecond | Seat::Quarter, _) => record.players > 0,
         };
         let elements: Vec<Element> = records
             .iter()

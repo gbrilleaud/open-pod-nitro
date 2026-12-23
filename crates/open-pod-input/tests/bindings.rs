@@ -207,7 +207,7 @@ fn bad_files_are_errors() {
     for text in [
         "[player1]\naccelerate = { key = \"Pedal\" }\n",
         "[player1]\nhorn = { key = \"H\" }\n",
-        "[player3]\n",
+        "[player5]\n",
         "[player1]\naccelerate = \"Up\"\n",
     ] {
         assert!(Bindings::from_toml(text).is_err(), "{text}");
@@ -363,4 +363,29 @@ fn source_names() {
     for (source, name) in names {
         assert_eq!(source.to_string(), name);
     }
+}
+
+/// Open-Pod Nitro: players 3 and 4 drive with the third and fourth Xbox pad, and are in the file
+/// only once changed: a game that knows two players still reads it.
+#[test]
+fn four_players_have_a_pad_each_by_default() {
+    let xbox = |number| Pad {
+        uuid: [0; 16],
+        number,
+    };
+    let mut bindings = Bindings::default();
+    assert_eq!(bindings.player_of_pad(xbox(3)), Some(Player::Three));
+    assert_eq!(bindings.player_of_pad(xbox(4)), Some(Player::Four));
+    let text = bindings.to_toml();
+    assert!(!text.contains("player3") && !text.contains("player4"));
+    assert_eq!(Bindings::from_toml(&text).unwrap(), bindings);
+
+    let a = Source::PadButton {
+        pad: xbox(4),
+        button: PadButton::A,
+    };
+    bindings.bind(Player::Four, Action::Accelerate, a);
+    let text = bindings.to_toml();
+    assert!(!text.contains("player3") && text.contains("player4"));
+    assert_eq!(Bindings::from_toml(&text).unwrap(), bindings);
 }

@@ -134,14 +134,15 @@ impl GameHud {
         };
         let glyphs = crate::nitro::glyph_pages(data, &fonts);
         let gpu = GpuHud::upload_with(rl, thread, &fonts, &glyphs).context("HUD pages")?;
-        let seats: &[Seat] = if humans > 1 {
-            &[Seat::SplitFirst, Seat::SplitSecond]
-        } else {
-            &[Seat::Alone]
-        };
-        let views = seats
-            .iter()
-            .map(|&seat| {
+        let views = (0..humans.max(1))
+            .map(|view| {
+                let seat = match view {
+                    0 if humans > 2 => Seat::QuarterFirst,
+                    _ if humans > 2 => Seat::Quarter,
+                    0 if humans > 1 => Seat::SplitFirst,
+                    0 => Seat::Alone,
+                    _ => Seat::SplitSecond,
+                };
                 let mut hud = Hud::new(
                     &layout,
                     HudFonts::new(&fonts),

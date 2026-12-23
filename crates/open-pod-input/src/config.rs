@@ -11,6 +11,9 @@
 //!
 //! (`accelerate = { key = "Up" }` under `[player1]` reads the same.)
 //!
+//! Open-Pod Nitro: `[player3]` and `[player4]` too, written only if they are not the defaults (a
+//! game that knows two players refuses them).
+//!
 //! A player without a section keeps the defaults; an action missing from a section is unbound.
 //! A reserved source ([`Source::is_reserved`]) makes the file an error, as on the controls screen.
 
@@ -35,6 +38,10 @@ pub enum ConfigError {
 struct File {
     player1: Option<PlayerFile>,
     player2: Option<PlayerFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    player3: Option<PlayerFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    player4: Option<PlayerFile>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,7 +85,10 @@ impl Bindings {
     pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
         let file: File = toml::from_str(text)?;
         let defaults = Self::default();
-        let sections = Player::ALL.into_iter().zip([file.player1, file.player2]);
+        let sections =
+            Player::ALL
+                .into_iter()
+                .zip([file.player1, file.player2, file.player3, file.player4]);
         let mut bindings = Self::unbound();
 
         // Defaults first: a player's own sources then take them over.
@@ -107,9 +117,16 @@ impl Bindings {
     /// The file's text.
     #[must_use]
     pub fn to_toml(&self) -> String {
+        let defaults = Self::default();
+        let changed = |player| {
+            let differs = |action| self.source(player, action) != defaults.source(player, action);
+            (Action::ALL.into_iter().any(differs)).then(|| PlayerFile::of(self, player))
+        };
         let file = File {
             player1: Some(PlayerFile::of(self, Player::One)),
             player2: Some(PlayerFile::of(self, Player::Two)),
+            player3: changed(Player::Three),
+            player4: changed(Player::Four),
         };
         toml::to_string(&file).expect("bindings are plain tables of strings")
     }

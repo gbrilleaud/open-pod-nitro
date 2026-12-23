@@ -146,8 +146,9 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
 /// The player button's images: bright, pressed dim.
 const fn player_images(player: Player) -> [i32; 3] {
     let (dim, bright) = match player {
-        Player::One => (PLAYER_1, PLAYER_1_BRIGHT),
-        Player::Two => (PLAYER_2, PLAYER_2_BRIGHT),
+        // Open-Pod Nitro: the screen has players 1 and 2.
+        Player::One | Player::Three => (PLAYER_1, PLAYER_1_BRIGHT),
+        Player::Two | Player::Four => (PLAYER_2, PLAYER_2_BRIGHT),
     };
     [
         IMAGES_BASE + bright,
@@ -226,7 +227,7 @@ impl FrontEnd {
             Function::ControlsPlayer => {
                 self.controls.player = match self.controls.player {
                     Player::One => Player::Two,
-                    Player::Two => Player::One,
+                    _ => Player::One,
                 };
                 self.show_controls();
             }

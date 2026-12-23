@@ -10,9 +10,11 @@
 //!  └──────────────────┘            └────────┴────────┘
 //! ```
 //!
+//! Open-Pod Nitro: three or four players have a quarter each, player 1 and 2 on top.
+//!
 //! A view keeps the full screen's scale and shows a crop of its picture: a top / bottom view sees
 //! less height, a side-by-side view less width. A fixed view angle would stretch a wide view to
-//! some 150° across at 16:9.
+//! some 150° across at 16:9. A quarter, shaped as the screen, shows its whole picture smaller.
 
 use open_pod_frame::{ScreenLayout, Split};
 use raylib::ffi;
@@ -145,11 +147,32 @@ impl Viewport {
 }
 
 /// The views of a layout on a screen of this size: the whole screen for one; for two, split
-/// as the layout says, player 1 top or left.
+/// as the layout says, player 1 top or left; four quarters, by rows.
 #[must_use]
 pub fn views(layout: ScreenLayout, (width, height): (i32, i32)) -> Vec<Viewport> {
-    let ScreenLayout::Split(split) = layout else {
-        return vec![Viewport::full((width, height))];
+    let split = match layout {
+        ScreenLayout::Single => return vec![Viewport::full((width, height))],
+        ScreenLayout::Split(split) => split,
+        ScreenLayout::Quarters => {
+            let halves = views(ScreenLayout::Split(Split::Horizontal), (width, height));
+            let left = width / 2;
+            return (halves.into_iter())
+                .flat_map(|half| {
+                    let right = Viewport {
+                        x: left,
+                        width: width - left,
+                        ..half
+                    };
+                    [
+                        Viewport {
+                            width: left,
+                            ..half
+                        },
+                        right,
+                    ]
+                })
+                .collect();
+        }
     };
     match split {
         Split::Horizontal => {
@@ -226,5 +249,23 @@ mod tests {
         assert!(((fov / 2.0).to_radians().tan() - 0.5).abs() < 1e-5, "{fov}");
         let side = views(ScreenLayout::Split(Split::Vertical), (1280, 800))[0];
         assert!((side.fov_degrees(90.0, 800) - 90.0).abs() < 1e-4);
+    }
+
+    /// Quarters by rows, covering the whole of a screen with odd sides.
+    #[test]
+    fn four_views_take_a_quarter_each() {
+        let quarters = views(ScreenLayout::Quarters, (1281, 801));
+        let places: Vec<_> = (quarters.iter())
+            .map(|v| (v.x, v.y, v.width, v.height))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                (0, 0, 640, 400),
+                (640, 0, 641, 400),
+                (0, 400, 640, 401),
+                (640, 400, 641, 401)
+            ]
+        );
     }
 }

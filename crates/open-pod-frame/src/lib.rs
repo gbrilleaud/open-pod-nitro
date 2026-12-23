@@ -117,23 +117,25 @@ pub enum Split {
     Vertical,
 }
 
-/// How a race fills the window: one view, or two split as the settings say.
+/// How a race fills the window: one view, two split as the settings say, or quarters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScreenLayout {
     /// The whole window.
     Single,
     /// Two views.
     Split(Split),
+    /// Open-Pod Nitro: three or four views, a quarter each.
+    Quarters,
 }
 
 impl ScreenLayout {
     /// The layout of `views` views, split as `split` when there are two.
     #[must_use]
     pub const fn of(views: usize, split: Split) -> Self {
-        if views < 2 {
-            Self::Single
-        } else {
-            Self::Split(split)
+        match views {
+            0 | 1 => Self::Single,
+            2 => Self::Split(split),
+            _ => Self::Quarters,
         }
     }
 }
@@ -149,5 +151,9 @@ mod tests {
             ScreenLayout::of(2, Split::Vertical),
             ScreenLayout::Split(Split::Vertical)
         );
+        for views in [3, 4] {
+            let layout = ScreenLayout::of(views, Split::Vertical);
+            assert_eq!(layout, ScreenLayout::Quarters);
+        }
     }
 }

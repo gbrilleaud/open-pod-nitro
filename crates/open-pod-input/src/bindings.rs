@@ -12,31 +12,37 @@ use crate::key::Key;
 use crate::pad::{Direction, Pad, PadAxis, PadButton, Way};
 use crate::shaping;
 
-/// A player: two can race on one machine (split screen).
+/// A player: two can race on one machine (split screen); Open-Pod Nitro: four.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Player {
     /// The first.
     One,
     /// The second.
     Two,
+    /// Open-Pod Nitro: the third.
+    Three,
+    /// Open-Pod Nitro: the fourth.
+    Four,
 }
 
 impl Player {
-    /// Both.
-    pub const ALL: [Self; 2] = [Self::One, Self::Two];
+    /// All four.
+    pub const ALL: [Self; 4] = [Self::One, Self::Two, Self::Three, Self::Four];
 
-    /// Its place: 0 for player 1, 1 for player 2.
+    /// Its place: 0 for player 1, 1 for player 2 and so on.
     #[must_use]
     pub const fn index(self) -> usize {
         self as usize
     }
 
-    /// The other player.
+    /// The other player of a pair: 1 and 2, 3 and 4.
     #[must_use]
     pub const fn other(self) -> Self {
         match self {
             Self::One => Self::Two,
             Self::Two => Self::One,
+            Self::Three => Self::Four,
+            Self::Four => Self::Three,
         }
     }
 }
@@ -162,20 +168,48 @@ pub struct Command {
 /// One player's sources, by action; `None` unbound.
 type Slots = [Option<Source>; Action::ALL.len()];
 
-/// Both players' bindings.
+/// The players' bindings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bindings {
     players: [Slots; Player::ALL.len()],
 }
 
+/// Open-Pod Nitro: driving with the `number`th Xbox pad, as Windows names them (no UUID): the
+/// triggers, the bumpers and the left stick.
+fn xbox_pad(number: u8) -> Slots {
+    let pad = Pad {
+        uuid: [0; 16],
+        number,
+    };
+    let button = |button| Some(Source::PadButton { pad, button });
+    let steer = |direction| {
+        Some(Source::PadAxis {
+            pad,
+            axis: PadAxis::LeftStickX,
+            direction,
+        })
+    };
+    let mut slots = [None; Action::ALL.len()];
+    slots[Action::Accelerate.index()] = button(PadButton::RightTrigger);
+    slots[Action::Brake.index()] = button(PadButton::LeftTrigger);
+    slots[Action::GearUp.index()] = button(PadButton::RightBumper);
+    slots[Action::GearDown.index()] = button(PadButton::LeftBumper);
+    slots[Action::TurnLeft.index()] = steer(Direction::Negative);
+    slots[Action::TurnRight.index()] = steer(Direction::Positive);
+    slots
+}
+
 impl Default for Bindings {
     /// Player 1: the original's keys (arrows, A / Z, positional); player 2: I / K / J / L, U / O.
+    /// Open-Pod Nitro: players 3 and 4 the third and fourth Xbox pad ([`xbox_pad`]).
     fn default() -> Self {
         let keys = |keys: [Key; 6]| keys.map(|key| Some(Source::Key(key)));
         Self {
             players: [
                 keys([Key::UP, Key::DOWN, Key::A, Key::Z, Key::LEFT, Key::RIGHT]),
                 keys([Key::I, Key::K, Key::U, Key::O, Key::J, Key::L]),
+                xbox_pad(3),
+                xbox_pad(4),
             ],
         }
     }
@@ -196,7 +230,7 @@ impl Bindings {
         self.players[player.index()][action.index()]
     }
 
-    /// Binds a source, taking it from any other action of either player: one source drives one
+    /// Binds a source, taking it from any other action of any player: one source drives one
     /// action of one player *(the original only cleared it within one device's table)*.
     pub fn bind(&mut self, player: Player, action: Action, source: Source) {
         for slot in self.players.iter_mut().flatten() {
@@ -285,7 +319,10 @@ mod tests {
 
     #[test]
     fn each_player_has_the_other() {
-        assert_eq!(Player::ALL.map(Player::other), [Player::Two, Player::One]);
-        assert_eq!(Player::ALL.map(Player::index), [0, 1]);
+        assert_eq!(
+            Player::ALL.map(Player::other),
+            [Player::Two, Player::One, Player::Four, Player::Three]
+        );
+        assert_eq!(Player::ALL.map(Player::index), [0, 1, 2, 3]);
     }
 }

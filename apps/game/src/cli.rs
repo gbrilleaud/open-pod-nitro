@@ -64,9 +64,9 @@ pub(crate) struct Cli {
     #[arg(long, value_enum, default_value_t = Way::Forward)]
     pub(crate) direction: Way,
 
-    /// With `--race`: players on the screen; two split it, player 2 driving the same car with
-    /// player 2's controls.
-    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+    /// With `--race`: players on the screen, which they share; all drive the same car, each with
+    /// their controls (`controls.toml`; players 3 and 4: the third and fourth Xbox pad).
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=4))]
     pub(crate) players: u8,
 
     /// Laps of the race.

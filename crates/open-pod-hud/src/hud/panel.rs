@@ -158,7 +158,7 @@ impl Hud {
     /// at the width's middle less a digit, on the bottom less 2. *(Split screen's place, not
     /// taken.)*
     pub(super) fn network_end(&self, race: &crate::RaceState, out: &mut Vec<TextDraw>) {
-        let Some(left) = race.network_end.filter(|_| self.seat != Seat::SplitSecond) else {
+        let Some(left) = race.network_end.filter(|_| !self.seat.later()) else {
             return;
         };
         let (font, size) = self.panel_fonts[0];
@@ -200,7 +200,7 @@ impl Hud {
         let p = &self.panel;
         // The total, view 0 only: in split screen the running time.
         let total = match (self.seat, race.finished) {
-            (Seat::SplitSecond, _) => None,
+            (seat, _) if seat.later() => None,
             (Seat::Alone, true) => Some(time::finished(race.lap_start)),
             _ => Some(time::running(race.clock)),
         };

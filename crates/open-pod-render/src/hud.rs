@@ -277,6 +277,7 @@ mod tests {
             scale(view(640, 800), Seat::SplitSecond),
             640.0 / 400.0
         ));
+        assert!(close(scale(view(960, 540), Seat::Quarter), 960.0 / 640.0));
         assert!(close(
             scale(view(960, 1080), Seat::SplitFirst),
             960.0 / 400.0

@@ -7,11 +7,17 @@ use raylib::prelude::*;
 use crate::human::Driving;
 use crate::pads::{Devices, Pads};
 
-/// Each player's next-camera key: F2 view 1, Insert view 2.
-const CAMERA_KEYS: [KeyboardKey; 2] = [KeyboardKey::KEY_F2, KeyboardKey::KEY_INSERT];
-/// Each player's back-on-the-track key: the port's own; player 2 has none, the stuck watchdog puts
+/// Each player's next-camera key: F2 view 1, Insert view 2; players 3 and 4 have their pad's.
+const CAMERA_KEYS: [Option<KeyboardKey>; Player::ALL.len()] = [
+    Some(KeyboardKey::KEY_F2),
+    Some(KeyboardKey::KEY_INSERT),
+    None,
+    None,
+];
+/// Each player's back-on-the-track key: the port's own; the others have none, the stuck watchdog puts
 /// the car back, as the original's for everyone.
-const RESPAWN_KEYS: [Option<KeyboardKey>; 2] = [Some(KeyboardKey::KEY_BACKSPACE), None];
+const RESPAWN_KEYS: [Option<KeyboardKey>; Player::ALL.len()] =
+    [Some(KeyboardKey::KEY_BACKSPACE), None, None, None];
 
 /// A camera key's move per tick: the original's 0.1 a frame as at 30 frames a second *(port: a
 /// rate; the original's follows the frame rate)*.
@@ -101,7 +107,7 @@ pub(crate) fn poll(
                     presses: command.presses,
                     analog: command.analog,
                 },
-                next_camera: rl.is_key_pressed(camera)
+                next_camera: camera.is_some_and(|key| rl.is_key_pressed(key))
                     || changes_camera(player, &cameras, bindings),
                 respawn: respawn.is_some_and(|key| rl.is_key_pressed(key)),
             }
@@ -169,7 +175,7 @@ mod tests {
     fn a_pads_back_changes_its_players_camera() {
         let mut bindings = Bindings::default();
         let cameras = |bindings: &Bindings| {
-            Player::ALL.map(|player| changes_camera(player, &[PAD], bindings))
+            [Player::One, Player::Two].map(|player| changes_camera(player, &[PAD], bindings))
         };
         assert_eq!(cameras(&bindings), [true, false]);
 

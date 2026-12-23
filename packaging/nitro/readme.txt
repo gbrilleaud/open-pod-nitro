@@ -79,6 +79,13 @@ Les touches se changent dans Options > Commandes ; celle du nitro dans
 SAVES\nitro.toml (section [boost], ligne key, et key_player2 pour le joueur 2),
 et son bouton de manette ligne pad_button, le même pour les deux (par exemple pad_button = "Y" ; "none" pour aucun).
 
+À trois ou quatre sur le même écran : ajoutez à la ligne de commande
+--race --players 4 (ou 3), chacun a un quart de l'écran et la même voiture.
+Les joueurs 3 et 4 conduisent sans réglage avec la 3e et la 4e manette Xbox
+branchée : RT accélérer, LT freiner, stick gauche tourner, RB / LB rapports,
+B nitro, Y ou Back caméra. Pour changer : sections [player3] et [player4] de
+SAVES\controls.toml, comme [player1] ci-dessous.
+
 Manette Xbox 360 : aucune commande de conduite n'est liée à la manette par
 défaut ; liez-les dans Options > Commandes (par exemple gâchettes RT / LT
 pour accélérer / freiner, stick gauche pour tourner, LB / RB pour les
