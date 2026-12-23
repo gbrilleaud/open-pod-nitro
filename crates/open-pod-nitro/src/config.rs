@@ -113,6 +113,8 @@ use crate::sounds::SoundSettings;
 pub const FILE_NAME: &str = "nitro.toml";
 /// The nitro key by default.
 const DEFAULT_KEY: Key = Key::from_code(32);
+/// Enter: player 2's nitro.
+const DEFAULT_KEY_PLAYER2: Key = Key::from_code(257);
 /// The nitro's pad button by default: B, the right face button. No driving control is bound to
 /// a pad by default; B is the one the right thumb reaches without letting go of RT (the usual
 /// throttle), and the one least likely to be bound for driving: a player who mirrors the
@@ -569,7 +571,7 @@ impl TextureSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BoostTuning {
-    /// The nitro in solo single races. Off, races are open-pod's.
+    /// The nitro in races for one player or two on a split screen. Off, races are open-pod's.
     pub enabled: bool,
     /// Damage, in percent of the car's, from which the gauge fills (0–100).
     pub damage_threshold: u8,
@@ -590,7 +592,9 @@ pub struct BoostTuning {
     pub kick_kmh: f64,
     /// The key that fires the nitro (player 1).
     pub key: Key,
-    /// The pad button that fires it too, on any pad, by the names of `controls.toml`: `A`, `B`,
+    /// The key that fires player 2's, on a split screen.
+    pub key_player2: Key,
+    /// The pad button that fires it too, on the player's pads, by the names of `controls.toml`: `A`, `B`,
     /// `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `LS`, `RS`, `Up`, `Down`, `Left`, `Right`; `none`, no
     /// button. Not `Back` nor `Start`, the race's.
     #[serde(with = "pad_button_name")]
@@ -644,6 +648,7 @@ impl Default for BoostTuning {
             thrust_kmh_per_s: 25.0,
             kick_kmh: 15.0,
             key: DEFAULT_KEY,
+            key_player2: DEFAULT_KEY_PLAYER2,
             pad_button: Some(DEFAULT_PAD_BUTTON),
         }
     }
@@ -707,6 +712,17 @@ impl BoostTuning {
         if self.key.is_reserved() {
             notes.push(format!("key {} is a race key: {}", self.key, DEFAULT_KEY));
             self.key = DEFAULT_KEY;
+        }
+        if self.key_player2.is_reserved() || self.key_player2 == self.key {
+            let fallback = [DEFAULT_KEY_PLAYER2, DEFAULT_KEY]
+                .into_iter()
+                .find(|&key| key != self.key)
+                .unwrap_or(DEFAULT_KEY);
+            notes.push(format!(
+                "key_player2 {} is a race key or player 1's: {fallback}",
+                self.key_player2
+            ));
+            self.key_player2 = fallback;
         }
         if let Some(button @ (PadButton::Back | PadButton::Start)) = self.pad_button {
             notes.push(format!(
@@ -854,6 +870,23 @@ mod tests {
             NitroConfig::from_toml("[boost]\n").unwrap(),
             NitroConfig::default()
         );
+    }
+
+    #[test]
+    fn the_players_nitro_keys_differ() {
+        let read = |text| NitroConfig::from_toml(text).unwrap().boost.checked();
+        let (boost, notes) = read("[boost]\nkey = \"Enter\"\n");
+        assert_eq!(
+            (boost.key, boost.key_player2),
+            (DEFAULT_KEY_PLAYER2, DEFAULT_KEY)
+        );
+        assert_eq!(notes.len(), 1);
+        let (boost, notes) = read("[boost]\nkey_player2 = \"N\"\n");
+        assert_eq!(
+            (boost.key, boost.key_player2),
+            (DEFAULT_KEY, Key::from_code(78))
+        );
+        assert_eq!(notes.len(), 0);
     }
 
     #[test]

@@ -19,7 +19,7 @@
 
 
 # --------------------------------------------------------------------------------------------
-#  [boost] : le nitro de rattrapage (course simple ou championnat, un seul joueur)
+#  [boost] : le nitro de rattrapage (course simple ou championnat, un ou deux joueurs)
 # --------------------------------------------------------------------------------------------
 #
 #  Fonctionnement : la jauge (à droite de l'indicateur de dégâts, F6) se remplit une fois que
@@ -41,7 +41,8 @@
 enabled = true                # false : pas de nitro, courses d'origine
 key = "Space"                 # touche du nitro : "Space", "Enter", "Tab", une lettre ("N"),
                               # "F10"… (noms de controls.toml ; pas une touche de conduite)
-pad_button = "B"              # bouton de manette du nitro, sur toute manette branchée (noms
+key_player2 = "Enter"         # celle du joueur 2, en écran partagé (pas la même que key)
+pad_button = "B"              # bouton de manette du nitro ; à deux, chacun sur sa manette (noms
                               #   Xbox de controls.toml) : "A", "B", "X", "Y", "LB", "RB",
                               #   "LT", "RT", "LS", "RS" (sticks enfoncés), "Up", "Down",
                               #   "Left", "Right" (croix) ; "none" : pas de bouton. Pas "Back"

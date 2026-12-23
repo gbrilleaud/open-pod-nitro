@@ -18,7 +18,7 @@ use open_pod_data::{AssetSource, DirSource, GameData};
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
-use open_pod_input::{Bindings, Key, Pad, PadButton};
+use open_pod_input::{Bindings, Key, Pad, PadButton, Player};
 use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::hd_generate::{self, GenerateError, HdCache, Progress, RealEsrgan};
@@ -944,11 +944,22 @@ pub(crate) fn generation_screen(
     !(rl.window_should_close() || rl.is_key_pressed(KeyboardKey::KEY_ESCAPE))
 }
 
-/// Whether the nitro's pad `button`, gone down on `pressed` pads, fires it: on a pad where no
-/// driving action is bound to it: a button bound to drive stays the driving's (said in the log
-/// at debug level, on each press).
-fn pad_fires(button: PadButton, pressed: &[Pad], bindings: &Bindings) -> bool {
+/// Whether the nitro's pad `button`, gone down on `pressed` pads, fires `player`'s: on a pad where
+/// no driving action is bound to it: a button bound to drive stays the driving's (said in the log
+/// at debug level, on each press). Of two `players` each has their own pad's, a pad nobody drives
+/// with being player 1's; alone, player 1 has every pad's.
+fn pad_fires(
+    button: PadButton,
+    pressed: &[Pad],
+    bindings: &Bindings,
+    player: Player,
+    players: usize,
+) -> bool {
     pressed.iter().any(|&pad| {
+        let owner = bindings.player_of_pad(pad).unwrap_or(Player::One);
+        if players > 1 && owner != player {
+            return false;
+        }
         let drives = crate::input::pad_button_drives(pad, button, bindings);
         if drives {
             log::debug!("Nitro: pad {pad} {button:?} drives: no nitro from it");
@@ -960,13 +971,17 @@ fn pad_fires(button: PadButton, pressed: &[Pad], bindings: &Bindings) -> bool {
 /// Ticks a full gauge's blink lasts.
 const BLINK_TICKS: u32 = 15;
 
-/// Player 1's nitro in a solo single race.
+/// A player's nitro, in a race for one player or two on a split screen.
 #[derive(Clone, Debug)]
-pub(crate) struct SoloNitro {
+pub(crate) struct PlayerNitro {
     boost: CatchUpBoost,
+    /// Whose it is.
+    player: Player,
+    /// How many players race on this machine.
+    players: usize,
     /// The key that fires it.
     key: Key,
-    /// The pad button that fires it too, on any pad that does not drive with it.
+    /// The pad button that fires it too, on the player's pads that do not drive with it.
     pad_button: Option<PadButton>,
     /// The key or the pad button went down since the last tick.
     fire: bool,
@@ -979,38 +994,54 @@ pub(crate) struct SoloNitro {
     fired: bool,
 }
 
-impl SoloNitro {
-    /// The nitro for a race, if the race is one: a single race or a championship race for one
-    /// player (not a test drive, Time Attack, network or split screen race), with the nitro on in
-    /// `nitro.toml`. `car` is player 1's, set up and on the grid.
+impl PlayerNitro {
+    /// The players' nitros for a race, player 1's first: in a single race or a championship race
+    /// for one player or two on a split screen (not a test drive, Time Attack or a network race),
+    /// with the nitro on in `nitro.toml`; none otherwise. `cars` are the players', set up and on
+    /// the grid. All or none: a race with nitro has it for everyone at the screen.
     pub(crate) fn for_race(
         data: &GameData<DirSource>,
         setup: &RaceSetup,
-        views: usize,
-        car: &Car,
-    ) -> Option<Self> {
-        let solo = setup.mode == RaceMode::Race
+        cars: &[Car],
+    ) -> Vec<Self> {
+        let race = setup.mode == RaceMode::Race
             && setup.kind == RunKind::Race
             && setup.network.is_none()
-            && setup.second.is_none()
-            && setup.players == Players::One
-            && views == 1;
-        if !solo {
-            return None;
+            && setup.players == Players::One;
+        if !race {
+            return Vec::new();
         }
         let tuning = load_config(data).0.boost;
         if !tuning.enabled {
-            return None;
+            return Vec::new();
         }
+        let nitros: Option<Vec<Self>> = (Player::ALL.into_iter().zip(cars))
+            .map(|(player, car)| Self::new(&tuning, player, cars.len(), car))
+            .collect();
+        nitros.unwrap_or_default()
+    }
+
+    /// `player`'s nitro in `car`; none for a car without gears (logged).
+    fn new(
+        tuning: &open_pod_nitro::BoostTuning,
+        player: Player,
+        players: usize,
+        car: &Car,
+    ) -> Option<Self> {
+        let key = match player {
+            Player::One => tuning.key,
+            Player::Two => tuning.key_player2,
+        };
         let Some(top) = car.geared_top_speed() else {
             log::warn!("Nitro: the car has no gears; no nitro");
             return None;
         };
-        let boost = CatchUpBoost::new(&tuning, top, car.damage.mode);
+        let boost = CatchUpBoost::new(tuning, top, car.damage.mode);
         log::info!(
-            "Nitro: catch-up nitro on {}{} ({:.0} km/h geared top speed: full in {} ticks), from \
+            "Nitro: player {}'s catch-up nitro on {}{} ({:.0} km/h geared top speed: full in {} ticks), from \
              {} % damage; {} s of +{:.0} % drive, +{} km/h/s push, {} km/h kick",
-            tuning.key,
+            player.index() + 1,
+            key,
             tuning
                 .pad_button
                 .map_or(String::new(), |button| format!(" and pad {button:?}")),
@@ -1024,7 +1055,9 @@ impl SoloNitro {
         );
         Some(Self {
             boost,
-            key: tuning.key,
+            player,
+            players,
+            key,
             pad_button: tuning.pad_button,
             fire: false,
             exhaust: Emitter::nitro(),
@@ -1047,14 +1080,23 @@ impl SoloNitro {
             self.fire = true;
         }
         if let Some(button) = self.pad_button
-            && pad_fires(button, &pads.pads_pressed(button), bindings)
+            && pad_fires(
+                button,
+                &pads.pads_pressed(button),
+                bindings,
+                self.player,
+                self.players,
+            )
         {
-            log::info!("Nitro: pad {button:?} pressed");
+            log::info!(
+                "Nitro: player {}'s pad {button:?} pressed",
+                self.player.index() + 1
+            );
             self.fire = true;
         }
     }
 
-    /// Before player 1's tick: the nitro's tick, its drive share into the car. Nothing charges
+    /// Before the player's car's tick: the nitro's tick, its drive share into the car. Nothing charges
     /// or fires before the start. While it runs, the exhaust throws flame and smoke; the
     /// particles move on every tick, so they clear once it stops.
     pub(crate) fn step(&mut self, car: &mut Car, started: bool) {
@@ -1100,7 +1142,7 @@ impl SoloNitro {
         self.boost.gauge(&car.damage)
     }
 
-    /// Draws the gauge beside player 1's damage outline, while the outline shows; `ticks`, the
+    /// Draws the gauge beside the player's damage outline, while the outline shows; `ticks`, the
     /// race's, time the full gauge's blink.
     pub(crate) fn draw(
         &self,
@@ -1141,7 +1183,7 @@ impl SoloNitro {
 
 #[cfg(test)]
 mod tests {
-    use open_pod_input::{Action, Player, Source};
+    use open_pod_input::{Action, Source};
 
     use super::*;
 
@@ -1154,12 +1196,14 @@ mod tests {
         number: 2,
     };
 
-    /// The nitro's pad button fires from any pad, except one that drives with that button.
+    /// Alone, the nitro's pad button fires from any pad, except one that drives with that button.
     #[test]
     fn a_pad_button_fires_unless_it_drives() {
+        let alone =
+            |button, pads: &[Pad], bindings: &_| pad_fires(button, pads, bindings, Player::One, 1);
         let free = Bindings::default();
-        assert!(pad_fires(PadButton::B, &[PAD], &free));
-        assert!(!pad_fires(PadButton::B, &[], &free));
+        assert!(alone(PadButton::B, &[PAD], &free));
+        assert!(!alone(PadButton::B, &[], &free));
 
         let mut driving = Bindings::default();
         driving.bind(
@@ -1170,8 +1214,38 @@ mod tests {
                 button: PadButton::B,
             },
         );
-        assert!(!pad_fires(PadButton::B, &[PAD], &driving));
-        assert!(pad_fires(PadButton::B, &[PAD, OTHER], &driving));
-        assert!(pad_fires(PadButton::Y, &[PAD], &driving));
+        assert!(!alone(PadButton::B, &[PAD], &driving));
+        assert!(alone(PadButton::B, &[PAD, OTHER], &driving));
+        assert!(alone(PadButton::Y, &[PAD], &driving));
+    }
+
+    /// On a split screen each player has their own pad's button; a pad nobody drives with is
+    /// player 1's.
+    #[test]
+    fn two_players_fire_from_their_own_pads() {
+        let mut bindings = Bindings::default();
+        bindings.bind(
+            Player::One,
+            Action::Accelerate,
+            Source::PadButton {
+                pad: PAD,
+                button: PadButton::RightTrigger,
+            },
+        );
+        bindings.bind(
+            Player::Two,
+            Action::Accelerate,
+            Source::PadButton {
+                pad: OTHER,
+                button: PadButton::RightTrigger,
+            },
+        );
+        let fires = |pad, player| pad_fires(PadButton::B, &[pad], &bindings, player, 2);
+        assert!(fires(PAD, Player::One) && !fires(PAD, Player::Two));
+        assert!(fires(OTHER, Player::Two) && !fires(OTHER, Player::One));
+
+        let free = Bindings::default();
+        assert!(pad_fires(PadButton::B, &[OTHER], &free, Player::One, 2));
+        assert!(!pad_fires(PadButton::B, &[OTHER], &free, Player::Two, 2));
     }
 }

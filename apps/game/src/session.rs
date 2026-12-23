@@ -239,8 +239,8 @@ pub(crate) struct Session {
     pub(crate) records: Records,
     /// Nothing is saved to the records: the `RACE` cheat's.
     pub(crate) records_locked: bool,
-    /// Open-Pod Nitro: player 1's catch-up nitro, in a solo single race only.
-    pub(crate) nitro: Option<crate::nitro::SoloNitro>,
+    /// Open-Pod Nitro: the players' catch-up nitros, player 1's first; none in a race without.
+    pub(crate) nitros: Vec<crate::nitro::PlayerNitro>,
     /// Open-Pod Nitro: the sparks and debris of the hits and scrapes, in every race.
     pub(crate) impacts: Option<crate::impacts::RaceImpacts>,
     /// The `CRASH` code's: off, no collisions and no damage, for this race.
@@ -319,7 +319,7 @@ impl Session {
             race_time: Fixed::ZERO,
             records: Records::default(),
             records_locked: false,
-            nitro: None,
+            nitros: Vec::new(),
             impacts: None,
             collisions: Collisions::On,
             new_bests: Vec::new(),
@@ -551,10 +551,8 @@ impl Session {
             let human = &mut self.humans[racer];
             let (input, analog) = (human.latch.take(), human.latch.analog());
             // Open-Pod Nitro: the catch-up nitro's tick, before its car's.
-            if racer == 0
-                && let Some(nitro) = &mut self.nitro
-            {
-                nitro.step(&mut self.cars[0], self.started);
+            if let Some(nitro) = self.nitros.get_mut(racer) {
+                nitro.step(&mut self.cars[racer], self.started);
             }
             match steered {
                 Some(controls) => self.cars[racer].tick_steered(controls, &self.world, TICK_DT),
@@ -682,10 +680,7 @@ impl Session {
                 .collect();
             audio.update(humans, &listeners, rivals);
             // Open-Pod Nitro: the nitro's rush, the contacts' cracks and grinds.
-            let fired = self
-                .nitro
-                .as_ref()
-                .is_some_and(crate::nitro::SoloNitro::fired);
+            let fired = (self.nitros.iter()).any(crate::nitro::PlayerNitro::fired);
             let heard = self
                 .impacts
                 .as_ref()
