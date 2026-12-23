@@ -628,6 +628,39 @@ pub(crate) fn hd_pack(
     hd
 }
 
+/// Open-Pod Nitro: the HD pictures of the menus' car whose texture chapter is `chapter`, from the
+/// packs a race reads (`[textures]`'s, then the generated textures' cache as it stands: nothing is
+/// made here), and how `nitro.toml` wants their relief shown. A pack that cannot be read is left
+/// out, logged.
+pub(crate) fn menu_car<S: AssetSource>(
+    data: &GameData<S>,
+    chapter: &str,
+    atlas: &TextureAtlas,
+) -> (Option<HdTextures>, ReliefLook) {
+    let (config, dir) = load_config(data);
+    let mut hd = HdPack::default();
+    let Some(dir) = dir else {
+        return (None, relief_look(&config.textures));
+    };
+    if let Some(pack_dir) = config.textures.pack_dir(&dir) {
+        match TexturePack::load(&pack_dir) {
+            Ok(pack) => hd.packs.push(pack),
+            Err(error) => log::warn!(
+                "Nitro: texture pack {} unusable: {error}",
+                pack_dir.display()
+            ),
+        }
+    }
+    let settings = &config.textures.generate;
+    if settings.enabled || crate::nitro_background::enabled_by_button() {
+        match HdCache::new(&settings.cache_dir(&dir), &settings.model).pack() {
+            Ok(pack) => hd.packs.extend(pack),
+            Err(error) => log::warn!("Nitro: generated textures unusable: {error}"),
+        }
+    }
+    (hd.car(chapter, atlas), relief_look(&config.textures))
+}
+
 /// Set once the upscaler is missing or failed: later races of this launch do not try again.
 static UPSCALER_UNUSABLE: AtomicBool = AtomicBool::new(false);
 

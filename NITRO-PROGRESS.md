@@ -539,3 +539,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Testé : fmt ; clippy `-D warnings` du workspace, de `nitro-gl43` et d'`open-pod-vulkan` ; 1 243
      tests sans données, avec Gold 1 225 + les 18 échecs de la baseline.
      Vue cockpit : plus tard, non commencée.
+  21. textures HD de la voiture 3D des menus (23/12/2026, `feature/nitro-menu-car-hd` sur `develop`
+     9c09238, demande de Guillaume). L'écran de choix gardait les textures du jeu :
+     `menu_views::car_model` n'appelait pas les packs. `nitro::menu_car` lit les mêmes que la
+     course (`[textures] pack`, puis le cache des textures générées, sans rien générer) avec leur
+     relief. Vu dans l'écran de choix (menu 24) avec SCORP et SABER en Vulkan, SCORP en OpenGL 3.3.
+     Non vu : le fondu en changeant de voiture, la voiture chromée, OpenGL 4.3.
