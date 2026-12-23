@@ -759,6 +759,19 @@ impl FrontEnd {
             .collect()
     }
 
+    /// Open-Pod Nitro: a text to the right of a button, centred on its row.
+    pub(crate) fn caption_beside(&self, text: String, button: &Frame) -> TextDraw {
+        let size = TextSize::Full;
+        let (_, height) = (self.fonts.get(CAPTION_FONT)).measure(text.as_bytes(), size);
+        TextDraw {
+            font: CAPTION_FONT,
+            size,
+            x: button.right + 2 * CAPTION_GAP,
+            y: i32::midpoint(button.top, button.bottom) + height / 2,
+            text,
+        }
+    }
+
     /// A port screen's heading: the track menu's title's size, at ¾ of the buttons' inset,
     /// centred in its band; letter by letter, squeezed when it would pass OK's right edge
     /// (Varios Jugadores).

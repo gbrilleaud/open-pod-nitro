@@ -353,10 +353,11 @@ fn split_screen_single_race_reaches_the_start() {
     click(&mut fe, &menus, EXIT_BUTTON);
     assert_eq!(fe.menu_id(), MAIN);
 
-    // Split on and off again: OK waits again.
+    // Split on and off again: OK waits again. Open-Pod Nitro: two, three, four players, off.
     click(&mut fe, &menus, 1);
-    click_at(&mut fe, SPLIT_AT);
-    click_at(&mut fe, SPLIT_AT);
+    for _ in 0..4 {
+        click_at(&mut fe, SPLIT_AT);
+    }
     click(&mut fe, &menus, OK);
     assert_eq!(fe.menu_id(), CONNECTION);
 
@@ -887,6 +888,7 @@ fn results_show_two_pages_then_the_main_menu() {
         }),
         player_best: Some(seconds(50)),
         second: None,
+        more: Vec::new(),
         lap_record: Some(seconds(49)),
         records: vec![
             ("Viper".into(), seconds(150)),
@@ -969,6 +971,7 @@ fn split_results_show_each_players_best() {
             name: "Player 2".into(),
             best_lap: Some(seconds(49)),
         }),
+        more: Vec::new(),
         lap_record: Some(seconds(49)),
         records: Vec::new(),
         player: "Player 1".into(),
@@ -1259,6 +1262,7 @@ fn attack_results(kind: RunKind) -> RaceResults {
         best_lap: None,
         player_best: None,
         second: None,
+        more: Vec::new(),
         records: vec![("Player 1".into(), seconds(179))],
         lap_record: None,
         player: "Player 1".into(),
@@ -1995,6 +1999,7 @@ fn championship_results() -> RaceResults {
         best_lap: None,
         player_best: None,
         second: None,
+        more: Vec::new(),
         records: Vec::new(),
         lap_record: Some(seconds(48)),
         player: "Player 1".into(),

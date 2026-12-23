@@ -337,6 +337,7 @@ pub(crate) fn results<S: AssetSource>(
         best_lap,
         player_best: save.racers.first().and_then(|r| best(&r.progress)),
         second: None,
+        more: Vec::new(),
         records: records
             .totals
             .iter()

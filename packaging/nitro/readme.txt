@@ -79,8 +79,12 @@ Les touches se changent dans Options > Commandes ; celle du nitro dans
 SAVES\nitro.toml (section [boost], ligne key, et key_player2 pour le joueur 2),
 et son bouton de manette ligne pad_button, le même pour les deux (par exemple pad_button = "Y" ; "none" pour aucun).
 
-À trois ou quatre sur le même écran : ajoutez à la ligne de commande
---race --players 4 (ou 3), chacun a un quart de l'écran et la même voiture.
+À trois ou quatre sur le même écran : Multi Joueurs, puis appuyez plusieurs
+fois sur SPLIT (2 joueurs, 3, 4, puis éteint ; le nombre s'affiche à côté).
+Chacun choisit ensuite sa voiture, OK passant au joueur suivant. Course simple
+et championnat ; en réseau, deux joueurs par machine au plus.
+Pour lancer une course tout de suite : ligne de commande --race --players 4
+(ou 3), avec la même voiture pour tous.
 Les joueurs 3 et 4 conduisent sans réglage avec la 3e et la 4e manette Xbox
 branchée : RT accélérer, LT freiner, stick gauche tourner, RB / LB rapports,
 B nitro, Y ou Back caméra. Pour changer : sections [player3] et [player4] de

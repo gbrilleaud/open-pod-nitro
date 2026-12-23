@@ -620,8 +620,8 @@ impl FrontEnd {
     /// Split screen's rows: the humans', named.
     fn show_split_rows(&mut self, centre: Centre) {
         let humans = self.humans();
-        let names = self.settings.players.clone();
         for row in 0..options::ROWS {
+            let text = self.human_name(row);
             let own = centre == Centre::Players && row < humans;
             let state = |on: OptionState| if own { on } else { OptionState::Hidden };
             self.set_state(options::READY + row, state(OptionState::Selectable));
@@ -629,8 +629,8 @@ impl FrontEnd {
             self.set_state(options::TEAMS + row, state(OptionState::Selectable));
             let name = self.option_mut(options::NAMES + row);
             name.state = state(OptionState::Disabled);
-            if let Some(text) = names.get(row).filter(|_| own) {
-                name.label.text.clone_from(text);
+            if own {
+                name.label.text = text;
             }
         }
     }

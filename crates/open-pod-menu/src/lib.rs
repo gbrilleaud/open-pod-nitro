@@ -74,6 +74,7 @@ pub use graphics_settings::{
     AssetGroups, Assets, CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync,
     WindowMode, resolutions,
 };
+pub use graphics_texts::player_name;
 pub use loading::{LOADING_MS, LOADING_SCREEN, LoadingBar, loading_done, loading_frame};
 pub use menu_id::MenuId;
 pub use net_lobby::{LobbyShare, Seats, Stage};

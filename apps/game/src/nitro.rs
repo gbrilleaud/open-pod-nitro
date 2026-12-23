@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use open_pod_data::{AssetSource, DirSource, GameData, Language};
+use open_pod_data::{AssetSource, DirSource, GameData};
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
@@ -966,18 +966,6 @@ fn pad_fires(
         }
         !drives
     })
-}
-
-/// The name of a player the settings have none for, as they name the first two.
-pub(crate) fn player_name(language: Language, number: u8) -> String {
-    let player = match language {
-        Language::French => "Joueur",
-        Language::German => "Spieler",
-        Language::Spanish => "Jugador",
-        Language::Italian => "Giocatore",
-        Language::English => "Player",
-    };
-    format!("{player} {number}")
 }
 
 /// Ticks a full gauge's blink lasts.

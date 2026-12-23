@@ -254,7 +254,7 @@ impl FrontEnd {
         }
         let car = self.catalog.cars[self.car].name.clone();
         texts.push(centred(car, CAR_NAME_AT.0, CAR_NAME_AT.1));
-        let player = self.settings.players[self.turns.chooser.index()].clone();
+        let player = self.human_name(self.turns.chooser.index());
         texts.push(centred(player, PLAYER_NAME_AT.0, PLAYER_NAME_AT.1));
     }
 

@@ -390,14 +390,18 @@ impl Session {
         }
 
         let player = &self.humans[PLAYER];
+        let own_result = |human: &Human| SecondResult {
+            name: human.name.clone(),
+            best_lap: human.race.as_ref().and_then(|race| race.best_lap),
+        };
         RaceResults {
             rows,
             best_lap,
             player_best: player.race.as_ref().and_then(|race| race.best_lap),
-            second: self.humans.get(PLAYER + 1).map(|human| SecondResult {
-                name: human.name.clone(),
-                best_lap: human.race.as_ref().and_then(|race| race.best_lap),
-            }),
+            second: self.humans.get(PLAYER + 1).map(own_result),
+            more: (self.humans.iter().skip(PLAYER + 2))
+                .map(own_result)
+                .collect(),
             records: self
                 .records
                 .totals

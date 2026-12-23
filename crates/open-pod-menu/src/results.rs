@@ -111,6 +111,8 @@ pub struct RaceResults {
     pub player_best: Option<Fixed>,
     /// Split screen: player 2.
     pub second: Option<SecondResult>,
+    /// Open-Pod Nitro: players 3 and 4.
+    pub more: Vec<SecondResult>,
     /// The track's best totals with this race's finishers entered.
     pub records: Vec<(String, Fixed)>,
     /// The track's lap record, this race's laps entered.
@@ -326,7 +328,8 @@ pub(crate) fn ranking(
         y += h;
     }
 
-    y += 3 * h;
+    // Open-Pod Nitro: players 3 and 4 take their lines from this gap, the page being full.
+    y += (3 - results.more.len().min(2) as i32) * h;
     if let Some(best) = &results.best_lap {
         w.at(&format!("{} : {}", texts.best_lap, best.name), LEFT, y);
         w.right(&time::finished(best.time), y);
@@ -343,13 +346,12 @@ pub(crate) fn ranking(
         w.right(&time::finished(best), y);
     }
     y += h;
-    if let Some(SecondResult {
-        name,
-        best_lap: Some(best),
-    }) = &results.second
-    {
-        w.at(&fill(&texts.players_best, name), LEFT, y);
-        w.right(&time::finished(*best), y);
+    for SecondResult { name, best_lap } in results.second.iter().chain(&results.more) {
+        if let Some(best) = best_lap {
+            w.at(&fill(&texts.players_best, name), LEFT, y);
+            w.right(&time::finished(*best), y);
+        }
+        y += h;
     }
     w.page
 }

@@ -192,7 +192,12 @@ impl RaceSetup {
             players: open_pod_hud::Players::One,
             second: (cli.players > 1).then(|| beside(settings.players[1].clone())),
             more: (3..=cli.players)
-                .map(|number| beside(nitro::player_name(settings.language, number)))
+                .map(|number| {
+                    beside(open_pod_menu::player_name(
+                        settings.language,
+                        usize::from(number),
+                    ))
+                })
                 .collect(),
             split: settings.split,
             split_cameras: settings.split_cameras,

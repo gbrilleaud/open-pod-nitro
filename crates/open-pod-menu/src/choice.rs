@@ -299,6 +299,8 @@ pub struct RaceChoice {
     pub gearbox: Gearbox,
     /// Split screen: player 2's car.
     pub second: Option<SecondCar>,
+    /// Open-Pod Nitro: players 3's and 4's.
+    pub more: Vec<SecondCar>,
     /// One player, or two taking turns.
     pub players: Players,
     /// Whose run it is.
@@ -325,7 +327,7 @@ pub enum CarFinish {
     Chrome,
 }
 
-/// Player 2's car in split screen.
+/// Player 2's car in split screen (Open-Pod Nitro: players 3's and 4's too).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SecondCar {
     /// The car, by its slot.

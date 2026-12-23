@@ -630,3 +630,14 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      à deux, 760 à 945 à une.
      Non essayé : la conduite avec quatre manettes (deux seulement sont branchées ici).
      Testé : fmt ; clippy `-D warnings` du workspace et de `nitro-gl43` ; 1 349 tests sans données.
+     Menus : SPLIT (menu 53) passe de 2 à 3, 4 puis éteint, le nombre écrit à côté (2 au plus avec
+     un réseau) ; le menu des voitures passe d'un joueur au suivant (`next_chooser`), les réglages
+     aussi ; `RaceChoice::more`, `RaceResults::more`. Les noms des joueurs 3 et 4 sont « Joueur 3 »
+     et « Joueur 4 » : les Options n'ont que deux cases de nom, et l'écran Commandes ne règle que
+     les joueurs 1 et 2.
+     Vu sur captures avec quatre joueurs : menu 53, salon, voitures, classement, et une course
+     lancée par le choix des menus avec quatre voitures différentes. Non vus : le tableau d'un
+     championnat à quatre, le parcours complet à la manette.
+     Divergence amont : `split_screen_single_race_reaches_the_start` éteint SPLIT en quatre appuis.
+     Testé avec les menus : 1 350 tests sans données ; avec les données de GOG 1 330 passent et
+     20 échouent, les mêmes qu'avant ce lot.

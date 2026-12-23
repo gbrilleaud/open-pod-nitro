@@ -14,6 +14,8 @@ pub(crate) struct Words {
     pub(crate) graphics: &'static str,
     /// The connection screen's title (menu 53): main menu's button's words (image 280).
     pub(crate) multi_player: &'static str,
+    /// Open-Pod Nitro: a player without a name of theirs, and several.
+    pub(crate) player: [&'static str; 2],
     /// The rows: mode, resolution, V-Sync, FPS limit, style, split, car choice.
     pub(crate) rows: [&'static str; 7],
     /// Windowed, borderless, exclusive.
@@ -32,9 +34,17 @@ pub(crate) struct Words {
     pub(crate) cars: [&'static str; 2],
 }
 
+/// Open-Pod Nitro: the name of a player the settings have none for (the third and fourth), as they
+/// name the first two.
+#[must_use]
+pub fn player_name(language: Language, number: usize) -> String {
+    format!("{} {number}", words(language).player[0])
+}
+
 const ENGLISH: Words = Words {
     graphics: "Graphics",
     multi_player: "Multi Players",
+    player: ["Player", "players"],
     rows: [
         "Mode",
         "Resolution",
@@ -63,6 +73,7 @@ const ENGLISH: Words = Words {
 const FRENCH: Words = Words {
     graphics: "Graphismes",
     multi_player: "Multi Joueurs",
+    player: ["Joueur", "joueurs"],
     rows: [
         "Mode",
         "Resolution",
@@ -88,6 +99,7 @@ const FRENCH: Words = Words {
 const GERMAN: Words = Words {
     graphics: "Grafik",
     multi_player: "Mehrspieler",
+    player: ["Spieler", "Spieler"],
     rows: [
         "Modus",
         "Aufloesung",
@@ -119,6 +131,7 @@ const GERMAN: Words = Words {
 const SPANISH: Words = Words {
     graphics: "Graficos",
     multi_player: "Varios Jugadores",
+    player: ["Jugador", "jugadores"],
     rows: [
         "Modo",
         "Resolucion",
@@ -150,6 +163,7 @@ const SPANISH: Words = Words {
 const ITALIAN: Words = Words {
     graphics: "Grafica",
     multi_player: "Piu' Giocatori",
+    player: ["Giocatore", "giocatori"],
     rows: [
         "Modalita",
         "Risoluzione",

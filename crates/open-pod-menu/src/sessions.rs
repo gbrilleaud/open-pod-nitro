@@ -343,7 +343,9 @@ impl FrontEnd {
 
     /// This machine's humans' names, the Options' (`OP_PLAYER_1`, `_2`): one, two in split.
     pub fn local_names(&self) -> Vec<String> {
-        self.settings.players[..self.humans()].to_vec()
+        (0..self.humans())
+            .map(|player| self.human_name(player))
+            .collect()
     }
 
     /// `MJ_INIT_MENU54` (142): the buttons off until sessions are heard; CREATE on, the name box

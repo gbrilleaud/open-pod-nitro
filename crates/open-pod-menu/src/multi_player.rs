@@ -171,6 +171,7 @@ impl FrontEnd {
             // One Player: one human; its menu opens as usual.
             Function::OnePlayer => {
                 self.views = Views::Single;
+                self.more_players = 0;
                 self.duel = crate::lobby::Duel::Off;
                 return Some(Flow::Continue);
             }
@@ -199,11 +200,18 @@ impl FrontEnd {
     }
 
     /// `MJ_SPLIT_ONOFF`: two humans on one screen, or one. *Port:* without asking for a joystick:
-    /// both players may drive with the keys.
+    /// both players may drive with the keys. Open-Pod Nitro: pressed again, three then four,
+    /// but in a session, whose machines have two at most.
     fn toggle_split(&mut self) {
-        self.views = match self.views {
-            Views::Single => Views::Split,
-            Views::Split => Views::Single,
+        let most = if self.net.transport == Transport::None {
+            crate::turns::PLAYERS - 2
+        } else {
+            0
+        };
+        (self.views, self.more_players) = match self.views {
+            Views::Single => (Views::Split, 0),
+            Views::Split if self.more_players < most => (Views::Split, self.more_players + 1),
+            Views::Split => (Views::Single, 0),
         };
         self.show_connection();
     }
@@ -215,6 +223,7 @@ impl FrontEnd {
         self.net.transport = if self.net.transport == transport {
             Transport::None
         } else {
+            self.more_players = 0;
             transport
         };
         self.show_connection();
@@ -289,7 +298,7 @@ impl FrontEnd {
         }
     }
 
-    /// *Port:* the title, and the port's field while the port is shown (see [`layout`]).
+    /// *Port:* the title, the split screen's players, and the port's field while the port is shown (see [`layout`]).
     pub(crate) fn connection_extras(&self, menu: MenuId) -> (Vec<SpriteDraw>, Vec<TextDraw>) {
         if menu != MenuId::Connection {
             return (Vec::new(), Vec::new());
@@ -299,15 +308,22 @@ impl FrontEnd {
             OptionState::Hidden | OptionState::Shown => Vec::new(),
             _ => layout::field().to_vec(),
         };
-        let title = crate::graphics_texts::words(self.settings.language).multi_player;
-        (field, self.heading(title))
+        let words = crate::graphics_texts::words(self.settings.language);
+        let mut texts = self.heading(words.multi_player);
+        // Open-Pod Nitro: how many share the screen, beside SPLIT.
+        if self.views == Views::Split {
+            let text = format!("{} {}", self.humans(), words.player[1]);
+            let frame = layout::button(0);
+            texts.push(self.caption_beside(text, &frame));
+        }
+        (field, texts)
     }
 
     /// The humans on the screen.
     pub(crate) fn humans(&self) -> usize {
         match self.views {
             Views::Single => 1,
-            Views::Split => 2,
+            Views::Split => 2 + self.more_players,
         }
     }
 }
@@ -324,5 +340,53 @@ mod tests {
         fe.menu_mut(MenuId::Connection).options.pop();
         fe.open(MenuId::Connection);
         assert_eq!(fe.option(options::OK).state, OptionState::Disabled);
+    }
+
+    /// Open-Pod Nitro: SPLIT goes from two players to four, then off; a network keeps two. Each
+    /// of the four chooses a car, and the race has them all.
+    #[test]
+    fn four_players_choose_their_cars() {
+        use crate::choice::Outcome;
+        use crate::navigation::tests::click;
+        const MULTI_PLAYER: usize = 1;
+        const SPLIT: usize = options::BUTTONS[0];
+        const NETWORK: usize = options::BUTTONS[1];
+
+        let Some(mut fe) = front_end() else { return };
+        click(&mut fe, MULTI_PLAYER);
+        for humans in [2, 3, 4, 1, 2, 3] {
+            click(&mut fe, SPLIT);
+            assert_eq!(fe.humans(), humans);
+        }
+        click(&mut fe, NETWORK);
+        assert_eq!(fe.humans(), 2);
+        click(&mut fe, SPLIT);
+        assert_eq!(fe.humans(), 1);
+        click(&mut fe, NETWORK);
+        for _ in 0..3 {
+            click(&mut fe, SPLIT);
+        }
+        click(&mut fe, options::OK);
+        assert_eq!(fe.menu_id(), MenuId::Lobby);
+
+        fe.start_championship(
+            crate::championship::ChampionshipKind::Simple,
+            vec![crate::championship::ChampionshipTrack::forward(0)],
+        );
+        fe.enter(MenuId::Cars);
+        let count = fe.catalog.cars.len();
+        for player in 0..4 {
+            assert_eq!(fe.turns.chooser.index(), player);
+            fe.car = (player + 1) % count;
+            let started = click(&mut fe, crate::handlers::cars::GO);
+            assert_eq!(started.is_some(), player == 3);
+            if let Some(Outcome::Race(choice)) = started {
+                let others = choice.second.iter().chain(&choice.more);
+                let cars: Vec<usize> = std::iter::once(choice.car)
+                    .chain(others.map(|other| other.car))
+                    .collect();
+                assert_eq!(cars, [1, 2, 3, 4].map(|car| car % count));
+            }
+        }
     }
 }

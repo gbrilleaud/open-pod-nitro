@@ -351,6 +351,7 @@ pub(crate) mod tests {
             best_lap: None,
             player_best: None,
             second: None,
+            more: Vec::new(),
             records: Vec::new(),
             lap_record: None,
             player: "R0".into(),

@@ -7,7 +7,7 @@ use open_pod_formats::car::CarSettings;
 use open_pod_formats::menu::{NO_IMAGE, OptionKind, OptionState};
 use open_pod_formats::track::TrackDirection;
 use open_pod_frame::TextDraw;
-use open_pod_hud::{FontId, Players, TextSize};
+use open_pod_hud::{FontId, TextSize};
 use open_pod_input::Player;
 use open_pod_options::{DamageMode, Difficulty, Gearbox, RunKind, Views};
 
@@ -511,10 +511,10 @@ impl FrontEnd {
             Function::SetupSave => self.open_slots(SlotMode::Save),
             Function::SetupFiles => self.choose_slot(),
             Function::SetupTestTrack => return Some(Flow::Outcome(self.test_drive())),
-            // The other player's car.
+            // The other player's car; Open-Pod Nitro: the next's.
             Function::SetupSplit => {
                 self.keep_chosen_car();
-                self.choose_for(self.turns.chooser.other());
+                self.choose_for(self.next_chooser().unwrap_or(Player::One));
                 self.init_setup();
             }
             Function::SetupEditBox => self.type_value(),
@@ -969,10 +969,9 @@ impl FrontEnd {
         let random_car = self.mode == GameMode::Championship && self.championship.kind.random_car();
         if random_car {
             self.car = self.random.below(self.catalog.cars.len());
-            // Split screen: player 2's too.
-            if self.views == Views::Split {
-                self.turns.cars[Player::Two.index()].car =
-                    self.random.below(self.catalog.cars.len());
+            // Split screen: the others' too.
+            for player in 1..self.humans() {
+                self.turns.cars[player].car = self.random.below(self.catalog.cars.len());
             }
         }
         for option in cars::CHOOSING {
@@ -997,8 +996,7 @@ impl FrontEnd {
     /// 2's starts the race. The setup is kept as it stands: the init checks it only in network
     /// play, so `DURAL`'s stays.
     pub(crate) fn show_chooser(&mut self) {
-        let two = self.turns.players == Players::TakingTurns || self.views == Views::Split;
-        let hands_on = two && self.turns.chooser == Player::One;
+        let hands_on = self.next_chooser().is_some();
         self.poly[GO_VARIABLE] = if hands_on { GO_SECOND_PLAYER } else { GO_START };
         self.show_gearbox();
         self.show_car();
@@ -1102,14 +1100,16 @@ impl FrontEnd {
                 self.setups[player.index()][car]
             }
         };
-        let second = (self.views == Views::Split).then(|| {
-            let PlayerCar { car, gearbox } = self.turns.cars[Player::Two.index()];
+        let mut others = Player::ALL[..self.humans()].iter().skip(1).map(|&player| {
+            let PlayerCar { car, gearbox } = self.turns.cars[player.index()];
             SecondCar {
                 car,
-                settings: settings(Player::Two, car),
+                settings: settings(player, car),
                 gearbox,
             }
         });
+        let second = others.next();
+        let more = others.collect();
         RaceChoice {
             kind,
             ghosts,
@@ -1118,6 +1118,7 @@ impl FrontEnd {
             settings: settings(driver, car),
             gearbox,
             second,
+            more,
             players: self.turns.players,
             driver,
             options,
@@ -1144,7 +1145,7 @@ impl FrontEnd {
                 self.choose_for(Player::One);
                 self.split_setup = SplitSetup::Open;
             }
-            let name = self.settings.players[self.turns.chooser.index()].clone();
+            let name = self.human_name(self.turns.chooser.index());
             self.option_mut(setup::SPLIT).label.text = name;
             self.set_state(setup::TEST, OptionState::Disabled);
             self.set_state(setup::SPLIT, OptionState::Selectable);

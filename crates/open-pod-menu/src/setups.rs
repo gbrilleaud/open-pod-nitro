@@ -181,6 +181,7 @@ impl FrontEnd {
         self.test_driving = true;
         let mut choice = self.race_choice();
         // Split screen: the chooser's car alone.
+        choice.more.clear();
         if choice.second.take().is_some() {
             choice.car = self.car;
             choice.gearbox = self.gearbox;

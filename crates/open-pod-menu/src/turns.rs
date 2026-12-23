@@ -23,8 +23,8 @@ use crate::handlers::Flow;
 pub(crate) const FUNCTIONS: [Function; 2] =
     [Function::TimeAttackTwoPlayers, Function::SecondPlayerCar];
 
-/// The players.
-pub(crate) const PLAYERS: usize = 2;
+/// The players: Open-Pod Nitro has four.
+pub(crate) const PLAYERS: usize = Player::ALL.len();
 
 /// A player's car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub(crate) struct Turns {
     /// Who chooses a car on the car menu.
     pub(crate) chooser: Player,
     /// The players' cars; the car menu works on the chooser's.
-    pub(crate) cars: [PlayerCar; 2],
+    pub(crate) cars: [PlayerCar; PLAYERS],
 }
 
 impl Turns {
@@ -60,7 +60,7 @@ impl Turns {
             racer: Player::One,
             restart: true,
             chooser: Player::One,
-            cars: [car; 2],
+            cars: [car; PLAYERS],
         }
     }
 
@@ -109,14 +109,32 @@ impl FrontEnd {
     }
 
     /// `CHOIX_VOITURE_JOUEUR2`: player 1's car kept, player 2's on the menu; GO now starts the
-    /// race.
+    /// race. Open-Pod Nitro: with more on the screen, so each to the next.
     fn second_player_chooses(&mut self) {
-        if self.turns.chooser != Player::One {
+        let Some(next) = self.next_chooser() else {
             return;
-        }
+        };
         self.keep_chosen_car();
-        self.choose_for(Player::Two);
+        self.choose_for(next);
         self.show_chooser();
+    }
+
+    /// Who chooses a car after the chooser: none after the last.
+    pub(crate) fn next_chooser(&self) -> Option<Player> {
+        let choosing = match self.turns.players {
+            Players::TakingTurns => 2,
+            Players::One => self.humans(),
+        };
+        let next = self.turns.chooser.index() + 1;
+        Player::ALL.get(next).copied().filter(|_| next < choosing)
+    }
+
+    /// A player's name: the settings', or for the third and fourth their number.
+    pub(crate) fn human_name(&self, player: usize) -> String {
+        match self.settings.players.get(player) {
+            Some(name) => name.clone(),
+            None => crate::graphics_texts::player_name(self.settings.language, player + 1),
+        }
     }
 
     /// The car menu's car and gearbox, the chooser's.

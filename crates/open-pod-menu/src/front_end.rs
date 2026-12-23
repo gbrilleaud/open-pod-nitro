@@ -215,6 +215,8 @@ pub struct FrontEnd {
     pub(crate) turns: crate::turns::Turns,
     /// Split screen: Multi Player's Split.
     pub(crate) views: open_pod_options::Views,
+    /// Open-Pod Nitro: the split screen's players beyond two, 0 to 2.
+    pub(crate) more_players: usize,
     /// The championship.
     pub(crate) championship: crate::championship::Championship,
     /// Its saves.
@@ -311,11 +313,12 @@ impl FrontEnd {
             gearbox: Gearbox::Automatic,
             turns: crate::turns::Turns::new(start.car),
             views: open_pod_options::Views::Single,
+            more_players: 0,
             championship: crate::championship::Championship::default(),
             championship_files: crate::championship_files::ChampionshipFiles::default(),
             track_list: crate::track_list::TrackList::default(),
             random: open_pod_math::Rand::from_clock(),
-            setups: [setups.clone(), setups],
+            setups: std::array::from_fn(|_| setups.clone()),
             controls: crate::controls::ControlsScreen::default(),
             graphics: crate::graphics::GraphicsScreen::default(),
             car_swap: crate::car_swap::CarSwap::default(),

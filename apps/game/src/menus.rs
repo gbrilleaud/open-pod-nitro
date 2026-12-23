@@ -20,8 +20,8 @@ use open_pod_menu::{
     ChampionshipRequest, Columns, ControlTexts, EditKey, FrontEnd, GhostLine, GhostTransfer,
     LOADING_SCREEN, LoadingBar, MenuId, MenuInput, MusicPlayer, Outcome, PLAYER_IMAGE_MENU,
     PLAYER_IMAGES, RaceChoice, RaceResults, RaceTrack, RecordCell, RecordRow, RecordsOrigin,
-    RecordsRequest, ResultTexts, Settings, SoundSettings, Start, TEST_TRACK, TrackChoice,
-    TrackInfoTexts, TrackRecordsRequest, loading_done, loading_frame,
+    RecordsRequest, ResultTexts, SecondCar, Settings, SoundSettings, Start, TEST_TRACK,
+    TrackChoice, TrackInfoTexts, TrackRecordsRequest, loading_done, loading_frame,
 };
 use open_pod_physics::{DamageMode, Difficulty, RunKind};
 use open_pod_render::GpuMenu;
@@ -546,6 +546,17 @@ impl Menus {
     /// The race the front end chose.
     pub(crate) fn race_setup(&self, choice: &RaceChoice) -> RaceSetup {
         let catalog = self.front_end.catalog();
+        // Open-Pod Nitro: players 3 and 4 have no name in the settings.
+        let name_of = |player: usize| match choice.options.players.get(player) {
+            Some(name) => name.clone(),
+            None => open_pod_menu::player_name(choice.options.language, player + 1),
+        };
+        let beside = |player: usize, other: &SecondCar| SecondPlayer {
+            name: name_of(player),
+            car: catalog.cars[other.car].file.clone(),
+            settings: Some(other.settings),
+            gearbox: other.gearbox,
+        };
         RaceSetup {
             mode: match choice.track {
                 RaceTrack::Listed(_) => RaceMode::Race,
@@ -566,17 +577,14 @@ impl Menus {
             damage: choice.options.damage,
             opponents: choice.options.opponents,
             laps: choice.laps,
-            player: choice.options.players[choice.driver.index()].clone(),
+            player: name_of(choice.driver.index()),
             language: choice.options.language,
             camera: choice.options.camera,
             players: choice.players,
-            second: choice.second.map(|second| SecondPlayer {
-                name: choice.options.players[SECOND_PLAYER].clone(),
-                car: catalog.cars[second.car].file.clone(),
-                settings: Some(second.settings),
-                gearbox: second.gearbox,
-            }),
-            more: Vec::new(),
+            second: (choice.second.as_ref()).map(|second| beside(SECOND_PLAYER, second)),
+            more: (choice.more.iter().zip(SECOND_PLAYER + 1..))
+                .map(|(other, player)| beside(player, other))
+                .collect(),
             split: choice.options.split,
             split_cameras: choice.options.split_cameras,
             championship: choice.championship,
