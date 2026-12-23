@@ -776,6 +776,14 @@ fn new_session(
         // Open-Pod Nitro: its own sounds, beside the game's.
         if let Some(audio) = &mut session.audio {
             audio.nitro = crate::nitro_sounds::NitroSounds::for_race(data);
+            // … and the player's own music.
+            if speakers.takes_songs() {
+                let song = crate::nitro::race_song(data, lineup.track_id);
+                if song.is_some() {
+                    audio.play_song();
+                }
+                speakers.choose_song(song);
+            }
         }
     }
     Ok((session, camera_views))

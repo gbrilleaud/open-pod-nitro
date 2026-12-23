@@ -38,7 +38,8 @@ impl Music {
         })
     }
 
-    /// The next interleaved stereo frames; `None` at the end.
+    /// The next interleaved stereo frames; `None` at the end. A damaged packet is passed over,
+    /// as players do.
     pub fn decode(&mut self) -> Result<Option<Vec<f32>>, VideoError> {
         loop {
             if let Some(Decoded::Sound(frames)) = self.decoded.pop_front() {
@@ -50,7 +51,10 @@ impl Music {
             let mut packet = ffmpeg::Packet::empty();
             match packet.read(&mut self.input) {
                 Ok(()) if packet.stream() == self.sound.stream => {
-                    self.sound.send(Some(&packet), &mut self.decoded)?;
+                    match self.sound.send(Some(&packet), &mut self.decoded) {
+                        Err(VideoError::Ffmpeg(ffmpeg::Error::InvalidData)) => {}
+                        sent => sent?,
+                    }
                 }
                 Ok(()) => {}
                 Err(ffmpeg::Error::Eof) => {

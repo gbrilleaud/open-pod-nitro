@@ -36,6 +36,7 @@ Contenu du dossier :
   SAVES\                  réglages, records, nitro.toml
   NITRO\TEXTURES\         packs de textures HD faits à la main
   NITRO\INTERFACE\        packs d'interface HD (menus et tableau de bord)
+  NITRO\MUSIC\            vos musiques (chapitre 4 quinquies) ; à créer vous-même
   realesrgan\             l'agrandisseur IA Real-ESRGAN (textures HD faites par
                           le jeu) et ses licences
   Lancer POD-Nitro.cmd    le lanceur
@@ -358,6 +359,60 @@ des effets du menu. Réglages :
 
 
 --------------------------------------------------------------------------------
+ 4 quinquies. VOS MUSIQUES, CIRCUIT PAR CIRCUIT
+--------------------------------------------------------------------------------
+
+Chaque circuit peut avoir sa musique : vos propres fichiers mp3 (ou ogg, opus,
+flac, m4a, wav). Nitro n'en fournit aucune.
+
+Le plus simple, sans aucun réglage :
+  1. Dans ce dossier (celui de open-pod.exe), ouvrez NITRO et créez-y un
+     dossier MUSIC.
+  2. Copiez-y un mp3 et donnez-lui le nom du circuit : BELTANE.mp3
+  3. Lancez une course sur Beltane : votre musique joue.
+
+Pour garder le nom de vos fichiers, ou une musique pour plusieurs circuits,
+ouvrez SAVES\nitro.toml avec le Bloc-notes et ajoutez à la fin :
+
+  [music]
+  default = "Ma musique.mp3"      # les circuits sans musique à eux
+
+  [music.tracks]
+  BELTANE = "Été à Rio.mp3"       # circuit = fichier de NITRO\MUSIC
+  ZED = { file = "Fort.mp3", volume = 0.6 }   # morceau trop fort
+  ARCADE = "original"             # garder la musique du jeu ici
+
+Le volume d'un morceau va de 0 (muet) à 4 ; 1 = tel quel. Il s'ajoute au
+volume de la musique du menu Options, qui règle tout.
+
+Bon à savoir :
+  - Ordre : la ligne du circuit, sinon le fichier à son nom, sinon default,
+    sinon la musique du jeu (Track02.mp3 à côté de DATA, si elle y est).
+  - La musique part avec la course, recommence à la fin du morceau, attend
+    pendant la pause. Relu à chaque course : pas besoin de relancer le jeu,
+    sauf pour voir apparaître le volume de la musique dans les Options si le
+    jeu n'avait encore aucune musique.
+  - Fichier absent ou illisible : la musique du jeu joue à la place, et le
+    journal le dit.
+  - Tout couper : enabled = false sous [music] (retour à la musique du jeu).
+  - Un autre dossier : folder = "D:/Musiques/POD" sous [music]. Écrivez les
+    chemins avec des / et non des \.
+  - Une seule section [music] et une seule [music.tracks] dans le fichier.
+
+Noms des circuits de POD Gold :
+  ALDERON AZTHEC BABELWEB BANK BELTANE BURROW CANYON CITY COCOON DOWNTOWN
+  FACTORY GALLERIA HQ LAKE LOON MAGNETIC MEGAPOL MINE NUKE PARKING PIPELINE
+  PLANT21 POMPEII ROAD70 ROC SEWER SKYRACE SPECIAL SPIN TEST VEITLAND WEST ZED
+
+Ajoutés par POD Platinum :
+  ALDEROEM ANTIPOD ARCADE ARCANE AZTEC BEACH BENDER BURROEM CANYOEM CITYOEM
+  COLONY DISCOVER DOWN DOWNTOEM EARTH ECOCOON EISCAVE ENNEADE ESCAPE EVEREST
+  FALLEN FOREST FORGETIT GALOEM HEAVEN HELLWAY HIVE HQOEM ICEBERG NADIR NATURA
+  NEWSANCE NIGHT PARC PLANTOEM POMPOEM RAYWAY REDCAVE REDNIGHT SEWEROEM
+  SLIMEPIT TRON TWYLITE VGER ZION
+
+
+--------------------------------------------------------------------------------
  5. VOITURES ET PISTES DE POD PLATINUM
 --------------------------------------------------------------------------------
 
@@ -415,10 +470,12 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [fonts]     police       : style ("original" ou "vector"), scale (2 à 8)
   [impacts]   chocs        : enabled, intensity, style (chapitre 4 quater)
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
+  [music]     musiques     : enabled, folder, default, [music.tracks]
+                             (chapitre 4 quinquies)
   [render]    moteur       : engine ("opengl" ou "vulkan"), opengl ("3.3" ou
                              "4.3"), hardware_rays, chapitre 6 bis
 
-[boost], [textures], [lighting], [bloom], [impacts], [sounds] et [skies] sont relus à chaque course (revenir au menu et
+[boost], [textures], [lighting], [bloom], [impacts], [sounds], [music] et [skies] sont relus à chaque course (revenir au menu et
 repartir suffit). [fonts] et [interface] (menus) : relancer le jeu.
 
 Une valeur hors bornes est remplacée par sa valeur par défaut. Une clé mal

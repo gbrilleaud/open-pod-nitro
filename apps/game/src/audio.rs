@@ -21,6 +21,19 @@ pub(crate) struct RaceAudio {
     /// Open-Pod Nitro: its own sounds, heard from this tick's listeners.
     pub(crate) nitro: Option<crate::nitro_sounds::NitroSounds>,
     listeners: Vec<Listener>,
+    music: RaceMusic,
+}
+
+/// Open-Pod Nitro: who starts the race's music.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RaceMusic {
+    /// The track's scripts, as in the game.
+    Track,
+    /// The player's own music starts with the race, on every track: some never ask for music
+    /// (FACTORY, ROAD70), some stop it for good on the way (PIPELINE).
+    Song,
+    /// It plays, to the race's end.
+    SongPlaying,
 }
 
 /// The repair sound: `FIX.MEG` event 25 "Réparation voiture".
@@ -44,6 +57,7 @@ impl RaceAudio {
             started: false,
             nitro: None,
             listeners: Vec::new(),
+            music: RaceMusic::Track,
         };
         audio.add_human(sounds);
         audio
@@ -257,9 +271,22 @@ impl RaceAudio {
         }
     }
 
+    /// Open-Pod Nitro: the race has the player's own music.
+    pub(crate) fn play_song(&mut self) {
+        self.music = RaceMusic::Song;
+    }
+
     /// What the music should do, if the track's scripts changed it.
     pub(crate) fn take_music(&mut self) -> Option<Music> {
-        self.director.take_music()
+        let asked = self.director.take_music();
+        match self.music {
+            RaceMusic::Track => asked,
+            RaceMusic::Song if self.started => {
+                self.music = RaceMusic::SongPlaying;
+                Some(Music::Play)
+            }
+            RaceMusic::Song | RaceMusic::SongPlaying => None,
+        }
     }
 }
 
@@ -547,6 +574,26 @@ mod tests {
         assert_eq!(audio.take_music(), Some(Music::Play));
         session.frame(&[], FRAME_MICROS);
         let audio = session.audio.as_mut().unwrap();
+        assert_eq!(audio.take_music(), None);
+    }
+
+    /// Open-Pod Nitro: the player's own music starts with the race, once, whatever the track's
+    /// scripts ask.
+    #[test]
+    fn the_players_music_starts_with_the_race() {
+        let Some(mut session) = race(None, StartMode::Racing) else {
+            return;
+        };
+        let audio = session.audio.as_mut().unwrap();
+        audio.track.start.clear();
+        audio.play_song();
+        assert_eq!(audio.take_music(), None, "not before the first tick");
+        session.frame(&[], FRAME_MICROS);
+        let audio = session.audio.as_mut().unwrap();
+        assert_eq!(audio.take_music(), Some(Music::Play));
+        let speaker = TrackSound::Speaker(0);
+        audio.script(speaker, None, &[], &[Listener::default()]);
+        audio.script(TrackSound::StopSpeaker(0), None, &[], &[]);
         assert_eq!(audio.take_music(), None);
     }
 
