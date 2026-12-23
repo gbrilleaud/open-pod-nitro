@@ -235,6 +235,23 @@ le bord droit du chiffre se confond avec l'ombre de la plaque, la mesure est tro
 Limites : textes plus petits qu'avant sur les plaques larges ; la plupart des états enfoncés, les états grisés et les écrans
 sans données non vus en jeu (planches d'images seulement).
 
+### Variante « grand » (23/12/2026)
+
+Statut : **pack généré, 26 menus vus en jeu sur captures**, à installer à la demande de Guillaume.
+`nitro-work\packs\ui-qwen\qwen-texte-uniforme-grand` (785 images sur 792, 8 pages sur 8). Même
+lettrage que ci-dessus ; seule la taille change :
+
+- **Boutons courants, en-têtes et lignes de tableaux : 9,25 points** au lieu de 7,5. C'est le
+  plafond commun : « MENU PRECEDENT » (six menus) remplit alors sa plaque ; 10 à 11 points
+  débordent aussi de « MULTI JOUEURS », « CHAMPIONNAT PERSONNALISE » et « OPTIONS GRAPHIQUES ».
+- **Restent à 7,5** : menus 32 et 51 (libellés trop longs), étiquettes de circuits, « COM », cases
+  de chiffres des menus 17 et 53. Restent à 6,5 : écrans réseau, aide F1, menu 54.
+- **Enfoncés réduits à 7,5** : 13 images dont la plaque enfoncée, plus étroite, ne contient pas
+  le libellé à 9,25 (MULTI JOUEURS, OPTIONS GRAPHIQUES, MENU PRECEDENT, MENU PRINCIPAL du menu 16,
+  CHARGER du menu 26, NOUVEAU du menu 40, ANSWER, GAME SERVICE). Vus sur les images, pas en jeu.
+
+Contrôle : 593 images, 983 textes, même exception unique (« 13 » enfoncé du menu 17).
+
 ### Textes dynamiques : proposition, non faite
 
 Noms, temps et valeurs (« J o u e u r  1 ») gardent les largeurs de la police du jeu :

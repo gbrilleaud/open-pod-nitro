@@ -296,6 +296,8 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      tailles, tous les boutons), non installé, 26 menus vus sur captures
      `nitro-captures/ui-texte-uniforme/` ; à juger par Guillaume. Espacement des textes
      dynamiques : proposition dans `docs/nitro/interface-hd.md`, code non touché ;
+     variante `qwen-texte-uniforme-grand` (boutons à 9,25 points au lieu de 7,5, sauf menus 32 et
+     51), vue sur captures `nitro-captures/ui-texte-uniforme-grand/` ;
   11. ciels des pistes (14/12/2026, `feature/nitro-skyboxes` sur `feature/nitro-essai`) :
      étude du ciel du jeu (plan « monde » ou « centré + soleil », panorama en bande, noir
      ailleurs ; inventaire `nitro-pack skies` de 33 pistes Gold et 79 Platinum) ; entrée
