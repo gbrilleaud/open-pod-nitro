@@ -383,11 +383,22 @@ fn car_model<S: AssetSource>(
     let (lo, hi) = scene
         .bounds(&SceneOptions::default())
         .ok_or_else(|| anyhow::anyhow!("car {file} has no geometry"))?;
+    // Open-Pod Nitro: the pictures the race gives this car (`nitro.toml`).
+    let (pictures, relief) = crate::nitro::menu_car(data, &car.models.texture_name, &scene.atlas);
+    let gpu = GpuScene::upload_hd(
+        rl,
+        thread,
+        &scene,
+        profile,
+        CarLook::Solid,
+        pictures.as_ref(),
+        relief,
+    )?;
     Ok(CarModel {
         file: file.to_owned(),
         style,
         finish,
-        gpu: GpuScene::upload(rl, thread, &scene, profile, CarLook::Solid)?,
+        gpu,
         camera: OrbitCamera::framing(lo, hi),
         chrome: ChromeMap::of(&scene).map(|map| (map, scene.atlas.clone())),
     })

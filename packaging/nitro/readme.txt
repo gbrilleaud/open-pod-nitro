@@ -139,6 +139,7 @@ dossier). Packs installés dans NITRO\TEXTURES :
                       les garder ensemble)
 
 Une piste ou une voiture absente du pack garde ses textures d'origine.
+La voiture en 3D des menus (choix de la voiture) prend aussi celles du pack.
 Sans ligne « pack », c'est le jeu d'origine.
 
 Force des effets (de 0 = coupé à 4 ; 1 = réglage prévu, au-delà de 2 l'effet
