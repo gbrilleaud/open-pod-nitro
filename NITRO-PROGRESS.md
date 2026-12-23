@@ -554,3 +554,29 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      3 conceptions en WAV (`pod-fork/nitro-work/sons-impacts`), A retenue : 82 % de l'énergie
      sous 120 Hz pour un choc fort, contre 20 à 25 % avant. **Mesuré, non écouté.** Nitro et
      frottement inchangés.
+  23. musiques du joueur par circuit (23/12/2026, `claude/nitro-musiques-ca0092` sur `develop`
+     9c09238, demande de Guillaume, non fusionnée, non poussée). `[music]` et `[music.tracks]` dans
+     `nitro.toml`, fichiers dans `NITRO/MUSIC` (à côté du programme, sinon à côté du dossier de
+     sauvegarde) ; ordre : ligne du circuit, fichier au nom du circuit, `default`, musique du jeu.
+     Choix du fichier : `crates/open-pod-nitro/src/music.rs` ; lecture : `apps/game/src/music.rs`
+     (`Player`), au fil de l'eau, jamais le fichier entier en mémoire. Fichier absent ou illisible :
+     avertissement, musique du jeu.
+     Écart voulu avec le jeu : la musique du joueur part avec la course et joue jusqu'au bout, sans
+     suivre les scripts du circuit. AZTEC, BABELWEB, FACTORY, ROAD70 et TEST ne lancent jamais de
+     musique, et une balise de HEAVEN et de PIPELINE la coupe. La musique du jeu les suit toujours.
+     Platinum n'a pas de musique par circuit dans ses données : `CDAREF.TXT` et `FIX.MEG` identiques
+     à Gold, tous les circuits demandent le même événement (`FIX.MEG` 20, piste 2 du CD). Si son
+     exécutable en propose une, c'est par PodKit, non examiné.
+     Fusions à surveiller : `Speakers::start` et `MusicSound::decode` prennent un `MusicSources` ;
+     `open-pod-video` saute les paquets abîmés d'une musique et suit un changement de format en
+     cours de flux (`Sound::receive`, films compris).
+     Un exe d'avant ce lot ignore `[music]` seule (avertissement).
+     Vu en jeu (journal, OpenGL 3.3 et Vulkan) : Beltane et Zed avec deux sons différents,
+     mp3 mono 48 kHz, mp3 à débit variable avec pochette et nom accentué, ogg ; fichier absent,
+     fichier illisible, `"original"`, écran partagé, `--music off`, ROAD70 (sans musique d'origine).
+     Décodage et bouclette vérifiés aussi en flac et wav ; un mp3 d'une heure s'ouvre en 2 ms.
+     Non essayé : l'écoute (à juger par Guillaume) ; en jeu, l'enchaînement de deux courses et le
+     championnat depuis les menus (même chemin, couvert par des tests), la pause et le volume des
+     Options avec un mp3 (code inchangé, testé) ; Linux et macOS.
+     Testé : fmt ; clippy `-D warnings` du workspace, de `nitro-gl43` et d'`open-pod-vulkan` ; 1 258
+     tests sans données, avec Gold 1 240 + les 18 échecs de la baseline.

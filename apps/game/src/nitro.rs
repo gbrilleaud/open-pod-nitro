@@ -69,6 +69,34 @@ pub(crate) fn bloom_look<S: AssetSource>(data: &GameData<S>) -> Option<open_pod_
     })
 }
 
+/// The player's own music (`[music]`) for a race on the track; none for the game's (logged when
+/// a file is missing).
+pub(crate) fn race_song<S: AssetSource>(
+    data: &GameData<S>,
+    track: &str,
+) -> Option<open_pod_nitro::Song> {
+    let (music, folder) = music_folder(data)?;
+    music.song(&folder, track).unwrap_or_else(|missing| {
+        log::warn!("Nitro: music of {track}: {missing}; the game's music instead");
+        None
+    })
+}
+
+/// Whether some track may have the player's own music.
+pub(crate) fn offers_songs<S: AssetSource>(data: &GameData<S>) -> bool {
+    music_folder(data).is_some_and(|(music, folder)| music.offers_any(&folder))
+}
+
+/// `[music]` and its files' folder; none without a save folder.
+fn music_folder<S: AssetSource>(
+    data: &GameData<S>,
+) -> Option<(open_pod_nitro::MusicSettings, PathBuf)> {
+    let (config, dir) = load_config(data);
+    let program = std::env::current_exe().ok();
+    let folder = (config.music).folder(&dir?, program.as_deref().and_then(Path::parent));
+    Some((config.music, folder))
+}
+
 /// `nitro.toml`, the defaults without one.
 pub(crate) fn nitro_config<S: AssetSource>(data: &GameData<S>) -> NitroConfig {
     load_config(data).0

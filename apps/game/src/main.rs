@@ -299,6 +299,21 @@ fn data_dir(cli: &Cli, saves: Option<&Path>) -> Result<DataDir> {
     Ok(DataDir::Chosen(data))
 }
 
+/// Where the race music comes from: the game's file, the player's own; none with `--music off`.
+fn music_sources(data: &GameData<DirSource>, playback: Playback) -> Option<music::MusicSources> {
+    if playback == Playback::Off {
+        return None;
+    }
+    let original = data.music_path();
+    if let Some(path) = &original {
+        log::info!("music: {}", path.display());
+    }
+    Some(music::MusicSources {
+        original,
+        songs: nitro::offers_songs(data),
+    })
+}
+
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
@@ -334,14 +349,7 @@ fn main() -> Result<()> {
     // No system pointer: the menus draw their glove, the race none.
     rl.hide_cursor();
 
-    let music = match cli.music {
-        Playback::On => data.music_path(),
-        Playback::Off => None,
-    };
-    if let Some(path) = &music {
-        log::info!("music: {}", path.display());
-    }
-    let speakers = Speakers::start(music);
+    let speakers = Speakers::start(music_sources(&data, cli.music));
     let mut pads = Pads::start();
     let mut peripherals = Peripherals {
         speakers: &speakers,

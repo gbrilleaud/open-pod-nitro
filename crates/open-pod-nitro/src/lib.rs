@@ -13,6 +13,7 @@
 //!   that is a texture pack.
 //! - [`impacts`]: sparks and debris where cars hit walls and each other; visual only.
 //! - [`lights`]: placed lights of a track, `lights/<TRACK>.toml` in a texture pack.
+//! - [`music`]: the player's own music, a file per track.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke and the
 //!   crashes' sparks and debris; visual only.
 //! - [`sounds`]: Nitro's own sounds, made by synthesis: the nitro's rush, the hits' cracks and
@@ -34,6 +35,7 @@ pub mod gauge;
 pub mod hd_generate;
 pub mod impacts;
 pub mod lights;
+pub mod music;
 pub mod particles;
 pub mod png_io;
 pub mod sky_pack;
@@ -50,6 +52,7 @@ pub use config::{
 pub use fonts::{FontSettings, FontStyle, font_pages, font_pages_on};
 pub use gauge::{GaugeDraw, Rect, gauge_draw};
 pub use impacts::{Impact, ImpactSettings, ImpactStyle, Impacts};
+pub use music::{MissingSong, MusicEntry, MusicSettings, Song};
 pub use particles::{Blend, Bounce, Emitter, Particles, Recipe, Sprite, exhaust};
 pub use sky_pack::{PackSky, PanoramaEntry, SkyEntry, band_hash, layered_panorama, layered_sky};
 pub use sounds::{Cue, ImpactSounds, SoundSettings};

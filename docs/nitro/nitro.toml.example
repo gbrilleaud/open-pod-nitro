@@ -11,7 +11,7 @@
 #  que cette version du jeu ne connaît pas, fait ignorer sa section seule (valeurs par défaut,
 #  avertissement dans le journal) ; les autres sections restent prises en compte.
 #
-#  [boost], [textures], [impacts] et [sounds] sont relus au début de chaque course : pas besoin de relancer le jeu,
+#  [boost], [textures], [impacts], [sounds] et [music] sont relus au début de chaque course : pas besoin de relancer le jeu,
 #  il suffit de revenir au menu et de repartir. Pour [fonts], relancer le jeu (les menus
 #  prennent leurs polices au démarrage).
 #
@@ -258,6 +258,33 @@ impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) 
 bass = 1.0                    # grave des chocs (le boum du caisson de basses) : 0 (aucun,
                               #   reste un petit coup sec) à 2 (deux fois plus, limité pour
                               #   ne pas saturer) ; 1 = réglage prévu
+
+
+# --------------------------------------------------------------------------------------------
+#  [music] : vos musiques, circuit par circuit
+# --------------------------------------------------------------------------------------------
+#
+#  Vos fichiers mp3 (ogg, opus, flac, m4a et wav aussi) vont dans NITRO/MUSIC, à côté du jeu.
+#  Nitro n'en fournit aucun. Pour un circuit, le jeu prend dans l'ordre :
+#    1. la ligne du circuit dans [music.tracks] ;
+#    2. sans ligne (ou ligne vide, ""), le fichier au nom du circuit : BELTANE.mp3 ;
+#    3. le morceau `default` ;
+#    4. la musique du jeu (Track02.mp3 à côté de DATA, si elle y est).
+#  Un fichier nommé ici mais absent ou illisible : la musique du jeu, et un avertissement dans
+#  le journal. La musique choisie joue du départ à la fin de la course et recommence à la fin du
+#  morceau ; le volume du menu Options la règle, et --music off coupe tout. Relu à chaque course.
+
+[music]
+enabled = true                # false : la musique du jeu partout
+# folder = "../NITRO/MUSIC"   # dossier des musiques, absolu ou relatif au dossier de sauvegarde
+                              #   (avec des / : "D:/Musiques/POD") ; sans ligne : NITRO/MUSIC à
+                              #   côté du jeu, sinon à côté du dossier de sauvegarde
+# default = "Ma musique.mp3"  # les circuits sans musique à eux ; sans ligne : celle du jeu
+
+# [music.tracks]              # circuit (nom de fichier de la piste) = fichier du dossier
+# BELTANE = "Été à Rio.mp3"
+# ZED = { file = "Fort.mp3", volume = 0.6 }   # volume propre au morceau : 0 (muet) à 4, 1 = tel quel
+# ARCADE = "original"         # la musique du jeu, même si `default` est réglé
 
 
 # --------------------------------------------------------------------------------------------

@@ -74,6 +74,16 @@
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
 //! bass = 1.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
 //!
+//! [music]                      # the player's own music, a file per track
+//! enabled = true
+//! folder = "../NITRO/MUSIC"    # relative to the save folder [default: the installation's]
+//! default = "a song.mp3"       # the tracks without their own; else the game's music
+//!
+//! [music.tracks]               # by track; without a line, a file of the track's name
+//! BELTANE = "another song.mp3"
+//! ZED = { file = "loud.mp3", volume = 0.6 }
+//! ARCADE = "original"          # the game's
+//!
 //! [render]                     # read once, as the game starts
 //! engine = "opengl"            # "vulkan": the wgpu build, open-pod-vulkan beside open-pod;
 //!                              # back to what `opengl` says without it
@@ -96,6 +106,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use crate::bloom::BloomSettings;
 use crate::fonts::FontSettings;
 use crate::impacts::ImpactSettings;
+use crate::music::MusicSettings;
 use crate::sounds::SoundSettings;
 
 /// The file's name in the save folder.
@@ -149,6 +160,8 @@ pub struct NitroConfig {
     pub skies: SkySettings,
     /// Nitro's own sounds: the nitro's rush, the cracks and grinds of the hits.
     pub sounds: SoundSettings,
+    /// The player's own music, by track.
+    pub music: MusicSettings,
     /// A glow around the bright lights, the tunnels' first.
     pub bloom: BloomSettings,
     /// The engine, and the OpenGL, the game draws with.
@@ -751,6 +764,8 @@ impl NitroConfig {
         notes.extend(impact_notes);
         let (sounds, sound_notes) = config.sounds.checked();
         notes.extend(sound_notes);
+        let (music, music_notes) = config.music.checked();
+        notes.extend(music_notes);
         let (bloom, bloom_notes) = config.bloom.checked();
         notes.extend(bloom_notes);
         for note in notes {
@@ -765,6 +780,7 @@ impl NitroConfig {
             impacts,
             skies: config.skies,
             sounds,
+            music,
             bloom,
             render: config.render,
         }

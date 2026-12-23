@@ -321,6 +321,15 @@ impl Sound {
             // the count's usual layout stands for it.
             let channels = ChannelLayout::default(i32::from(decoded.channels()));
             decoded.set_channel_layout(channels);
+            // A stream may change on the way: an MP3's mono and stereo parts.
+            let input = resampling::context::Definition {
+                format: decoded.format(),
+                channel_layout: channels,
+                rate: decoded.rate(),
+            };
+            if (self.resampler.as_ref()).is_some_and(|resampler| *resampler.input() != input) {
+                self.resampler = None;
+            }
             let resampler = match &mut self.resampler {
                 Some(resampler) => resampler,
                 None => self.resampler.insert(resampling::Context::get(

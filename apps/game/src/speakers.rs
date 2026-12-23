@@ -23,7 +23,7 @@ use open_pod_audio::{Command, Mixer, Music, Surround};
 use open_pod_menu::{Dolby, MAX_VOLUME, SoundSettings, Stereo};
 use open_pod_render::AudioOutput;
 
-use crate::music::MusicSound;
+use crate::music::{MusicSound, MusicSources};
 
 /// The device's rate.
 pub(crate) const OUTPUT_RATE: u32 = 48_000;
@@ -165,8 +165,8 @@ pub(crate) struct Speakers {
 }
 
 impl Speakers {
-    /// Opens the device, if there is one, and the music's file, if given.
-    pub(crate) fn start(music: Option<std::path::PathBuf>) -> Self {
+    /// Opens the device, if there is one, and gets the music ready, if wanted.
+    pub(crate) fn start(music: Option<MusicSources>) -> Self {
         let (race, race_feed) = mpsc::channel();
         let (menu, menu_feed) = mpsc::channel();
         let held = Arc::new(AtomicBool::new(false));
@@ -183,8 +183,8 @@ impl Speakers {
         .with_music(sound.clone());
         let output = AudioOutput::start(OUTPUT_RATE, move |block| mix.render(block));
         // Without a device the music would only fill its queue.
-        if let Some(path) = music.filter(|_| output.is_some()) {
-            sound.decode(path);
+        if let Some(sources) = music.filter(|_| output.is_some()) {
+            sound.decode(sources);
         }
         Self {
             output,
@@ -200,6 +200,16 @@ impl Speakers {
     /// There is music to play.
     pub(crate) fn music_present(&self) -> bool {
         self.music.present()
+    }
+
+    /// Open-Pod Nitro: the player's own music can play.
+    pub(crate) fn takes_songs(&self) -> bool {
+        self.music.running()
+    }
+
+    /// Open-Pod Nitro: the race's music, the player's; `None` for the game's.
+    pub(crate) fn choose_song(&self, song: Option<open_pod_nitro::Song>) {
+        self.music.choose(song);
     }
 
     /// The race music plays or stops.
