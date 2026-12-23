@@ -176,6 +176,32 @@ Constats (captures `nitro-captures\ui-qwen-*.png`) :
   sur la carrosserie).
 - **Cartes des circuits** : presque inchangées (le tracé vert est protégé).
 
+## Pack Qwen, textes en police vectorielle (23/12/2026)
+
+Statut : **pack d'essai généré, vu en jeu sur captures** (menus 0, 10, 13, 16 et 24, 2560×1440).
+Non installé ; à juger par Guillaume. `nitro-work\packs\ui-qwen\qwen-texte-vectoriel`
+(785 images sur 792, 8 pages sur 8), à côté du pack `qwen`, qui n'est pas modifié.
+
+Pourquoi : les libellés peints dans les images étaient agrandis par ESRGAN, qui les déforme
+(« CHAMPIONNAT NORMAL » devenait illisible). Aucun changement du code du jeu : tout est dans le pack.
+
+Méthode (scripts hors dépôt `nitro-work\ui-vector-work\`, processeur seul, environ 1 min) :
+
+- **Libellés** : 494 images relues sur l'original agrandi (`labels.py`), 30 fonds
+  (`bglabels.py`), dont l'aide F1. Place et hauteur mesurées sur l'original (`fitall.py`,
+  `fitbg.py`), puis une seule hauteur de lettre par menu et par famille de taille (`even.py`).
+- **Effacement** (`render.py`) : l'encre est comblée depuis ses bords sur l'image d'origine, puis
+  agrandie, avec un grain de même force que le reste de la plaque HD.
+- **Écriture** : Saira SemiCondensed (déjà dans Nitro), dans la largeur d'origine, avec la
+  couleur d'origine ; encres sombres foncées, états grisés gardés pâles mais nets.
+- **Assemblage** : `--max-deviation 0.2` au lieu de 0,08, car une autre police s'écarte forcément
+  de l'image du jeu. Les images que le pack `qwen` écartait et qui n'ont pas été refaites
+  restent écartées.
+
+Laissés tels quels : titres décoratifs (« MENU PRINCIPAL », « OPTIONS »…), « F1 = AIDE », tableaux
+de temps en lettres découpées, bouton japonais du fond graphique. Les « Joueur 1/2 » et les
+commandes (« Accélérer »…) perdent leur police manuscrite.
+
 ## Résultats et captures
 
 Captures hors dépôt (images du jeu) dans `C:\Users\gbril\Documents\pod-fork\nitro-captures\`,

@@ -289,6 +289,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      (777/792 images, 8/8 pages), installé dans `POD-Nitro/NITRO/INTERFACE/qwen` et pointé par
      les `nitro.toml` de POD-Nitro et POD-Nitro-rt (sauvegardes `.avant-ui-qwen`). Vu sur
      captures `nitro-captures/ui-qwen-*.png` ; à juger en mouvement par Guillaume ;
+     suite (23/12/2026) : pack d'essai `qwen-texte-vectoriel` (textes de 494 images et 30 fonds effacés
+     puis réécrits en Saira, sans changement de code), non installé, vu sur captures
+     `nitro-captures/ui-texte-vectoriel/` ; à juger par Guillaume ;
   11. ciels des pistes (14/12/2026, `feature/nitro-skyboxes` sur `feature/nitro-essai`) :
      étude du ciel du jeu (plan « monde » ou « centré + soleil », panorama en bande, noir
      ailleurs ; inventaire `nitro-pack skies` de 33 pistes Gold et 79 Platinum) ; entrée
