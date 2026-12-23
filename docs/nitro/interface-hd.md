@@ -202,6 +202,49 @@ Laissés tels quels : titres décoratifs (« MENU PRINCIPAL », « OPTIONS »…
 de temps en lettres découpées, bouton japonais du fond graphique. Les « Joueur 1/2 » et les
 commandes (« Accélérer »…) perdent leur police manuscrite.
 
+## Pack Qwen, texte uniforme (23/12/2026)
+
+Statut : **pack généré, vu en jeu sur captures** (les 26 menus ouvrables par `--menu`,
+2560×1440). Non installé ; à juger par Guillaume. `nitro-work\packs\ui-qwen\qwen-texte-uniforme`
+(785 images sur 792, 8 pages sur 8), à côté de `qwen-texte-vectoriel`, qui n'est pas modifié.
+
+Pourquoi : dans `qwen-texte-vectoriel`, chaque libellé suivait la largeur de l'original ; taille,
+étirement et espacement changeaient d'un bouton à l'autre. Règle unique ici, sans changement du
+code du jeu :
+
+- **Lettrage** : Saira SemiCondensed SemiBold, jamais étirée, même épaississement (7/400 em),
+  espace ajouté entre lettres de 0,05 × la hauteur des capitales.
+- **Trois tailles** (hauteur des capitales, en points 640×480) : 7,5 pour tous les boutons
+  courants ; 11,5 pour les messages d'avertissement, les commandes, « Joueur 1/2 », TOUR et
+  TOTAL des tableaux, les numéros des menus 18 et 40, « F1 = AIDE » ; 6,5 pour les écrans réseau,
+  l'aide F1, le menu 54, les statistiques et les petites cases de chiffres.
+- La taille 7,5 vient du libellé le plus long pour sa plaque (« RETOUR MENU CONTRE LA MONTRE »).
+- **Place** : centre de la plaque de l'état relâché ; état enfoncé décalé de (1, 2) points
+  partout, sauf les petites cases du menu 17, vers le bas seulement ; rangées et colonnes
+  voisines recalées ; texte du fond au même endroit que l'image du bouton.
+- **Ajoutés** (jamais réécrits avant) : fonds des menus 32 et 51 restants, panneaux du menu 30,
+  « F1 = AIDE », en-têtes et lignes des tableaux 6, 7 et 35, numéros du menu 40, « COM », bouton
+  japonais du fond graphique, 64 étiquettes manuscrites de circuits.
+- **Laissés** : grands titres décoratifs, tampons des fonds, logos Dolby et MAXi Sound.
+
+Contrôle (`controle.py`, encre remesurée sur les images finies) : 593 images, 983 textes, une
+seule graisse, un seul espacement, aucun étirement. Une exception, le « 13 » enfoncé du menu 17 :
+le bord droit du chiffre se confond avec l'ombre de la plaque, la mesure est trop courte de
+1,04 point pour un seuil de 1 ; lettrage identique aux autres.
+
+Limites : textes plus petits qu'avant sur les plaques larges ; la plupart des états enfoncés, les états grisés et les écrans
+sans données non vus en jeu (planches d'images seulement).
+
+### Textes dynamiques : proposition, non faite
+
+Noms, temps et valeurs (« J o u e u r  1 ») gardent les largeurs de la police du jeu :
+`HudFont::measure` et `HudFonts::place` (`crates/open-pod-hud/src/fonts.rs`) avancent de la
+largeur de la boîte du glyphe, et Saira, plus étroite, y est centrée. Proposition : une table
+d'avances facultative par police, remplie par `open-pod-nitro` en style `vector`, que ces deux
+fonctions lisent (centrages et colonnes suivent). Sans table : comportement amont. Menus
+seulement, chiffres de largeur égale pour garder les temps alignés. À vérifier : avances
+entières sur la grille 640×480, donc arrondi jusqu'à un demi-point par lettre.
+
 ## Résultats et captures
 
 Captures hors dépôt (images du jeu) dans `C:\Users\gbril\Documents\pod-fork\nitro-captures\`,
