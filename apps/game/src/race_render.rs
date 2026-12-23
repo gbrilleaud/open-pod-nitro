@@ -412,8 +412,8 @@ impl<'a> Graphics<'a> {
         let traced = self.track.set_placed_shadows(&self.scene, wanted);
         if wanted && !traced {
             log::info!(
-                "Nitro: placed light shadows need OpenGL 4.3 ([render] opengl = \"4.3\", with \
-                 open-pod-gl43 beside open-pod): none"
+                "Nitro: placed light shadows need OpenGL 4.3 or Vulkan ([render] opengl = \"4.3\" \
+                 or engine = \"vulkan\", with that program beside open-pod): none"
             );
         } else if traced {
             log::info!("Nitro: placed light shadows on (ray-traced)");

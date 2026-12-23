@@ -467,3 +467,37 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      pack et journaux hors dépôt (`pod-fork/nitro-work/cars-qwen/`), planches
      `pod-fork/nitro-captures/cars-qwen/`. Méthode et étude des reflets d'environnement (non
      faits) : `docs/nitro/ai-retexture.md`. Jeu non lancé ici.
+  18. essai wgpu (21/12/2026, `feature/nitro-wgpu-essai`, non fusionné) : `docs/nitro/wgpu-essai.md`.
+     3e exe `open-pod-wgpu` (`apps/wgpu-viewer`) : un circuit texturé (textures du jeu ou pack HD),
+     ciel du pack ou ciel du jeu cuit, caméra libre, par wgpu 31 + winit 0.30, sans raylib.
+     `FlyCamera` et `bvh` déplacés de `open-pod-render` vers `open-pod-mesh` (réexportés, raylib
+     inchangé). Rendu quasi identique à `track-viewer` ; ~2 700 fps Vulkan, ~1 700 DX12, ~900 GL
+     sur Alderon HD (ComfyUI en parallèle). Compile en `wasm32-unknown-unknown` ; scène de test
+     affichée dans un navigateur en WebGPU (WebGL2 non essayé). `--rt-probe` : le `shadowRay`
+     GL 4.3 en compute WGSL sur le même
+     BVH, ~700 Mrayons/s, 1–2 écarts sur 20 000 avec le CPU. Estimation : 8–11 semaines pour le jeu
+     natif complet, +4–6 pour le navigateur (solo, sans vidéos ni en ligne). Recommandation : go
+     conditionnel par étapes, raylib gardé comme référence ; décision à Guillaume.
+     Testé : fmt ; clippy `-D warnings` du workspace en GL 3.3 et en `nitro-gl43`, et de
+     `wgpu-viewer` en wasm32 ; 1 065 tests sans données, avec Gold 1 047 + les 18 échecs de la
+     baseline ; essai réel de l'exe (captures dans `pod-fork/nitro-captures/wgpu-essai/`).
+  19. version Vulkan (22/12/2026, `feature/nitro-vulkan`, sur `feature/nitro-wgpu-essai`, non
+     fusionnée, non poussée) : `docs/nitro/vulkan.md`. 3e exe `open-pod-vulkan`, le jeu complet
+     sur wgpu 31, sans raylib. Choix : une crate qui a l'API de raylib
+     (`crates/open-pod-raylib-wgpu`), avec laquelle les sources de `open-pod-render` et
+     d'`apps/game` se compilent une 2e fois (`crates/open-pod-render-wgpu`, `apps/game-vulkan`,
+     un `Cargo.toml` chacun) : aucune copie du jeu à entretenir. `[render] engine = "vulkan"`
+     dans `nitro.toml`, relais depuis `open-pod`, repli en OpenGL ; défaut inchangé (3.3).
+     Ombres des lampes par calcul, ou par la carte (`hardware_rays`, expérimental, coupé).
+     Commits : `f02214c` (crate et exe), `082de62` (niveau du son), `42e83fc` (relais, script,
+     notice), `21bf69e` (premier tracé d'une passe perdu : le halo manquait), `963c94d` (écran
+     gardé allumé en plein écran), `7a9fe04` (rayons de la carte), puis la documentation.
+     Fait : les 8 étapes demandées, dont une partie complète depuis les menus. Images comparées
+     à raylib sur Beltane, Alderon, Zed et Roc, jeu d'origine et pack HD : écart moyen de 0,24 à
+     0,51 sur 255 (bords). 1,4 à 1,7 fois les images par seconde d'OpenGL 4.3, sauf Roc en HD
+     (−7 %, cause non cherchée).
+     Testé : fmt ; clippy `-D warnings` du workspace, en GL 3.3 et en `nitro-gl43` ; 1 227 tests
+     sans données, avec Gold 1 209 + les 18 échecs de la baseline ; tests sur la carte (`-- --ignored`) ; les trois exe par `build-opengl.sh`.
+     Non testé : Linux, macOS, AMD, Intel, manette, presse-papiers, réseau, fantômes en course.
+     Suite : essai de Guillaume, puis décision de fusion ; ensuite seulement, des effets propres
+     à Vulkan.

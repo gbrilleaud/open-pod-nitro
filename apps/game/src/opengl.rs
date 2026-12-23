@@ -1,42 +1,88 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Open-Pod Nitro: `nitro.toml`'s `[render] opengl`, the OpenGL the game draws with. A build has
-//! one, chosen as it is compiled (raylib's backend): `open-pod` draws with OpenGL 3.3, as
-//! open-pod does, and `open-pod-gl43` beside it, built with the `nitro-gl43` feature, with OpenGL
-//! 4.3 and the placed lights' shadows (`docs/nitro/raytracing-study.md` §5.5).
+//! Open-Pod Nitro: `nitro.toml`'s `[render]`, what the game draws with. A build has one, chosen
+//! as it is compiled: `open-pod` draws with OpenGL 3.3, as open-pod does; beside it,
+//! `open-pod-gl43`, built with the `nitro-gl43` feature, with OpenGL 4.3 and the placed lights'
+//! shadows (`docs/nitro/raytracing-study.md` §5.5), and `open-pod-vulkan` with Vulkan, through
+//! wgpu (`docs/nitro/vulkan.md`).
 //!
-//! Asked for 4.3, `open-pod` runs `open-pod-gl43` before its own window, with its own arguments
-//! and folder, waits for it and ends with its exit code ([`hand_over`]). It draws in 3.3 itself,
-//! saying why in the log, when that program is missing, cannot start, or finds no OpenGL 4.3 on
-//! the machine: its window then fails and it ends with [`NO_OPENGL_43`] ([`window`]).
-//! `open-pod-gl43` never runs another program: asked for 3.3, it says so and draws in 4.3.
+//! Asked for another, `open-pod` runs it before its own window, with its own arguments and
+//! folder, waits for it and ends with its exit code ([`hand_over`]). When that program is
+//! missing, cannot start, or finds no OpenGL 4.3 or no Vulkan on the machine (its window then
+//! fails and it ends with [`NO_WINDOW`], [`window`]), `open-pod` says so in the log and goes on:
+//! from Vulkan to the OpenGL the file asks for, from OpenGL 4.3 to its own 3.3. The two others
+//! never run another program: asked for something else, they say so and draw as they can.
 
 use std::any::Any;
 use std::env;
 use std::ffi::OsString;
+use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use open_pod_nitro::config::{OpenGl, RenderSettings};
+use open_pod_nitro::config::{Engine, OpenGl, RenderSettings};
 use raylib::prelude::*;
 
-/// This build's OpenGL.
-const BUILT: OpenGl = if cfg!(feature = "nitro-gl43") {
-    OpenGl::V4_3
+/// What a build draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Api {
+    Gl(OpenGl),
+    Vulkan,
+}
+
+impl fmt::Display for Api {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Gl(version) => write!(f, "OpenGL {version}"),
+            Self::Vulkan => f.write_str("Vulkan"),
+        }
+    }
+}
+
+impl Api {
+    /// What `render` asks for first.
+    const fn asked(render: RenderSettings) -> Self {
+        match render.engine {
+            Engine::Vulkan => Self::Vulkan,
+            Engine::OpenGl => Self::Gl(render.opengl),
+        }
+    }
+
+    /// The build's program, beside the others (with `.exe` on Windows).
+    const fn program(self) -> &'static str {
+        match self {
+            Self::Gl(OpenGl::V3_3) => "open-pod",
+            Self::Gl(OpenGl::V4_3) => "open-pod-gl43",
+            Self::Vulkan => "open-pod-vulkan",
+        }
+    }
+
+    /// The line of the file that asks for it.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Gl(OpenGl::V3_3) => "opengl = \"3.3\"",
+            Self::Gl(OpenGl::V4_3) => "opengl = \"4.3\"",
+            Self::Vulkan => "engine = \"vulkan\"",
+        }
+    }
+}
+
+/// This build's.
+const BUILT: Api = if cfg!(feature = "nitro-vulkan") {
+    Api::Vulkan
+} else if cfg!(feature = "nitro-gl43") {
+    Api::Gl(OpenGl::V4_3)
 } else {
-    OpenGl::V3_3
+    Api::Gl(OpenGl::V3_3)
 };
 
-/// The OpenGL 4.3 build's program, beside `open-pod` (with `.exe` on Windows).
-const GL43_PROGRAM: &str = "open-pod-gl43";
-
-/// The OpenGL 4.3 build's exit code when its window could not be made: no OpenGL 4.3 on this
-/// machine. The `open-pod` that ran it then draws in 3.3. Not one the game ends with otherwise
+/// The exit code of a build whose window could not be made: no OpenGL 4.3, or no Vulkan, on this
+/// machine. The `open-pod` that ran it then goes on without. Not one the game ends with otherwise
 /// (0, 1 on an error, 101 on a panic).
-const NO_OPENGL_43: i32 = 75;
+const NO_WINDOW: i32 = 75;
 
-/// Set for `open-pod-gl43` by the `open-pod` that runs it. A program run under that name that is
-/// not the OpenGL 4.3 build (a 3.3 one renamed, say) runs nothing then: no loop.
+/// Set for the program `open-pod` runs in its place. One run that way that is not the build its
+/// name says (a 3.3 one renamed, say) runs nothing then: no loop.
 const HANDED_OVER: &str = "OPEN_POD_NITRO_HANDED_OVER";
 
 /// Windows' exit codes for a program that never ran: a DLL or one of its functions missing, not
@@ -44,107 +90,79 @@ const HANDED_OVER: &str = "OPEN_POD_NITRO_HANDED_OVER";
 #[cfg(windows)]
 const NEVER_RAN: [u32; 3] = [0xC000_0135, 0xC000_0139, 0xC000_007B];
 
-/// Where the game draws.
-#[derive(Debug, PartialEq, Eq)]
-enum Start {
-    /// Here, in this build's OpenGL.
-    Here,
-    /// In the OpenGL 4.3 build, this program, run in this one's place.
-    HandOver(PathBuf),
-}
-
-/// What the log says of the choice.
-#[derive(Debug, PartialEq, Eq)]
-enum Note {
-    Info(String),
-    Warn(String),
-}
-
-/// Where the game draws: `asked` by the player's file, `built` in this program; the OpenGL 4.3
-/// program `gl43`, there or not; `handed_over` when this program was run in another's place.
-fn choose(
-    asked: OpenGl,
-    built: OpenGl,
-    gl43: &Path,
-    gl43_there: bool,
-    handed_over: bool,
-) -> (Start, Note) {
-    match (built, asked) {
-        (OpenGl::V3_3, OpenGl::V3_3) => (Start::Here, Note::Info("Nitro: OpenGL 3.3".into())),
-        (OpenGl::V4_3, OpenGl::V4_3) => (Start::Here, Note::Info("Nitro: OpenGL 4.3".into())),
-        (OpenGl::V4_3, OpenGl::V3_3) => (
-            Start::Here,
-            Note::Warn(
-                "Nitro: [render] opengl = \"3.3\" but this is the OpenGL 4.3 build: OpenGL 4.3 \
-                 (open-pod draws in 3.3)"
-                    .into(),
-            ),
-        ),
-        (OpenGl::V3_3, OpenGl::V4_3) if handed_over => (
-            Start::Here,
-            Note::Warn(format!(
-                "Nitro: run as the OpenGL 4.3 build, but this program is a 3.3 one: OpenGL 3.3 \
-                 (is {} a build with the nitro-gl43 feature?)",
-                gl43.display()
-            )),
-        ),
-        (OpenGl::V3_3, OpenGl::V4_3) if !gl43_there => (
-            Start::Here,
-            Note::Warn(format!(
-                "Nitro: [render] opengl = \"4.3\" but {} is not there: OpenGL 3.3, without the \
-                 placed lights' shadows",
-                gl43.display()
-            )),
-        ),
-        (OpenGl::V3_3, OpenGl::V4_3) => (
-            Start::HandOver(gl43.to_path_buf()),
-            Note::Info(format!(
-                "Nitro: [render] opengl = \"4.3\": the game goes on in {}",
-                gl43.display()
-            )),
-        ),
+/// The builds to run in this one's place, the first that can: none when `asked` is what this one
+/// (`built`) draws with, when it is not `open-pod`, or was itself run in another's place.
+fn others(asked: RenderSettings, built: Api, handed_over: bool) -> Vec<Api> {
+    if handed_over || built != Api::Gl(OpenGl::V3_3) {
+        return Vec::new();
     }
+    let vulkan = (asked.engine == Engine::Vulkan).then_some(Api::Vulkan);
+    let gl43 = (asked.opengl == OpenGl::V4_3).then_some(Api::Gl(OpenGl::V4_3));
+    vulkan.into_iter().chain(gl43).collect()
 }
 
-/// As the game starts, before its window: runs the OpenGL 4.3 build in this one's place when
-/// `nitro.toml` in `save_dir` asks for it, and ends with its exit code; returns when the game
-/// goes on here.
+/// What the log says of a game that draws here, and whether it is a warning: not what was asked.
+fn drawn_here(asked: RenderSettings, built: Api, handed_over: bool) -> (String, bool) {
+    let wish = Api::asked(asked);
+    if wish == built {
+        return (format!("Nitro: {built}"), false);
+    }
+    let why = if built != Api::Gl(OpenGl::V3_3) {
+        let program = wish.program();
+        format!("this is the {built} build ({program} draws in {wish})")
+    } else if handed_over {
+        format!("this program, run in open-pod's place, is not the {wish} build")
+    } else {
+        "it could not run".into()
+    };
+    let line = format!("Nitro: [render] {} but {why}: {built}", wish.key());
+    (line, true)
+}
+
+/// As the game starts, before its window: runs the build `nitro.toml` in `save_dir` asks for in
+/// this one's place, and ends with its exit code; returns when the game goes on here.
 pub(crate) fn hand_over(save_dir: Option<&Path>) {
     let asked = match save_dir.map(RenderSettings::load) {
-        Some(Ok(render)) => render.opengl,
+        Some(Ok(render)) => render,
         Some(Err(error)) => {
-            log::warn!("Nitro: [render] unreadable, OpenGL {BUILT}: {error}");
-            BUILT
+            log::warn!("Nitro: [render] unreadable, {BUILT}: {error}");
+            return;
         }
-        None => OpenGl::default(),
+        None => RenderSettings::default(),
     };
-    let gl43 = match env::current_exe() {
-        Ok(exe) => exe.with_file_name(format!("{GL43_PROGRAM}{}", env::consts::EXE_SUFFIX)),
-        // Nowhere to look for it.
-        Err(_) => PathBuf::from(GL43_PROGRAM),
-    };
-    let (start, note) = choose(
-        asked,
-        BUILT,
-        &gl43,
-        gl43.is_file(),
-        env::var_os(HANDED_OVER).is_some(),
-    );
-    match note {
-        Note::Info(line) => log::info!("{line}"),
-        Note::Warn(line) => log::warn!("{line}"),
+    #[cfg(feature = "nitro-vulkan")]
+    raylib::rays::want(asked.hardware_rays);
+    let handed_over = env::var_os(HANDED_OVER).is_some();
+    for other in others(asked, BUILT, handed_over) {
+        let name = format!("{}{}", other.program(), env::consts::EXE_SUFFIX);
+        // Without this program's own path, nowhere to look for it.
+        let program = env::current_exe()
+            .map_or_else(|_| PathBuf::from(&name), |exe| exe.with_file_name(&name));
+        let key = other.key();
+        if !program.is_file() {
+            log::warn!(
+                "Nitro: [render] {key} but {} is not there: no {other}",
+                program.display()
+            );
+            continue;
+        }
+        log::info!(
+            "Nitro: [render] {key}: the game goes on in {}",
+            program.display()
+        );
+        if let Some(code) = run(&program, other, env::args_os().skip(1).collect()) {
+            std::process::exit(code);
+        }
     }
-    let Start::HandOver(program) = start else {
-        return;
-    };
-    if let Some(code) = run(&program, env::args_os().skip(1).collect()) {
-        std::process::exit(code);
+    match drawn_here(asked, BUILT, handed_over) {
+        (line, false) => log::info!("{line}"),
+        (line, true) => log::warn!("{line}"),
     }
 }
 
-/// Runs the OpenGL 4.3 program with `args`, in this one's folder, and waits for it: its exit
-/// code, or none when it could not draw and this program should.
-fn run(program: &Path, args: Vec<OsString>) -> Option<i32> {
+/// Runs a build's `program` with `args`, in this one's folder, and waits for it: its exit code,
+/// or none when it could not draw and this program should go on.
+fn run(program: &Path, build: Api, args: Vec<OsString>) -> Option<i32> {
     let status = Command::new(program)
         .args(args)
         .env(HANDED_OVER, "1")
@@ -152,24 +170,18 @@ fn run(program: &Path, args: Vec<OsString>) -> Option<i32> {
     let code = match status {
         Ok(status) => status.code(),
         Err(error) => {
-            log::warn!(
-                "Nitro: {} could not start ({error}): OpenGL 3.3",
-                program.display()
-            );
+            log::warn!("Nitro: {} could not start ({error})", program.display());
             return None;
         }
     };
     match code {
-        Some(NO_OPENGL_43) => {
-            log::warn!(
-                "Nitro: no OpenGL 4.3 on this machine: OpenGL 3.3, without the placed lights' \
-                 shadows"
-            );
+        Some(NO_WINDOW) => {
+            log::warn!("Nitro: no {build} on this machine");
             None
         }
         Some(code) if never_ran(code) => {
             log::warn!(
-                "Nitro: {} could not start (code {:#x}): OpenGL 3.3",
+                "Nitro: {} could not start (code {:#x})",
                 program.display(),
                 code.cast_unsigned()
             );
@@ -192,10 +204,11 @@ fn never_ran(code: i32) -> bool {
     }
 }
 
-/// The game's window. The OpenGL 4.3 build ends with [`NO_OPENGL_43`] when it cannot make one:
-/// no OpenGL 4.3 on this machine. raylib panics then; its panic is caught and said in the log.
+/// The game's window. A build that is not `open-pod` ends with [`NO_WINDOW`] when it cannot make
+/// one: no OpenGL 4.3, or no Vulkan, on this machine. raylib panics then; its panic is caught and
+/// said in the log.
 pub(crate) fn window(builder: &RaylibBuilder<'_>) -> (RaylibHandle, RaylibThread) {
-    if BUILT == OpenGl::V3_3 {
+    if BUILT == Api::Gl(OpenGl::V3_3) {
         return builder.build();
     }
     let hook = panic::take_hook();
@@ -206,16 +219,16 @@ pub(crate) fn window(builder: &RaylibBuilder<'_>) -> (RaylibHandle, RaylibThread
         Ok(window) => window,
         Err(why) => {
             let then = if env::var_os(HANDED_OVER).is_some() {
-                "open-pod goes on in OpenGL 3.3"
+                "open-pod goes on without"
             } else {
                 "run open-pod, which draws in OpenGL 3.3"
             };
             log::error!(
-                "Nitro: no OpenGL 4.3 window ({}): the graphics card or its driver lacks OpenGL \
-                 4.3; {then}",
+                "Nitro: no {BUILT} window ({}): the graphics card or its driver lacks {BUILT}; \
+                 {then}",
                 panic_text(why.as_ref())
             );
-            std::process::exit(NO_OPENGL_43);
+            std::process::exit(NO_WINDOW);
         }
     }
 }
@@ -231,72 +244,73 @@ fn panic_text(why: &(dyn Any + Send)) -> &str {
 mod tests {
     use super::*;
 
-    fn choice(asked: OpenGl, built: OpenGl, there: bool, handed_over: bool) -> Start {
-        choose(asked, built, Path::new("gl43"), there, handed_over).0
+    const GL33: Api = Api::Gl(OpenGl::V3_3);
+    const GL43: Api = Api::Gl(OpenGl::V4_3);
+
+    fn asked(engine: Engine, opengl: OpenGl) -> RenderSettings {
+        RenderSettings {
+            engine,
+            opengl,
+            ..RenderSettings::default()
+        }
     }
 
-    /// The 3.3 build hands over to the 4.3 one only when 4.3 is asked, the program is there, and
-    /// it was not itself run in another's place.
-    #[test]
-    fn the_3_3_build_hands_over_when_4_3_is_asked_and_there() {
-        let gl43 = Start::HandOver(PathBuf::from("gl43"));
-        assert_eq!(choice(OpenGl::V4_3, OpenGl::V3_3, true, false), gl43);
-        assert_eq!(choice(OpenGl::V3_3, OpenGl::V3_3, true, false), Start::Here);
-        assert_eq!(
-            choice(OpenGl::V4_3, OpenGl::V3_3, false, false),
-            Start::Here
-        );
-        assert_eq!(choice(OpenGl::V4_3, OpenGl::V3_3, true, true), Start::Here);
+    /// Every wish the file can hold.
+    fn wishes() -> impl Iterator<Item = RenderSettings> {
+        [Engine::OpenGl, Engine::Vulkan]
+            .into_iter()
+            .flat_map(|engine| [OpenGl::V3_3, OpenGl::V4_3].map(|gl| asked(engine, gl)))
     }
 
-    /// The 4.3 build runs nothing, whatever is asked: no loop.
+    /// `open-pod` runs what is asked, Vulkan before the OpenGL to fall back to, and nothing for
+    /// its own OpenGL 3.3 or once run in another's place.
     #[test]
-    fn the_4_3_build_never_hands_over() {
-        for asked in [OpenGl::V3_3, OpenGl::V4_3] {
-            for there in [false, true] {
+    fn open_pod_hands_over_to_what_is_asked() {
+        let run = |engine, gl| others(asked(engine, gl), GL33, false);
+        assert_eq!(run(Engine::OpenGl, OpenGl::V3_3), []);
+        assert_eq!(run(Engine::OpenGl, OpenGl::V4_3), [GL43]);
+        assert_eq!(run(Engine::Vulkan, OpenGl::V3_3), [Api::Vulkan]);
+        assert_eq!(run(Engine::Vulkan, OpenGl::V4_3), [Api::Vulkan, GL43]);
+        for wish in wishes() {
+            assert_eq!(others(wish, GL33, true), []);
+        }
+    }
+
+    /// The other builds run nothing, whatever is asked: no loop.
+    #[test]
+    fn the_other_builds_never_hand_over() {
+        for built in [GL43, Api::Vulkan] {
+            for wish in wishes() {
                 for handed_over in [false, true] {
-                    let start = choice(asked, OpenGl::V4_3, there, handed_over);
-                    assert_eq!(start, Start::Here);
+                    assert_eq!(others(wish, built, handed_over), []);
                 }
             }
         }
     }
 
-    /// A choice that is not the player's says so in the log as a warning.
+    /// Drawing with something other than what the file asks for is a warning in the log.
     #[test]
     fn a_choice_against_the_file_is_a_warning() {
-        let note = |asked, built, there, handed_over| {
-            choose(asked, built, Path::new("gl43"), there, handed_over).1
-        };
-        assert!(matches!(
-            note(OpenGl::V3_3, OpenGl::V3_3, false, false),
-            Note::Info(_)
-        ));
-        assert!(matches!(
-            note(OpenGl::V4_3, OpenGl::V4_3, true, true),
-            Note::Info(_)
-        ));
-        assert!(matches!(
-            note(OpenGl::V4_3, OpenGl::V3_3, true, false),
-            Note::Info(_)
-        ));
-        assert!(matches!(
-            note(OpenGl::V3_3, OpenGl::V4_3, true, false),
-            Note::Warn(_)
-        ));
-        let Note::Warn(missing) = note(OpenGl::V4_3, OpenGl::V3_3, false, false) else {
-            panic!("a missing 4.3 build is a warning");
-        };
-        assert!(missing.contains("gl43 is not there"), "{missing}");
-        assert!(matches!(
-            note(OpenGl::V4_3, OpenGl::V3_3, true, true),
-            Note::Warn(_)
-        ));
+        for built in [GL33, GL43, Api::Vulkan] {
+            for wish in wishes() {
+                for handed_over in [false, true] {
+                    let (line, warning) = drawn_here(wish, built, handed_over);
+                    assert_eq!(warning, Api::asked(wish) != built, "{line}");
+                    assert!(line.ends_with(&built.to_string()), "{line}");
+                }
+            }
+        }
+        let (line, _) = drawn_here(RenderSettings::default(), Api::Vulkan, false);
+        assert_eq!(
+            line,
+            "Nitro: [render] opengl = \"3.3\" but this is the Vulkan build (open-pod draws in \
+             OpenGL 3.3): Vulkan"
+        );
     }
 
     #[test]
     fn the_exit_codes_tell_a_program_that_never_ran() {
-        assert!(!never_ran(0) && !never_ran(1) && !never_ran(101) && !never_ran(NO_OPENGL_43));
+        assert!(!never_ran(0) && !never_ran(1) && !never_ran(101) && !never_ran(NO_WINDOW));
         #[cfg(windows)]
         assert!(never_ran(0xC000_0135_u32.cast_signed()));
     }

@@ -13,7 +13,7 @@ use crate::{Filtering, GpuModel, GpuSky, GpuTexture, RenderError};
 /// The picture, sampled per pixel from the view direction: `open_pod_nitro::sky_pack::equirect_uv`.
 /// The mip level comes from the continuous longitude, so the seam where `u` wraps has none of
 /// the coarse level a plain `texture()` would take there.
-const PACK_SKY_FS: &str = r"#version 330
+pub(crate) const PACK_SKY_FS: &str = r"#version 330
 in vec3 worldPos;
 uniform sampler2D texture0;
 uniform vec3 eye;

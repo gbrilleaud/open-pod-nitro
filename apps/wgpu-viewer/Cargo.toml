@@ -1,0 +1,47 @@
+[package]
+name = "wgpu-viewer"
+description = "Open-Pod Nitro spike: a POD track in pure Rust (wgpu + winit) instead of raylib"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "open-pod-wgpu"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+log.workspace = true
+open-pod-mesh.workspace = true
+web-time = "1"
+wgpu.workspace = true
+winit.workspace = true
+
+# The data and packs are read from disk: native only. In the browser the spike shows a test
+# scene (see `web.rs`).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+clap.workspace = true
+env_logger.workspace = true
+open-pod-data.workspace = true
+open-pod-formats.workspace = true
+open-pod-nitro.workspace = true
+pollster.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+console_log = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Window", "Element", "HtmlCanvasElement"] }
+wgpu = { workspace = true, features = ["webgl"] }
+
+[dev-dependencies]
+# Parses and validates the WGSL shaders in the tests, without a GPU.
+naga = { version = "31", features = ["wgsl-in"] }
+
+[lints]
+workspace = true

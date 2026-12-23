@@ -50,7 +50,7 @@ out vec4 finalColor;
 
 /// Window picture → level 0: the bright part (soft knee below `threshold`) in rgb, the plain
 /// luminance in alpha; 4 bilinear samples, a 4 × 4 box.
-const PREFILTER_FS: &str = concat!(
+pub(crate) const PREFILTER_FS: &str = concat!(
     pass_head!(),
     r"
 uniform float threshold;
@@ -76,7 +76,7 @@ void main() {
 );
 
 /// Level k → level k + 1: the dual filter's downward kernel, alpha averaged as the colour.
-const DOWN_FS: &str = concat!(
+pub(crate) const DOWN_FS: &str = concat!(
     pass_head!(),
     r"
 void main() {
@@ -93,7 +93,7 @@ void main() {
 );
 
 /// Level k + 1 → added to level k: the dual filter's upward kernel; alpha 0 leaves level k's.
-const UP_FS: &str = concat!(
+pub(crate) const UP_FS: &str = concat!(
     pass_head!(),
     r"
 void main() {
@@ -115,7 +115,7 @@ void main() {
 /// Level 0 → added over a view: its glow times the intensity and the view's weight. Not
 /// everywhere, the weight is the larger of `tunnel` and how dark the view is on average (the
 /// smallest level's alpha, 16 samples over the view).
-const COMPOSITE_FS: &str = concat!(
+pub(crate) const COMPOSITE_FS: &str = concat!(
     pass_head!(),
     r"
 uniform sampler2D brightness;

@@ -304,7 +304,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let saves = locate_save_dir(cli.save_dir.as_deref());
-    // Open-Pod Nitro: `[render] opengl = "4.3"`, the OpenGL 4.3 build in this one's place.
+    // Open-Pod Nitro: `[render]`, the OpenGL 4.3 or the Vulkan build in this one's place.
     opengl::hand_over(saves.as_deref());
     let data_dir = data_dir(&cli, saves.as_deref())?;
     let root = match &data_dir {

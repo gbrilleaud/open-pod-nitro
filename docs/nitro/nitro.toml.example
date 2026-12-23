@@ -148,7 +148,7 @@ enabled = true                # false : jamais de lampes placées
 intensity = 1.0               # toutes les lampes plus fortes ou plus faibles : 0 à 4
 cars = true                   # elles éclairent aussi les voitures
 shadows = true                # ombres des lampes par lancer de rayons (murs, piliers, toits) ;
-                              #   seulement en OpenGL 4.3 ([render] plus bas, pas sur macOS) ;
+                              #   seulement en OpenGL 4.3 ou en Vulkan ([render] plus bas) ;
                               #   sans effet en OpenGL 3.3
 game_lights = true            # pistes sans fichier : leurs lampes d'origine, en teinte
                               #   chaude, plus fortes et plus étendues (les grandes sphères
@@ -256,16 +256,23 @@ impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) 
 
 
 # --------------------------------------------------------------------------------------------
-#  [render] : OpenGL 3.3 ou 4.3
+#  [render] : OpenGL 3.3, OpenGL 4.3 ou Vulkan
 # --------------------------------------------------------------------------------------------
 #
-#  Le jeu existe en deux programmes, côte à côte dans le dossier d'installation : open-pod
+#  Le jeu existe en trois programmes, côte à côte dans le dossier d'installation : open-pod
 #  dessine en OpenGL 3.3, comme Open-Pod ; open-pod-gl43 dessine en OpenGL 4.3, avec les ombres
-#  des lampes placées ([lighting] shadows). On lance toujours open-pod : avec opengl = "4.3",
-#  il passe aussitôt la main à open-pod-gl43 (mêmes options, même dossier) et attend qu'il se
-#  ferme. Il reste en 3.3, en le disant dans le journal, si open-pod-gl43 manque, ne démarre
-#  pas, ou si la carte graphique n'a pas OpenGL 4.3. Lu une fois, au lancement du jeu.
-#  Fabriquer les deux programmes : packaging/nitro/build-opengl.sh.
+#  des lampes placées ([lighting] shadows) ; open-pod-vulkan dessine en Vulkan, avec ces ombres
+#  aussi. On lance toujours open-pod : avec engine = "vulkan" ou opengl = "4.3", il passe
+#  aussitôt la main à l'autre programme (mêmes options, même dossier) et attend qu'il se ferme.
+#  Si ce programme manque, ne démarre pas, ou si la carte graphique n'a pas ce qu'il lui faut,
+#  open-pod le dit dans le journal et continue : de Vulkan à l'OpenGL demandé par la ligne
+#  opengl, d'OpenGL 4.3 à 3.3. Lu une fois, au lancement du jeu.
+#  Une version de Nitro d'avant Vulkan ne connaît pas la ligne engine : elle refuse alors la
+#  section et reste en OpenGL 3.3.
+#  Fabriquer les trois programmes : packaging/nitro/build-opengl.sh.
 
 [render]
+engine = "opengl"             # "vulkan" : open-pod-vulkan, le moteur wgpu
 opengl = "3.3"                # "4.3" : open-pod-gl43, les ombres des lampes (pas sur macOS)
+hardware_rays = false         # en Vulkan : true confie les ombres des lampes aux unités de lancer
+                              #   de rayons de la carte graphique, si elle en a (expérimental)

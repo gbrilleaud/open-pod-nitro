@@ -74,8 +74,11 @@
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
 //!
 //! [render]                     # read once, as the game starts
+//! engine = "opengl"            # "vulkan": the wgpu build, open-pod-vulkan beside open-pod;
+//!                              # back to what `opengl` says without it
 //! opengl = "3.3"               # "4.3": the OpenGL 4.3 build, open-pod-gl43 beside open-pod,
 //!                              # with the placed lights' shadows; back to 3.3 without it
+//! hardware_rays = false        # Vulkan: those shadows by the card's own ray tracing
 //! ```
 //!
 //! Every key is optional; a missing file or key takes the default.
@@ -147,20 +150,37 @@ pub struct NitroConfig {
     pub sounds: SoundSettings,
     /// A glow around the bright lights, the tunnels' first.
     pub bloom: BloomSettings,
-    /// The OpenGL the game draws with.
+    /// The engine, and the OpenGL, the game draws with.
     pub render: RenderSettings,
 }
 
-/// `[render]`: the OpenGL the game draws with. A build has one, chosen as it is compiled
-/// (raylib's backend): `open-pod` draws with OpenGL 3.3, as open-pod does, and `open-pod-gl43`,
-/// built with the `nitro-gl43` feature, with OpenGL 4.3 and the placed lights' shadows. Read
-/// once as the game starts ([`RenderSettings::load`]): asked for 4.3, `open-pod` runs
-/// `open-pod-gl43` in its place (`docs/nitro/raytracing-study.md` §5.5).
+/// `[render]`: what the game draws with. A build has one, chosen as it is compiled: `open-pod`
+/// draws with OpenGL 3.3, as open-pod does; `open-pod-gl43`, built with the `nitro-gl43` feature,
+/// with OpenGL 4.3 and the placed lights' shadows; `open-pod-vulkan` with Vulkan, through wgpu,
+/// and those shadows too. Read once as the game starts ([`RenderSettings::load`]): asked for
+/// another, `open-pod` runs it in its place (`docs/nitro/vulkan.md` §3,
+/// `docs/nitro/raytracing-study.md` §5.5).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RenderSettings {
-    /// The OpenGL asked for.
+    /// The engine asked for.
+    pub engine: Engine,
+    /// The OpenGL asked for, with that engine or for want of the other.
     pub opengl: OpenGl,
+    /// Vulkan: the placed lights' shadows (`[lighting] shadows`) traced by the graphics card's
+    /// ray tracing instead of the shader, if it has any. Off: wgpu calls it experimental.
+    pub hardware_rays: bool,
+}
+
+/// What draws the game, `"opengl"` or `"vulkan"` in the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    /// raylib on OpenGL, open-pod's.
+    #[default]
+    OpenGl,
+    /// wgpu on Vulkan: the `open-pod-vulkan` program.
+    Vulkan,
 }
 
 impl RenderSettings {
@@ -1078,12 +1098,38 @@ mod tests {
         assert!(NitroConfig::from_toml("[render]\nvulkan = true\n").is_err());
         let asked = NitroConfig {
             render: RenderSettings {
+                engine: Engine::Vulkan,
                 opengl: OpenGl::V4_3,
+                hardware_rays: true,
             },
             ..NitroConfig::default()
         };
         assert!(asked.to_toml().contains("opengl = \"4.3\""));
+        assert!(asked.to_toml().contains("engine = \"vulkan\""));
         assert_eq!(NitroConfig::from_toml(&asked.to_toml()).unwrap(), asked);
+    }
+
+    /// `[render] engine`: OpenGL by default, whatever its version; Vulkan by its name only.
+    #[test]
+    fn the_engine_is_opengl_unless_vulkan_is_asked() {
+        assert_eq!(NitroConfig::default().render.engine, Engine::OpenGl);
+        let read = |text: &str| NitroConfig::from_toml(text).map(|config| config.render);
+        let render = read("[render]\nopengl = \"4.3\"\n").unwrap();
+        assert_eq!(render.engine, Engine::OpenGl);
+        let render = read("[render]\nengine = \"vulkan\"\n").unwrap();
+        assert_eq!(
+            (render.engine, render.opengl),
+            (Engine::Vulkan, OpenGl::V3_3)
+        );
+        let render = read("[render]\nengine = \"opengl\"\n").unwrap();
+        assert_eq!(render, RenderSettings::default());
+        assert!(!render.hardware_rays);
+        for bad in ["\"Vulkan\"", "\"wgpu\"", "4.3", "true"] {
+            assert!(
+                read(&format!("[render]\nengine = {bad}\n")).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     /// At start `[render]` is read alone: the other sections, even unreadable ones, do not count.

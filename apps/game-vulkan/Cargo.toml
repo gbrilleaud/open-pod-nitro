@@ -1,0 +1,54 @@
+# Open-Pod Nitro: the game, `apps/game`'s sources, on wgpu (Vulkan) instead of raylib
+# (docs/nitro/vulkan.md). Nothing here but this file, whose dependencies are the game's, two of
+# them by another name.
+[package]
+name = "open-pod-vulkan"
+description = "Open-Pod Nitro's game on Vulkan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "../game/build.rs"
+
+[[bin]]
+name = "open-pod-vulkan"
+path = "../game/src/main.rs"
+
+[features]
+default = ["nitro-gl43", "nitro-vulkan"]
+static-ffmpeg = ["open-pod-video/static-ffmpeg"]
+# What the sources know as the OpenGL 4.3 build: the placed lights' ray-traced shadows.
+nitro-gl43 = []
+# Marks this build.
+nitro-vulkan = []
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+gilrs.workspace = true
+glam.workspace = true
+log.workspace = true
+open-pod-audio.workspace = true
+open-pod-data.workspace = true
+open-pod-hud.workspace = true
+open-pod-input.workspace = true
+open-pod-formats.workspace = true
+open-pod-frame.workspace = true
+open-pod-math.workspace = true
+open-pod-menu.workspace = true
+open-pod-net.workspace = true
+open-pod-nitro.workspace = true
+open-pod-iroh.workspace = true
+open-pod-mesh.workspace = true
+open-pod-physics.workspace = true
+open-pod-render = { package = "open-pod-render-wgpu", path = "../../crates/open-pod-render-wgpu" }
+open-pod-video.workspace = true
+raylib = { package = "open-pod-raylib-wgpu", path = "../../crates/open-pod-raylib-wgpu" }
+rfd.workspace = true
+serde.workspace = true
+sys-locale.workspace = true
+
+[lints]
+workspace = true
