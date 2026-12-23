@@ -244,7 +244,8 @@ style = "shards"              # "shards" : étincelles, éclats de métal rougeo
 #  [sounds] : les bruitages de Nitro
 # --------------------------------------------------------------------------------------------
 #
-#  Un « pfiiiuuuu » de bouteille de gaz quand le nitro part, un « crack » à chaque choc et un
+#  Un « pfiiiuuuu » de bouteille de gaz quand le nitro part, un choc sourd et profond (plus grave
+#  et plus long quand le choc est fort) à chaque impact, et un
 #  raclement continu tant qu'une voiture frotte un mur ou une autre voiture, en même temps que
 #  les étincelles (ils suivent donc [impacts] : sans étincelles, pas de crack). Sons fabriqués
 #  par le jeu (synthèse), entendus comme ceux du jeu : plus faibles au loin, à gauche ou à
@@ -254,6 +255,9 @@ style = "shards"              # "shards" : étincelles, éclats de métal rougeo
 enabled = true                # false : les sons du jeu seulement
 nitro = 1.0                   # volume du nitro : 0 (muet) à 2 ; 1 = réglage prévu
 impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) à 2
+bass = 1.0                    # grave des chocs (le boum du caisson de basses) : 0 (aucun,
+                              #   reste un petit coup sec) à 2 (deux fois plus, limité pour
+                              #   ne pas saturer) ; 1 = réglage prévu
 
 
 # --------------------------------------------------------------------------------------------

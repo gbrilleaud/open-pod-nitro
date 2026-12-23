@@ -17,6 +17,8 @@ use crate::impacts::{HIT_FROM, Impact, SCRAPE_FROM, SCRAPE_GAP};
 pub const RATE: u32 = 44_100;
 /// Different cracks, so that a run of hits does not repeat one sound.
 pub const CRACKS: usize = 3;
+/// A crack for a light, a medium and a hard hit: the harder, the deeper and longer.
+pub const TIERS: usize = 3;
 
 /// Silence before a one-shot's attack, s: the mixer fades every new voice in over a 60th of a
 /// second, which would blunt a crack that started at once.
@@ -32,6 +34,8 @@ pub struct SoundSettings {
     pub nitro: f32,
     /// The cracks and grinds of the hits and scrapes, 0 (silent) to 2.
     pub impacts: f32,
+    /// The hits' low end, the boom a subwoofer plays, 0 (none) to 2.
+    pub bass: f32,
 }
 
 impl Default for SoundSettings {
@@ -40,6 +44,7 @@ impl Default for SoundSettings {
             enabled: true,
             nitro: 1.0,
             impacts: 1.0,
+            bass: 1.0,
         }
     }
 }
@@ -49,7 +54,11 @@ impl SoundSettings {
     #[must_use]
     pub fn checked(mut self) -> (Self, Vec<String>) {
         let mut notes = Vec::new();
-        for (name, level) in [("nitro", &mut self.nitro), ("impacts", &mut self.impacts)] {
+        for (name, level) in [
+            ("nitro", &mut self.nitro),
+            ("impacts", &mut self.impacts),
+            ("bass", &mut self.bass),
+        ] {
             if !(level.is_finite() && (0.0..=2.0).contains(level)) {
                 notes.push(format!("sounds {name} {level} not in [0, 2]: 1"));
                 *level = 1.0;
@@ -183,56 +192,151 @@ pub fn nos() -> Vec<f32> {
     with_lead_in(frames)
 }
 
-/// A hit's crack: a click, a burst of grit and the ring of struck metal over a thud. Each
-/// `variant` (taken modulo [`CRACKS`]) rings at its own pitches.
+/// How a hit's crack is made. [`crack`] plays [`CHOSEN`]; the others stay to be compared
+/// (`write_wavs`, `docs/nitro/sounds.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Design {
+    /// A deep thud: a sine that falls from twice its pitch to 40-55 Hz and rings a while,
+    /// its octave for small speakers, a muffled knock of metal.
+    Thud,
+    /// A car body struck: a boom at 45 Hz under a strong thunk at 130 Hz and crumpled metal.
+    Body,
+    /// A rumble: a sub at 36 Hz falling from 100 Hz over low noise, like a distant blast.
+    Rumble,
+}
+
+/// The crack the game plays.
+pub const CHOSEN: Design = Design::Thud;
+
+/// A hit's crack: [`CHOSEN`]'s, `variant` (modulo [`CRACKS`]) at its own pitch, `tier` (0
+/// light to [`TIERS`] - 1 hard) and `bass`, the low end's level (0 to 2, 1 as made).
 #[must_use]
-pub fn crack(variant: usize) -> Vec<f32> {
-    const LENGTH: f32 = 0.4;
-    const MODES: [(f32, f32, f32); 5] = [
-        (1130.0, 0.14, 0.35),
-        (2470.0, 0.09, 0.30),
-        (3890.0, 0.07, 0.25),
-        (5320.0, 0.05, 0.18),
-        (7150.0, 0.035, 0.12),
-    ];
+pub fn crack(variant: usize, tier: usize, bass: f32) -> Vec<f32> {
+    crack_of(CHOSEN, variant, tier, bass)
+}
+
+/// The tier of a hit's crack, by its closing speed.
+#[must_use]
+pub fn crack_tier(approach: f32) -> usize {
+    let past = approach - HIT_FROM;
+    if past < 3.0 {
+        0
+    } else if past < 9.0 {
+        1
+    } else {
+        2
+    }
+}
+
+/// A one-pole high-pass at 18 Hz: no offset is left in the frames, whatever the layers.
+fn without_offset(frames: &mut [f32]) {
+    let a = (-std::f32::consts::TAU * 18.0 / RATE as f32).exp();
+    let (mut last_in, mut last_out) = (0.0, 0.0);
+    for v in frames {
+        let out = a * (last_out + *v - last_in);
+        last_in = *v;
+        last_out = out;
+        *v = out;
+    }
+}
+
+/// A hit's crack by a design: its low end (what `bass` scales) and the rest, each frame.
+#[must_use]
+pub fn crack_of(design: Design, variant: usize, tier: usize, bass: f32) -> Vec<f32> {
     let variant = variant % CRACKS;
-    let n = frames_of(LENGTH);
-    let mut noise = Noise::new(0xC4AC + variant as u32 * 7919);
-    let shift = 1.0 + 0.09 * variant as f32 - 0.08;
-    let phases: Vec<f32> = MODES
-        .iter()
-        .map(|_| noise.unit() * std::f32::consts::TAU)
+    let strength = [0.3, 0.65, 1.0][tier.min(TIERS - 1)];
+    let shift = 1.0 + 0.06 * (variant as f32 - 1.0);
+    let (end, start, ring, rest_level) = match design {
+        Design::Thud => (58.0 - 18.0 * strength, 2.6, 0.07 + 0.11 * strength, 1.0),
+        Design::Body => (45.0, 1.6, 0.09 + 0.12 * strength, 1.2),
+        Design::Rumble => (36.0, 2.8, 0.11 + 0.13 * strength, 0.7),
+    };
+    let (end, start) = (end * shift, end * start * shift);
+    // The boom is down 28 dB by the end: 0.35 to 0.7 s, by tier.
+    let length = 0.1 + 3.2 * ring;
+    let n = frames_of(length);
+    let mut noise = Noise::new(0xB055 + variant as u32 * 7919 + tier as u32 * 104_729);
+    let grit: Vec<(f32, f32)> = (0..4)
+        .map(|_| (0.01 + noise.unit() * 0.08, 0.1 + noise.unit() * 0.2))
         .collect();
-    // The debris' crunch: a few ticks of grit just after the hit.
-    let grit: Vec<(f32, f32)> = (0..6)
-        .map(|_| (0.012 + noise.unit() * 0.1, 0.15 + noise.unit() * 0.25))
-        .collect();
-    let mut burst = Filter::default();
+    let (mut knock, mut thump, mut muffle, mut rumble) = (
+        Filter::default(),
+        Filter::default(),
+        Filter::default(),
+        Filter::default(),
+    );
     let tau = std::f32::consts::TAU;
-    let frames = (0..n)
-        .map(|i| {
-            let t = i as f32 / RATE as f32;
-            let white = noise.next();
-            let click = white * (-t / 0.0015).exp();
-            let bursted = burst.run(white, 1500.0, 0.7).high * (-t / 0.025).exp() * 0.7;
-            let ring: f32 = MODES
-                .iter()
-                .zip(&phases)
-                .map(|(&(f, decay, amp), phase)| {
-                    (tau * f * shift * t + phase).sin() * (-t / decay).exp() * amp
-                })
-                .sum();
-            let thud = (tau * 85.0 * shift * t * (1.0 - t)).sin() * (-t / 0.06).exp() * 0.6;
-            let crunch: f32 = grit
-                .iter()
-                .filter(|(at, _)| t >= *at)
-                .map(|(at, amp)| white * (-(t - at) / 0.002).exp() * amp)
-                .sum();
-            click + bursted + ring + thud + crunch
-        })
+    let mut phase = 0.0_f32;
+    let mut low = Vec::with_capacity(n);
+    let mut rest = Vec::with_capacity(n);
+    for i in 0..n {
+        let t = i as f32 / RATE as f32;
+        let white = noise.next();
+        // The pitch falls at once from `start` to `end`: the punch of the hit.
+        let pitch = end + (start - end) * (-t / 0.035).exp();
+        phase += tau * pitch / RATE as f32;
+        let attack = 1.0 - (-t / 0.002).exp();
+        let body = attack * (-t / ring).exp();
+        let sub = phase.sin() * body * strength.sqrt();
+        let (low_now, mid) = match design {
+            Design::Thud => (
+                sub,
+                (2.0 * phase).sin() * attack * (-t / (0.5 * ring)).exp() * 0.4,
+            ),
+            Design::Body => {
+                let thunk = (tau * 130.0 * shift * t).sin() * attack * (-t / 0.12).exp() * 0.6;
+                (sub * 0.9, thunk)
+            }
+            Design::Rumble => {
+                let grumble = rumble.run(white, 90.0, 0.7).low * (-t / (0.7 * ring)).exp() * 4.0;
+                (sub + grumble * strength, (2.0 * phase).sin() * body * 0.2)
+            }
+        };
+        // The noise of the knock, muffled: no hiss, no ring of thin metal.
+        let thumped = thump.run(white, 160.0, 0.7).low * (-t / 0.04).exp() * 2.0 * strength;
+        let click = white * (-t / 0.002).exp() * 0.5;
+        let modes: f32 = [(420.0, 0.09), (760.0, 0.07), (1250.0, 0.05)]
+            .iter()
+            .map(|&(f, decay)| (tau * f * shift * t).sin() * (-t / decay).exp())
+            .sum::<f32>()
+            * 0.08
+            * (0.5 + 0.5 * strength);
+        let crunch: f32 = grit
+            .iter()
+            .filter(|(at, _)| t >= *at)
+            .map(|(at, amp)| white * (-(t - at) / 0.003).exp() * amp * strength)
+            .sum();
+        let crumpled = if design == Design::Body {
+            knock.run(white, 900.0, 1.5).band * (-t / 0.15).exp() * 0.5 * strength
+        } else {
+            0.0
+        };
+        // The click stays sharp, to land on the frame of the hit; the rest is muffled.
+        let muffled = muffle
+            .run(click + modes + crunch + crumpled, 2500.0, 0.7)
+            .low;
+        let bright = click * 1.8 + muffled;
+        // `bass` doses all of the low end, its octave for small speakers included.
+        low.push(low_now + mid + thumped);
+        rest.push(bright * rest_level);
+    }
+    without_offset(&mut low);
+    without_offset(&mut rest);
+    // Scaled as made, `bass` at 1, so that less bass is quieter, not louder elsewhere; more
+    // bass is kept under the limiter.
+    let scale = 0.9
+        / low
+            .iter()
+            .zip(&rest)
+            .fold(0.0_f32, |m, (l, r)| m.max((l + r).abs()));
+    let mut frames: Vec<f32> = (low.iter().zip(&rest))
+        .map(|(l, r)| (l * bass.clamp(0.0, 2.0) + r) * scale)
         .collect();
-    let mut frames = normalized(frames, 0.9);
-    fade_out(&mut frames, 0.03);
+    let most = frames.iter().fold(0.0_f32, |m, v| m.max(v.abs()));
+    if most > 0.95 {
+        frames = normalized(frames, 0.95);
+    }
+    fade_out(&mut frames, 0.04);
     with_lead_in(frames)
 }
 
@@ -296,6 +400,8 @@ pub enum Cue {
         pitch: f32,
         /// Which of the cracks.
         variant: usize,
+        /// How hard: 0 light to [`TIERS`] - 1, the deepest.
+        tier: usize,
     },
     /// A scrape goes on: its grind, started if it was not, at `at` with this level now.
     Grind {
@@ -321,6 +427,12 @@ const CRACK_GAP: u32 = 8;
 const LOUDER: f32 = 1.5;
 /// Cracks started in a tick, the loudest first.
 const MOST_CRACKS: usize = 3;
+/// Cracks ringing at once (started within [`RING_TICKS`]): a pile-up does not stack booms.
+const MOST_RINGING: usize = 5;
+/// About how long a crack rings, ticks.
+const RING_TICKS: u32 = 30;
+/// A crack's pitch, ±: little enough that the boom stays low.
+const PITCH_SPREAD: f32 = 0.08;
 /// Grinds at once: a pile-up is not louder for more.
 const MOST_GRINDS: usize = 4;
 /// Closing speed for a full crack, m/s past [`HIT_FROM`].
@@ -365,6 +477,8 @@ pub struct ImpactSounds {
     cracked: Vec<Heard>,
     grinds: Vec<Grind>,
     tick: u32,
+    /// The ticks the cracks still ringing started on: their booms add up.
+    ringing: Vec<u32>,
 }
 
 impl ImpactSounds {
@@ -396,8 +510,12 @@ impl ImpactSounds {
             .collect();
         hits.sort_by(|a, b| b.1.approach.total_cmp(&a.1.approach));
         let mut started = 0;
+        let first = cues.len();
+        let tick = self.tick;
+        self.ringing
+            .retain(|&at| tick.wrapping_sub(at) < RING_TICKS);
         for (key, impact) in hits {
-            if started == MOST_CRACKS {
+            if started == MOST_CRACKS || self.ringing.len() == MOST_RINGING {
                 break;
             }
             let loudness = crack_loudness(impact.approach);
@@ -417,10 +535,21 @@ impl ImpactSounds {
             cues.push(Cue::Crack {
                 at: impact.at,
                 loudness,
-                pitch: 1.0 + 0.12 * spread,
+                pitch: 1.0 + PITCH_SPREAD * spread,
                 variant: (self.tick as usize + key as usize) % CRACKS,
+                tier: crack_tier(impact.approach),
             });
+            self.ringing.push(tick);
             started += 1;
+        }
+        // Booms of one tick add up in phase: together, each is quieter.
+        if started > 1 {
+            let share = 1.0 / (started as f32).sqrt();
+            for cue in &mut cues[first..] {
+                if let Cue::Crack { loudness, .. } = cue {
+                    *loudness *= share;
+                }
+            }
         }
 
         for grind in &mut self.grinds {
@@ -489,18 +618,81 @@ mod tests {
 
     #[test]
     fn the_sounds_are_clean_and_the_same_each_time() {
-        for (frames, again) in [(nos(), nos()), (crack(1), crack(1)), (scrape(), scrape())] {
+        for (frames, again) in [
+            (nos(), nos()),
+            (crack(1, 2, 1.0), crack(1, 2, 1.0)),
+            (scrape(), scrape()),
+        ] {
             assert!(frames.iter().all(|v| v.is_finite()));
             assert!(peak(&frames) <= 0.9 + 1e-6 && peak(&frames) > 0.5);
             assert_eq!(frames, again);
         }
-        assert_ne!(crack(0), crack(1));
-        assert_eq!(crack(CRACKS), crack(0));
+        assert_ne!(crack(0, 1, 1.0), crack(1, 1, 1.0));
+        assert_eq!(crack(CRACKS, 1, 1.0), crack(0, 1, 1.0));
         // The lead-in is silent, the one-shots end silent.
-        for frames in [nos(), crack(2)] {
+        for frames in [nos(), crack(2, 0, 1.0)] {
             assert!(frames[..frames_of(LEAD_IN)].iter().all(|v| *v == 0.0));
             assert_eq!(*frames.last().unwrap(), 0.0);
         }
+    }
+
+    /// The share of a sound's energy under 120 Hz, through a 4th-order low-pass.
+    fn low_share(frames: &[f32]) -> f32 {
+        let (mut a, mut b) = (Filter::default(), Filter::default());
+        let (mut low, mut all) = (0.0_f64, 0.0_f64);
+        for &v in frames {
+            let l = b.run(a.run(v, 120.0, 0.707).low, 120.0, 0.707).low;
+            low += f64::from(l * l);
+            all += f64::from(v * v);
+        }
+        (low / all) as f32
+    }
+
+    /// The boom is most of a hard hit, less of a light one, and `bass` doses it.
+    #[test]
+    fn the_hits_boom_deeper_the_harder() {
+        let shares: Vec<f32> = (0..TIERS).map(|t| low_share(&crack(1, t, 1.0))).collect();
+        assert!(shares[2] > 0.6, "{shares:?}");
+        assert!(shares[0] < shares[1] && shares[1] < shares[2], "{shares:?}");
+        assert!(low_share(&crack(1, 2, 0.0)) < 0.25 * shares[2]);
+        assert!(low_share(&crack(1, 2, 2.0)) > shares[2]);
+        // A hit's length grows with it, and no tier is longer than the boom rings.
+        assert!(crack(1, 0, 1.0).len() < crack(1, 2, 1.0).len());
+        assert!(crack(1, 2, 2.0).iter().all(|v| v.abs() <= 0.95 + 1e-6));
+        // No offset: the frames sum to about nothing.
+        for tier in 0..TIERS {
+            let frames = crack(0, tier, 1.0);
+            let mean = frames.iter().sum::<f32>() / frames.len() as f32;
+            assert!(mean.abs() < 1e-3, "tier {tier}: {mean}");
+        }
+    }
+
+    /// A pile-up: a few cracks at once, quieter together, and no more until some fade.
+    #[test]
+    fn booms_do_not_pile_up() {
+        let mut sounds = ImpactSounds::new();
+        let louds = |cues: &[Cue]| -> Vec<f32> {
+            cues.iter()
+                .filter_map(|c| match c {
+                    Cue::Crack { loudness, .. } => Some(*loudness),
+                    _ => None,
+                })
+                .collect()
+        };
+        let one = louds(&sounds.step(&[(1, contact(20.0, 0.0))]));
+        let three: Vec<_> = (10..13).map(|k| (k, contact(20.0, 0.0))).collect();
+        let together = louds(&sounds.step(&three));
+        assert_eq!(together.len(), 3);
+        assert!(together[0] < one[0] * 0.6);
+        let more: Vec<_> = (20..23).map(|k| (k, contact(20.0, 0.0))).collect();
+        assert_eq!(louds(&sounds.step(&more)).len(), MOST_RINGING - 4);
+        for _ in 0..RING_TICKS {
+            sounds.step(&[]);
+        }
+        let later: Vec<_> = (30..33).map(|k| (k, contact(20.0, 0.0))).collect();
+        assert_eq!(louds(&sounds.step(&later)).len(), 3);
+        assert_eq!(crack_tier(HIT_FROM), 0);
+        assert_eq!(crack_tier(30.0), TIERS - 1);
     }
 
     /// The loop's seam is no larger a step than the sound makes anywhere else.
@@ -541,7 +733,10 @@ mod tests {
             sounds.step(&[]);
         }
         assert_eq!(cracks(&sounds.step(&[(1, contact(5.0, 0.0))])), 1);
-        // A pile-up: the loudest few.
+        // A pile-up: the loudest few, once the last cracks have rung out.
+        for _ in 0..RING_TICKS {
+            sounds.step(&[]);
+        }
         let pile: Vec<_> = (10..20).map(|k| (k, contact(k as f32, 0.0))).collect();
         assert_eq!(cracks(&sounds.step(&pile)), MOST_CRACKS);
         assert!(crack_loudness(HIT_FROM) > 0.0 && crack_loudness(100.0) <= 1.0);
@@ -592,9 +787,24 @@ mod tests {
         let dir = std::path::PathBuf::from(std::env::var("NITRO_SOUNDS_DIR").unwrap());
         std::fs::create_dir_all(&dir).unwrap();
         let looped: Vec<f32> = scrape().repeat(3);
-        let mut sounds = vec![("nitro-nos", nos()), ("frottement-3s", looped)];
-        for k in 0..CRACKS {
-            sounds.push((["crack-1", "crack-2", "crack-3"][k], crack(k)));
+        let mut sounds = vec![
+            ("nitro-nos".to_owned(), nos()),
+            ("frottement-3s".to_owned(), looped),
+        ];
+        let tiers = ["1-leger", "2-moyen", "3-fort"];
+        for (design, name) in [
+            (Design::Thud, "A-sourd"),
+            (Design::Body, "B-carrosserie"),
+            (Design::Rumble, "C-grondement"),
+        ] {
+            for (tier, tier_name) in tiers.iter().enumerate() {
+                let frames = crack_of(design, 1, tier, 1.0);
+                sounds.push((format!("impact-{name}-{tier_name}"), frames));
+            }
+        }
+        for bass in [0.0, 2.0] {
+            let frames = crack(1, TIERS - 1, bass);
+            sounds.push((format!("impact-choisi-3-fort-bass-{bass}"), frames));
         }
         for (name, frames) in sounds {
             std::fs::write(dir.join(format!("{name}.wav")), wav(&frames)).unwrap();

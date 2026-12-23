@@ -346,7 +346,9 @@ Réglages dans SAVES\nitro.toml (relus à chaque course) :
 
 Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
 
-Bruitages : un « crack » à chaque choc et un raclement continu pendant les
+Bruitages : un choc sourd à chaque impact (un petit coup pour un contact
+léger, un boum profond qui fait travailler le caisson de basses pour un gros
+choc) et un raclement continu pendant les
 frottements, en même temps que les étincelles ; un « pfiiiuuuu » de bouteille
 de gaz quand le nitro part (chapitre 3). Sons fabriqués par le jeu, au volume
 des effets du menu. Réglages :
@@ -354,7 +356,8 @@ des effets du menu. Réglages :
   [sounds]
   enabled = true      false : les sons du jeu seulement
   nitro = 1.0         volume du nitro, de 0 (muet) à 2
-  impacts = 1.0       volume des cracks et frottements, de 0 (muet) à 2
+  impacts = 1.0       volume des chocs et frottements, de 0 (muet) à 2
+  bass = 1.0          grave des chocs, de 0 (aucun) à 2 (plus de boum)
 
 
 --------------------------------------------------------------------------------

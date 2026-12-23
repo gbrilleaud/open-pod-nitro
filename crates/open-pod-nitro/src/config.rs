@@ -72,6 +72,7 @@
 //! enabled = true               # Nitro's own sounds: the nitro's rush, the hits' cracks
 //! nitro = 1.0                  # the nitro's rush, 0 (silent) to 2
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
+//! bass = 1.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
 //!
 //! [render]                     # read once, as the game starts
 //! engine = "opengl"            # "vulkan": the wgpu build, open-pod-vulkan beside open-pod;

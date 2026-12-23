@@ -539,3 +539,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Testé : fmt ; clippy `-D warnings` du workspace, de `nitro-gl43` et d'`open-pod-vulkan` ; 1 243
      tests sans données, avec Gold 1 225 + les 18 échecs de la baseline.
      Vue cockpit : plus tard, non commencée.
+  16. chocs sourds (23/12/2026, `feature/nitro-sounds-bass`, demande de Guillaume : « un truc qui
+     ferait résonner mon caisson de basses ») : le crack métallique devient un choc sourd. Sinus qui
+     descend vers 40 à 53 Hz, son octave pour les petites enceintes, métal assourdi sous 2,5 kHz,
+     clic court. Trois forces selon la vitesse de choc, plus grave et plus longue quand le choc
+     est fort. `[sounds] bass` (0 à 2). Pas de saturation : 1/√n pour les chocs d'un même tick,
+     au plus 5 en une demi-seconde, crête ≤ 0,95. Hors de la voie arrière Dolby (100–7000 Hz).
+     3 conceptions en WAV (`pod-fork/nitro-work/sons-impacts`), A retenue : 82 % de l'énergie
+     sous 120 Hz pour un choc fort, contre 20 à 25 % avant. **Mesuré, non écouté.** Nitro et
+     frottement inchangés.
