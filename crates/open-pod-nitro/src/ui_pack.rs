@@ -636,6 +636,8 @@ mod tests {
             pages: Vec::new(),
             pictures: vec![entry.clone()],
             glyph_pages: Vec::new(),
+            skies: Vec::new(),
+            panoramas: Vec::new(),
         };
         let text = toml::to_string(&manifest).unwrap();
         assert!(text.contains("[[picture]]"), "{text}");

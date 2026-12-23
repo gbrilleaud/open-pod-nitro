@@ -9,6 +9,8 @@
 #    open-pod.desktop, open-pod.png
 #    usr/bin/open-pod
 #    usr/share/licenses/ffmpeg/
+#    usr/bin/realesrgan/    Open-Pod Nitro: the HD textures' upscaler, with NITRO_REALESRGAN_DIR
+#    usr/share/licenses/realesrgan/
 #  open-pod/                the archive's folder
 #    open-pod
 #    licenses/ffmpeg/
@@ -31,6 +33,8 @@ ARCHIVE=$OUT/open-pod-linux-x86_64.tar.gz
 
 # shellcheck source=../ffmpeg.sh
 . "$HERE/../ffmpeg.sh"
+# shellcheck source=../realesrgan/ship.sh
+. "$HERE/../realesrgan/ship.sh"
 
 # 1. FFmpeg, built once.
 build_ffmpeg "$OUT" "${FFMPEG_STATIC[@]}"
@@ -52,6 +56,8 @@ ffmpeg_license "$OUT" "$APPDIR/usr/share/licenses/ffmpeg" "linked into it"
 # Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
 mkdir -p "$APPDIR/usr/share/licenses/saira"
 cp "$WORKSPACE/crates/open-pod-nitro/fonts/OFL.txt" "$APPDIR/usr/share/licenses/saira/"
+# Open-Pod Nitro: the upscaler the game finds in realesrgan/ beside it.
+ship_realesrgan realesrgan-ncnn-vulkan "$APPDIR/usr/bin/realesrgan" "$APPDIR/usr/share/licenses/realesrgan"
 
 # 4. The image, and FFmpeg's source beside it.
 if [ ! -x "$TOOL" ]; then
@@ -66,5 +72,9 @@ mkdir -p "$DIST/licenses"
 cp "$APPDIR/usr/bin/open-pod" "$DIST/"
 cp -r "$APPDIR/usr/share/licenses/ffmpeg" "$DIST/licenses/"
 cp -r "$APPDIR/usr/share/licenses/saira" "$DIST/licenses/"
+if [ -d "$APPDIR/usr/bin/realesrgan" ]; then
+    cp -r "$APPDIR/usr/bin/realesrgan" "$DIST/"
+    cp -r "$APPDIR/usr/share/licenses/realesrgan" "$DIST/licenses/"
+fi
 tar -czf "$ARCHIVE" --owner=0 --group=0 -C "$OUT" open-pod
 echo "built $IMAGE, $ARCHIVE (ship $OUT/ffmpeg-$FFMPEG_VERSION.tar.xz with it)"

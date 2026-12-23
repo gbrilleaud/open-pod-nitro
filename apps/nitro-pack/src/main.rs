@@ -3,6 +3,7 @@
 //!
 //! - `chapters`: a track's texture chapters, their pages and named regions.
 //! - `tunnel`: the route sectors at a track's tunnel beacons and the pages they use.
+//! - `lights`: the track's own light sources, written as a first `lights.toml` (ray-tracing study).
 //! - `export`: a chapter's pages as PNG files, the artists' starting point, with a manifest
 //!   template.
 //! - `reference`: a test pack: the pages enlarged smoothly ("agrandissement HD de référence")
@@ -14,6 +15,23 @@
 //!   normals drawn from the enlarged detail.
 //! - `catalog`: every texture chapter of every track and car, with its pages' hashes and the
 //!   names that several different pictures share: what a pack of the whole game is made from.
+//! - `generate`: what the game does itself while a race loads (`[textures.generate]`), for
+//!   chosen tracks and cars or the whole game ahead of time: pages enlarged by
+//!   `realesrgan-ncnn-vulkan` into the same cache (`open_pod_nitro::hd_generate`).
+//! - `export-mesh`: a car or a stretch of track as an OBJ whose texture coordinates point into
+//!   its pages laid out in one picture, for painting in a 3D tool; `split-atlas` cuts the
+//!   painted picture back into the pages `assemble --from` reads (`mesh_export`).
+//!
+//! - `skies` / `sky`: every track's sky as the game draws it, and one track's sky pages with
+//!   the equirectangular picture of its sky for a pack's `[[sky]]`, from the game's pages or
+//!   from enlarged copies (`sky`).
+//!
+//! - `dynamic-skies`: every track's dynamic sky parameters, derived from its sky's colours
+//!   (numbers only: these files may be versioned, unlike everything else written here).
+//!
+//! - `panoramas` / `panorama-assemble`: every track's band of scenery unrolled for an
+//!   enlarger, and the HD bands for a pack's `[[panorama]]` from the enlarged copies
+//!   (`panorama`).
 //!
 //! - `interface-export` / `interface-assemble`: the menus' pictures and the fonts' glyph pages
 //!   (the HUD's cockpit among them) for an interface pack, enlarged by another tool in between
@@ -23,28 +41,39 @@
 //! release.
 
 mod interface;
+mod sky;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use glam::Mat4;
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
+use open_pod_formats::car::DamageState;
 use open_pod_formats::common::{FaceFill, TextureChapter};
 use open_pod_formats::track::Track;
 use open_pod_math::FixedVec3;
-use open_pod_mesh::{RgbaImage, TextureAtlas};
+use open_pod_mesh::light::RenderProfile;
+use open_pod_mesh::{LayerKind, PartKind, TextureAtlas, TrackScene, VehicleScene};
+use open_pod_nitro::hd_generate::{self, HdCache, RealEsrgan, file_stem, page_image};
+use open_pod_nitro::lights::LeftOut;
 use open_pod_nitro::png_io::write_png;
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
+
+mod mesh_export;
+mod panorama;
 
 /// Event types that open and close a tunnel in the track's beacon chains.
 const TUNNEL_EVENTS: [&str; 2] = ["Tunnel Entree", "Tunnel Sortie"];
 /// How far around a beacon's centre a sector's box still counts, in track units.
 const TUNNEL_MARGIN: f32 = 5.0;
 /// The note written beside every export.
-const NOTICE: &str = "Ces fichiers proviennent des donnees de votre copie de POD. Usage local \
+pub(crate) const NOTICE: &str = "Ces fichiers proviennent des donnees de votre copie de POD. Usage local \
 uniquement : ne pas les versionner, ne pas les publier, ne pas les redistribuer.\n";
 
 /// Open-Pod Nitro: texture pages for HD packs.
@@ -81,6 +110,19 @@ enum Command {
         /// Track, by file name.
         #[arg(long, default_value = "BELTANE")]
         track: String,
+    },
+    /// List the track's own light sources and write them as a `lights.toml` to start from: as
+    /// the game places them on a track without a file.
+    Lights {
+        /// Track, by file name.
+        #[arg(long, default_value = "BELTANE", conflicts_with = "all")]
+        track: String,
+        /// Every track of the game, each written to `<TRACK>.toml` in the folder `--out` names.
+        #[arg(long)]
+        all: bool,
+        /// File (with --all: folder) to write the lights to [default: only list them].
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// Write a chapter's pages as PNG files, with a manifest template.
     Export {
@@ -151,6 +193,10 @@ enum Command {
         /// the height; 0 keeps it.
         #[arg(long, default_value_t = 6)]
         flatten: usize,
+        /// How to guess the roughness: `color` (light, unsaturated texels glossy) or `material`
+        /// (bare metal glossy, rust and paint matte: for detailed retextures).
+        #[arg(long, value_enum, default_value = "color")]
+        roughness: RoughnessArg,
         /// Folder to write the pack to.
         #[arg(long)]
         out: PathBuf,
@@ -159,6 +205,41 @@ enum Command {
     /// the atlas number, the chapter, its pages, their size and their hashes; then the names
     /// that different pictures share.
     Catalog,
+    /// List every track's sky, tab-separated: its kind, plane height, zoom, wind, distance
+    /// shading, texture chapter and page size, its panorama's chapter and band (degrees above
+    /// the horizon), and where its sun stands in a pack sky picture (`u,v`).
+    Skies,
+    /// Write a track's sky pages (`sky.png`, `panorama.png`) and its sky as an
+    /// equirectangular picture (`equirect.png`) for a pack's `[[sky]]`, with the entry
+    /// (`sky.toml`).
+    Sky(sky::SkyArgs),
+    /// Derive every track's dynamic sky parameters (`<TRACK>.toml`) from the colours of its
+    /// sky: numbers only, no picture. A file already in `out` is kept unless `--replace`.
+    DynamicSkies {
+        /// Folder to write the files to.
+        #[arg(long)]
+        out: PathBuf,
+        /// What the files' header calls the data's edition.
+        #[arg(long, default_value = "POD")]
+        origin: String,
+        /// Replace the files already there.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Write every track's band of scenery (its panorama) unrolled, 1024 × 64, with its colours
+    /// (holes filled) and its mask padded for an enlarger: `<TRACK>/band.png`, `color.png`,
+    /// `mask.png`, and `panoramas.tsv`.
+    Panoramas {
+        /// Folder to write to.
+        #[arg(long)]
+        out: PathBuf,
+        /// Columns of the band's other end put on each side, so the enlarged turn closes.
+        #[arg(long, default_value_t = 32)]
+        pad: usize,
+    },
+    /// Make the HD bands (8192 × 512) and their `[[panorama]]` entries from `panoramas`' folder
+    /// once its colours and masks are enlarged; no game data needed.
+    PanoramaAssemble(panorama::AssembleArgs),
     /// Write every menu picture and every glyph page (menus' and HUD's fonts) as PNG files for
     /// an interface pack: `pictures/`, `glyphs/` (see-through texels bled), `glyph-alpha/`
     /// (their coverage), and `interface.toml`.
@@ -191,6 +272,106 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Make HD textures into the game's cache (`[textures.generate]`), as races do while they
+    /// load: for the tracks and cars named, or every one with --all.
+    Generate(GenerateArgs),
+    /// Write a car, or a track's route or decoration, as a Wavefront OBJ textured with its pages
+    /// laid out in one picture, with `mesh.toml` for `split-atlas`.
+    ExportMesh(ExportMeshArgs),
+    /// Cut a picture baked onto `export-mesh`'s texture coordinates into pages (`NN.png`) for
+    /// `assemble --from`.
+    SplitAtlas(SplitAtlasArgs),
+}
+
+/// `export-mesh`'s arguments.
+#[derive(Debug, Args)]
+struct ExportMeshArgs {
+    /// A car, by file name (`AV1`…): its intact body and its wheels.
+    #[arg(long)]
+    car: Option<String>,
+    /// Track, by file name.
+    #[arg(long, default_value = "BELTANE")]
+    track: String,
+    /// A track's atlas, by number as `catalog` lists them: 0 the route, then one per
+    /// decoration.
+    #[arg(long, default_value_t = 0, conflicts_with = "car")]
+    atlas: usize,
+    /// Route sectors to take, as `3,10-25` [default: every one].
+    #[arg(long, value_delimiter = ',', conflicts_with = "car")]
+    sectors: Vec<String>,
+    /// How much larger the picture to bake into is: 2, 4 or 8.
+    #[arg(long, default_value_t = 4)]
+    bake_scale: usize,
+    /// With --car: also write every textured triangle of every damage state and of the wheels
+    /// to this file, tab-separated (part, page, then the three corners in texels of the
+    /// page), to find the pictures a page is made of.
+    #[arg(long, requires = "car")]
+    faces: Option<PathBuf>,
+    /// Folder to write to.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+/// `split-atlas`'s arguments.
+#[derive(Debug, Args)]
+struct SplitAtlasArgs {
+    /// `export-mesh`'s `mesh.toml`, or its folder.
+    #[arg(long)]
+    layout: PathBuf,
+    /// The baked picture (PNG), in the grid's proportions.
+    #[arg(long)]
+    image: PathBuf,
+    /// How much larger than the game's the pages are: 2, 4 or 8 [default: the bake's].
+    #[arg(long)]
+    scale: Option<usize>,
+    /// Every page, also those the mesh does not paint.
+    #[arg(long)]
+    all_pages: bool,
+    /// Folder to write the pages to.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+/// `generate`'s arguments.
+#[derive(Debug, Args)]
+struct GenerateArgs {
+    /// Tracks, by file name.
+    #[arg(long, value_delimiter = ',')]
+    track: Vec<String>,
+    /// Cars, by file name.
+    #[arg(long, value_delimiter = ',')]
+    car: Vec<String>,
+    /// Every track and car.
+    #[arg(long, conflicts_with_all = ["track", "car"])]
+    all: bool,
+    /// The cache's root folder: the save folder's `hd-cache` for the game to find it.
+    #[arg(long)]
+    cache: PathBuf,
+    /// realesrgan-ncnn-vulkan, or its folder [default: beside this program].
+    #[arg(long)]
+    tool: Option<PathBuf>,
+    /// The upscaler's model.
+    #[arg(long, default_value = hd_generate::DEFAULT_MODEL)]
+    model: String,
+    /// The graphics card, by the upscaler's numbering.
+    #[arg(long)]
+    gpu: Option<u32>,
+}
+
+/// `assemble --roughness`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum RoughnessArg {
+    Color,
+    Material,
+}
+
+impl From<RoughnessArg> for hd_generate::Roughness {
+    fn from(arg: RoughnessArg) -> Self {
+        match arg {
+            RoughnessArg::Color => Self::Color,
+            RoughnessArg::Material => Self::Material,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -220,17 +401,8 @@ fn main() -> Result<()> {
     let variant = cli.variant.into();
     match cli.command {
         Command::Chapters { track } => list_chapters(&load_track(&data, variant, &track)?),
-        Command::Tunnel { track } => {
-            let track = load_track(&data, variant, &track)?;
-            let sectors = tunnel_sectors(&track);
-            if sectors.is_empty() {
-                println!("no tunnel beacons");
-            }
-            for (sector, pages) in &sectors {
-                println!("sector {sector}: pages {pages:?}");
-            }
-            println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
-        }
+        Command::Tunnel { track } => print_tunnel(&load_track(&data, variant, &track)?),
+        Command::Lights { track, all, out } => lights(&data, variant, &track, all, out.as_deref())?,
         Command::Export {
             car,
             atlas,
@@ -283,6 +455,7 @@ fn main() -> Result<()> {
             strength,
             smooth,
             flatten,
+            roughness,
             out,
         } => {
             let (name, chapter) = source(
@@ -292,24 +465,47 @@ fn main() -> Result<()> {
                 &track,
                 Chapter::pick(atlas, chapter.as_deref()),
             )?;
-            let relief = Relief {
-                strength,
-                smooth,
-                flatten,
-            };
+            let relief = relief_of(strength, smooth, flatten, roughness);
             assemble(&name, &chapter, &from, relief, &out)?;
         }
         Command::Catalog => catalog(&data, variant)?,
+        Command::Skies => sky::list(&data, variant)?,
+        Command::Sky(args) => sky::export(&data, variant, &args)?,
+        Command::DynamicSkies {
+            out,
+            origin,
+            replace,
+        } => sky::dynamic_skies(&data, variant, &out, &origin, replace)?,
+        Command::Generate(args) => generate(&data, variant, &args)?,
         Command::InterfaceExport { out } => interface::export(&data, &root, &out)?,
+        Command::Panoramas { out, pad } => panorama::export(&data, variant, &out, pad)?,
+        Command::PanoramaAssemble(_) => unreachable!("assembled before the data is looked for"),
         Command::InterfaceAssemble { .. } => {
             unreachable!("assembled before the data is looked for")
         }
+        Command::ExportMesh(args) => export_mesh(&data, variant, &args)?,
+        Command::SplitAtlas(args) => split_atlas(&args)?,
     }
     Ok(())
 }
 
+/// Prints the tunnel sectors of a track and the route pages they use.
+fn print_tunnel(track: &Track) {
+    let sectors = tunnel_sectors(track);
+    if sectors.is_empty() {
+        println!("no tunnel beacons");
+    }
+    for (sector, pages) in &sectors {
+        println!("sector {sector}: pages {pages:?}");
+    }
+    println!("route pages in the tunnel: {:?}", tunnel_pages(&sectors));
+}
+
 /// The commands made from files alone, which need no game data; none for the others.
 fn without_data(command: &Command) -> Option<Result<()>> {
+    if let Command::PanoramaAssemble(args) = command {
+        return Some(panorama::assemble(args));
+    }
     let Command::InterfaceAssemble {
         export,
         from,
@@ -420,7 +616,11 @@ fn atlases(track: &Track) -> Vec<(&str, &TextureChapter)> {
         .collect()
 }
 
-fn load_track(data: &GameData<DirSource>, variant: AssetVariant, id: &str) -> Result<Track> {
+pub(crate) fn load_track(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    id: &str,
+) -> Result<Track> {
     let tracks = data.tracks(variant).context("track list")?;
     let entry = (tracks.iter())
         .find(|t| t.id.eq_ignore_ascii_case(id))
@@ -554,6 +754,110 @@ fn tunnel_sectors(track: &Track) -> BTreeMap<usize, Vec<usize>> {
     out
 }
 
+/// `lights`: [`write_lights`] for the track of file name `name`, or with `all` [`all_lights`].
+fn lights(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    name: &str,
+    all: bool,
+    out: Option<&Path>,
+) -> Result<()> {
+    if all {
+        all_lights(data, variant, out)
+    } else {
+        write_lights(&load_track(data, variant, name)?, &name.to_uppercase(), out)
+    }
+}
+
+/// `lights --all`: [`write_lights`] for every track, to `<TRACK>.toml` in the folder `out`
+/// for those with lights; then one line per track.
+fn all_lights(data: &GameData<DirSource>, variant: AssetVariant, out: Option<&Path>) -> Result<()> {
+    if let Some(out) = out {
+        std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    }
+    let mut lines = Vec::new();
+    for entry in data.tracks(variant).context("track list")? {
+        let track = (data.load_track(&entry)).with_context(|| format!("loading {}", entry.id))?;
+        let name = entry.id.to_uppercase();
+        println!("== {name}");
+        let own = open_pod_nitro::lights::LightsFile::from_track(&track, &name);
+        let file = (out.filter(|_| !own.file.lights.is_empty()))
+            .map(|out| open_pod_nitro::lights::folder_file(out, &name));
+        write_lights(&track, &name, file.as_deref())?;
+        lines.push(format!(
+            "{name:<10} {:>3} placed, {:>2} left out",
+            own.file.lights.len(),
+            own.left_out.len()
+        ));
+    }
+    println!("== every track");
+    for line in lines {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// Lists the track's light sources (global list, then per sector), as the game has them, and
+/// writes them, with `out`, as a `lights.toml` as the game places them on a track without a
+/// file (`open_pod_nitro::lights::LightsFile::from_track`: tuned, those that cannot reach their
+/// sector left out).
+fn write_lights(track: &Track, name: &str, out: Option<&Path>) -> Result<()> {
+    let Some(lighting) = &track.lighting else {
+        println!("no light part");
+        return Ok(());
+    };
+    println!(
+        "ambient {}, tunnel level {}, direction {:?}",
+        lighting.object_ambient,
+        lighting.object_tunnel,
+        lighting.direction.to_f32_array()
+    );
+    let tunnel = tunnel_sectors(track);
+    let own = open_pod_nitro::lights::LightsFile::from_track(track, name);
+    let lists = std::iter::once((None, &lighting.global)).chain(
+        lighting
+            .sectors
+            .iter()
+            .enumerate()
+            .map(|(s, l)| (Some(s), l)),
+    );
+    for (sector, list) in lists {
+        for light in list {
+            let placed = open_pod_nitro::lights::PlacedLight::from_pod(light, sector);
+            let in_tunnel = sector.is_some_and(|s| tunnel.contains_key(&s));
+            let left_out = (own.left_out.iter())
+                .find(|(light, _)| *light == placed)
+                .map(|(_, why)| why);
+            println!(
+                "{:>10} {:?} {:?} at {:?} radius {:.1} intensity {:.2}{}{}",
+                sector.map_or_else(|| "global".to_owned(), |s| format!("sector {s}")),
+                light.kind,
+                light.diffusion,
+                placed.position.map(|v| (v * 10.0).round() / 10.0),
+                placed.radius,
+                placed.intensity,
+                if in_tunnel { " (tunnel)" } else { "" },
+                match left_out {
+                    Some(LeftOut::OutOfReach) => " LEFT OUT: cannot reach its sector",
+                    Some(LeftOut::TooFaint) => " LEFT OUT: too faint once placed",
+                    None => "",
+                }
+            );
+        }
+    }
+    println!(
+        "{} lights, {} placed",
+        own.file.lights.len() + own.left_out.len(),
+        own.file.lights.len()
+    );
+    if let Some(out) = out {
+        std::fs::write(out, own.file.to_toml())
+            .with_context(|| format!("writing {}", out.display()))?;
+        println!("written to {}", out.display());
+    }
+    Ok(())
+}
+
 fn tunnel_pages(sectors: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {
     let mut pages: Vec<usize> = sectors.values().flatten().copied().collect();
     pages.sort_unstable();
@@ -561,23 +865,284 @@ fn tunnel_pages(sectors: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {
     pages
 }
 
-/// Page `page` of the chapter's atlas.
-fn page_image(atlas: &TextureAtlas, page: usize) -> RgbaImage {
-    let size = atlas.image().width();
-    let mut out = RgbaImage::filled(size, size, [0; 4]);
-    for y in 0..size {
-        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
-            *pixel = atlas.image().get(x, page * size + y);
+/// The folders the upscaler is looked for in by default: this program's.
+fn beside_program() -> Vec<PathBuf> {
+    (std::env::current_exe().ok())
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .into_iter()
+        .collect()
+}
+
+/// The chapters of the tracks and cars named, or of every one.
+fn generation_chapters(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    tracks: &[String],
+    cars: &[String],
+    all: bool,
+) -> Result<Vec<hd_generate::Chapter>> {
+    if !all && tracks.is_empty() && cars.is_empty() {
+        bail!("name --track, --car or --all");
+    }
+    let mut chapters = Vec::new();
+    for entry in data.tracks(variant).context("track list")? {
+        if all || tracks.iter().any(|t| t.eq_ignore_ascii_case(&entry.id)) {
+            let track = data
+                .load_track(&entry)
+                .with_context(|| format!("loading {}", entry.id))?;
+            chapters.extend(hd_generate::track_chapters(&track));
+        }
+    }
+    for entry in data.cars(variant).context("car list")? {
+        if all || cars.iter().any(|c| c.eq_ignore_ascii_case(&entry.id)) {
+            let car = data
+                .load_car(&entry)
+                .with_context(|| format!("loading {}", entry.id))?;
+            chapters.extend(hd_generate::car_chapter(&car));
+        }
+    }
+    if chapters.is_empty() {
+        bail!("no such track or car in this variant's files");
+    }
+    Ok(chapters)
+}
+
+/// `generate`: what the cache lacks for the chapters asked for, made with the upscaler.
+fn generate(data: &GameData<DirSource>, variant: AssetVariant, args: &GenerateArgs) -> Result<()> {
+    let chapters = generation_chapters(data, variant, &args.track, &args.car, args.all)?;
+    let mut upscaler = RealEsrgan::find(args.tool.as_deref(), &beside_program(), &args.model)?;
+    upscaler.gpu = args.gpu;
+    let upscaler = &upscaler;
+    let cache = HdCache::new(&args.cache, &args.model);
+    let plan = cache.plan(&chapters)?;
+    log::info!(
+        "{} pictures to make into {} with {}",
+        plan.pictures(),
+        cache.dir().display(),
+        hd_generate::Upscaler::describe(upscaler)
+    );
+    let started = Instant::now();
+    let mut shown = usize::MAX;
+    let report = cache.generate(
+        plan,
+        upscaler,
+        hd_generate::Relief::default(),
+        &AtomicBool::new(false),
+        &mut |progress| {
+            if progress.done != shown {
+                shown = progress.done;
+                log::info!("{} / {} pictures", progress.done, progress.total);
+            }
+        },
+    )?;
+    log::info!(
+        "{} pictures made, {} already there, {} named anew, in {:.1} s",
+        report.made,
+        report.reused,
+        report.named,
+        started.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// The relief settings of `assemble`, out of `main` to keep it short.
+fn relief_of(
+    strength: f32,
+    smooth: Option<usize>,
+    flatten: usize,
+    roughness: RoughnessArg,
+) -> hd_generate::Relief {
+    hd_generate::Relief {
+        strength,
+        smooth,
+        flatten,
+        roughness: roughness.into(),
+    }
+}
+
+/// `export-mesh`: the car's intact body and wheels, or the track's atlas `atlas` (route sectors
+/// or decorations), as an OBJ textured with the chapter's pages in a grid.
+fn export_mesh(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    args: &ExportMeshArgs,
+) -> Result<()> {
+    let bake_scale = args.bake_scale;
+    if !(bake_scale.is_power_of_two() && (2..=8).contains(&bake_scale)) {
+        bail!("--bake-scale {bake_scale}: 2, 4 or 8");
+    }
+    let profile = match variant {
+        AssetVariant::Voodoo => RenderProfile::Glide,
+        AssetVariant::Software => RenderProfile::Software,
+    };
+    let sectors = mesh_export::parse_sectors(&args.sectors)?;
+    let layout = |kind: &str, source: &str, atlas: usize, chapter: &str, game: &TextureAtlas| {
+        mesh_export::Layout {
+            kind: kind.to_owned(),
+            source: source.to_owned(),
+            atlas,
+            chapter: chapter.to_owned(),
+            sectors: sectors.clone(),
+            obj: PathBuf::new(),
+            picture: PathBuf::new(),
+            bake_picture: PathBuf::new(),
+            bake_scale,
+            grid: mesh_export::Grid::new(game.page_count(), game.image().width()),
+            pages: Vec::new(),
+        }
+    };
+    let written = if let Some(id) = &args.car {
+        let cars = data.cars(variant).context("car list")?;
+        let entry = (cars.iter())
+            .find(|c| c.id.eq_ignore_ascii_case(id))
+            .with_context(|| format!("no car {id} in this variant's files"))?;
+        let car = (data.load_car(entry)).with_context(|| format!("loading {}", entry.id))?;
+        if car.models.textures.is_none() {
+            bail!("{id} has no textures (Gouraud only)");
+        }
+        let scene = VehicleScene::from_car(&car, profile);
+        if let Some(path) = &args.faces {
+            std::fs::create_dir_all(&args.out)?;
+            std::fs::write(path, car_faces(&scene))
+                .with_context(|| format!("writing {}", path.display()))?;
+        }
+        let layout = layout("car", &entry.id, 0, &car.models.texture_name, &scene.atlas);
+        mesh_export::write_export(&args.out, layout, &car_parts(&scene), &scene.atlas)?
+    } else {
+        let tracks = data.tracks(variant).context("track list")?;
+        let entry = (tracks.iter())
+            .find(|t| t.id.eq_ignore_ascii_case(&args.track))
+            .with_context(|| format!("no track {} in this variant's files", args.track))?;
+        let track = (data.load_track(entry)).with_context(|| format!("loading {}", entry.id))?;
+        let names = atlases(&track);
+        let atlas = args.atlas;
+        let (chapter, _) = *(names.get(atlas))
+            .with_context(|| format!("{} atlases: no atlas {atlas}", names.len()))?;
+        let scene = TrackScene::from_track(&track, profile);
+        let parts = track_parts(&scene, atlas, &sectors);
+        if parts.is_empty() {
+            bail!("nothing of atlas {atlas} ({chapter}) in those sectors");
+        }
+        let game = &scene.atlases[atlas];
+        let layout = layout("track", &entry.id, atlas, chapter, game);
+        mesh_export::write_export(&args.out, layout, &parts, game)?
+    };
+    std::fs::write(args.out.join("LISEZMOI.txt"), NOTICE)?;
+    let (w, h) = written.grid.picture_size(written.bake_scale);
+    for page in written.pages.iter().filter(|u| u.covered > 0) {
+        log::info!(
+            "page {:02}: {} texels painted, {} of them more than once, {} once the _shared objects are left out",
+            page.page,
+            page.covered,
+            page.shared,
+            page.shared_baked
+        );
+    }
+    log::info!(
+        "{} written to {}: bake into {} ({w}×{h}), then split-atlas --layout {}",
+        written.obj.display(),
+        args.out.display(),
+        written.bake_picture.display(),
+        args.out.join(mesh_export::LAYOUT).display()
+    );
+    Ok(())
+}
+
+/// A car's intact body pieces and wheels. The damaged bodies use the same pages as the intact
+/// one, the simplified models too with coarser coordinates: painting these paints them all.
+fn car_parts(scene: &VehicleScene) -> Vec<mesh_export::Part<'_>> {
+    (scene.parts.iter())
+        .filter_map(|part| {
+            let name = match part.kind {
+                PartKind::Chassis {
+                    damage: DamageState::Intact,
+                    piece,
+                } => format!("body_{piece:?}"),
+                PartKind::Wheel(wheel) => format!("wheel_{wheel:?}"),
+                _ => return None,
+            };
+            Some(mesh_export::Part {
+                name,
+                mesh: &part.mesh,
+                transform: part.transform,
+            })
+        })
+        .collect()
+}
+
+/// Every textured triangle of the car's bodies (all damage states) and wheels, one per line:
+/// the part, the page, then its corners in texels of the page (x right, y down).
+fn car_faces(scene: &VehicleScene) -> String {
+    let size = scene.atlas.image().width() as f32;
+    let mut out = String::from("part\tpage\tx0\ty0\tx1\ty1\tx2\ty2\n");
+    for part in &scene.parts {
+        let name = match part.kind {
+            PartKind::Chassis { damage, piece } => format!("body_{piece:?}_{damage:?}"),
+            PartKind::Wheel(wheel) => format!("wheel_{wheel:?}"),
+            _ => continue,
+        };
+        for tri in part.mesh.indices.as_chunks::<3>().0 {
+            let corners =
+                tri.map(|i| mesh_export::page_of(&scene.atlas, part.mesh.uvs[i as usize]));
+            let [Some((page, a)), Some((p1, b)), Some((p2, c))] = corners else {
+                continue;
+            };
+            if page != p1 || page != p2 {
+                continue;
+            }
+            let _ = write!(out, "{name}\t{page}");
+            for [u, v] in [a, b, c] {
+                let _ = write!(out, "\t{:.2}\t{:.2}", u * size, v * size);
+            }
+            out.push('\n');
         }
     }
     out
 }
 
-fn file_stem(chapter: &str) -> String {
-    let stem: String = (chapter.chars())
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    stem.to_ascii_lowercase()
+/// A track's geometry drawn with atlas `atlas`, in the sectors given (all if empty). The
+/// decorations that move when hit belong to no sector: they come only with every sector.
+fn track_parts<'a>(
+    scene: &'a TrackScene,
+    atlas: usize,
+    sectors: &[usize],
+) -> Vec<mesh_export::Part<'a>> {
+    let wanted = |sector: usize| sectors.is_empty() || sectors.binary_search(&sector).is_ok();
+    let layers = (scene.layers.iter())
+        .filter(|layer| layer.atlas == atlas && layer.kind != LayerKind::Mirror)
+        .filter(|layer| wanted(layer.sector))
+        .map(|layer| mesh_export::Part {
+            name: format!("{:?}_{}", layer.kind, layer.sector).to_ascii_lowercase(),
+            mesh: &layer.mesh,
+            transform: Mat4::IDENTITY,
+        });
+    let movable = (scene.movable_objects.iter().enumerate())
+        .filter(|(_, object)| sectors.is_empty() && object.atlas == atlas)
+        .map(|(k, object)| mesh_export::Part {
+            name: format!("movable_{k}"),
+            mesh: &object.mesh,
+            transform: Mat4::IDENTITY,
+        });
+    layers.chain(movable).collect()
+}
+
+/// `split-atlas`: the baked picture cut into pages for `assemble --from`.
+fn split_atlas(args: &SplitAtlasArgs) -> Result<()> {
+    let layout = mesh_export::read_layout(&args.layout)?;
+    let scale = args.scale.unwrap_or(layout.bake_scale);
+    let written = mesh_export::split(&layout, &args.image, scale, args.all_pages, &args.out)?;
+    let source = if layout.kind == "car" {
+        format!("--car {}", layout.source)
+    } else {
+        format!("--track {} --atlas {}", layout.source, layout.atlas)
+    };
+    log::info!(
+        "{written} pages of {} ×{scale} written to {}; next: nitro-pack assemble {source} --from {}",
+        layout.chapter,
+        args.out.display(),
+        args.out.display()
+    );
+    Ok(())
 }
 
 fn export(name: &str, chapter: &TextureChapter, out: &Path) -> Result<()> {
@@ -634,6 +1199,8 @@ fn reference(
         pages: Vec::new(),
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
+        panoramas: Vec::new(),
     };
     for &page in pages {
         if page >= atlas.page_count() {
@@ -679,19 +1246,11 @@ fn replaced(entry: &PageEntry, name: &str, atlas: &TextureAtlas) -> bool {
         })
 }
 
-/// How `assemble` draws relief from the enlarged pages.
-#[derive(Clone, Copy, Debug)]
-struct Relief {
-    strength: f32,
-    smooth: Option<usize>,
-    flatten: usize,
-}
-
 fn assemble(
     name: &str,
     chapter: &TextureChapter,
     from: &Path,
-    relief: Relief,
+    relief: hd_generate::Relief,
     out: &Path,
 ) -> Result<()> {
     let atlas = TextureAtlas::from_chapter(Some(chapter));
@@ -719,15 +1278,8 @@ fn assemble(
             bail!("{}: every page must be enlarged as much", source.display());
         }
         let original = page_image(&atlas, page);
-        let color = open_pod_nitro::texture_pack::keep_color_key(&enlarged, &original, page_scale);
-        // The settings are per game texel: as steep and as broad at any enlargement.
-        let normal = open_pod_nitro::texture_pack::normals_from_detail(
-            &color,
-            relief.strength * page_scale as f32,
-            relief.smooth.unwrap_or((page_scale / 4).max(1)),
-            relief.flatten * page_scale,
-        );
-        let roughness = open_pod_nitro::texture_pack::roughness_from_color(&color);
+        let pictures = hd_generate::page_pictures(&original, &enlarged, relief)
+            .context("an enlargement of the page's shape")?;
         // Named after the game's page too: chapters of one name do not overwrite each other.
         let hash = page_hash(&atlas, page);
         let (color_file, normal_file, roughness_file) = (
@@ -735,9 +1287,9 @@ fn assemble(
             PathBuf::from(format!("{stem}/{page:02}_{hash}_n.png")),
             PathBuf::from(format!("{stem}/{page:02}_{hash}_r.png")),
         );
-        write_png(&out.join(&color_file), &color)?;
-        write_png(&out.join(&normal_file), &normal)?;
-        write_png(&out.join(&roughness_file), &roughness)?;
+        write_png(&out.join(&color_file), &pictures.color)?;
+        write_png(&out.join(&normal_file), &pictures.normal)?;
+        write_png(&out.join(&roughness_file), &pictures.roughness)?;
         pages.push(PageEntry {
             chapter: name.to_owned(),
             page,
@@ -763,6 +1315,8 @@ fn assemble(
         pages: Vec::new(),
         pictures: Vec::new(),
         glyph_pages: Vec::new(),
+        skies: Vec::new(),
+        panoramas: Vec::new(),
     };
     if let Ok(text) = std::fs::read_to_string(out.join(MANIFEST)) {
         let existing: Manifest = toml::from_str(&text)

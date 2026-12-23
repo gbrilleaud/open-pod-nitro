@@ -102,7 +102,22 @@ chaque branche part de la précédente ; les fusionner dans `develop` dans cet o
 
 | Polices | `feature/nitro-fonts` (sur `feature/nitro-hd-render`) | textes des menus et du HUD : variante D « police vectorielle » (Saira Semi Condensed, OFL) choisie par Guillaume le 14/12/2026, `nitro.toml` `[fonts]` | **implémenté, testé, vu en jeu sur captures** ; désactivé par défaut |
 
-Hors jalon, noté pour plus tard : liaison manette de la touche nitro, variante « vitesse de
+| Manette | `feature/nitro-gamepad` (sur `feature/nitro-essai`) | bouton de manette du nitro : `nitro.toml` `[boost] pad_button`, B par défaut (noms Xbox de `controls.toml`, `"none"` pour aucun, Back/Start refusés), toute manette connectée sauf si le bouton y est lié à la conduite | **implémenté, testé** (analyse du réglage, règle de conflit) ; **pas essayé sur une vraie manette** (aucune branchée pendant la session) |
+
+Choix de B : aucune commande de conduite n'est liée à la manette par défaut ; B est le bouton
+que le pouce droit atteint sans lâcher RT (accélérateur habituel), et le moins exposé à une
+liaison de conduite (un joueur qui reproduit les rapports A / Z du clavier les met sur A / X ou
+sur LB / RB). Back et Start sont pris par la course (caméra, pause). Si le joueur lie quand même
+B à la conduite, la conduite garde le bouton (journal en niveau debug).
+
+Vérifié le 14/12/2026 : fmt OK ; clippy `-D warnings` OK (workspace) ; `cargo test --workspace`
+sans données 957 réussis, 0 échec ; avec données 939 réussis, 18 échecs (ceux de la baseline).
+Course Beltane/AV1 lancée avec une manette Xbox 360 branchée : le jeu la détecte
+(« gamepad …#1: Contrôleur XBOX 360 pour Windows ») et annonce « nitro on Space and pad B ».
+**Non vérifié** : un appui réel sur B en course (aucun humain pour appuyer pendant la session) ;
+le journal écrit « Nitro: pad B pressed » à chaque appui pris en compte, pour l'essai manuel.
+
+Hors jalon, noté pour plus tard : variante « vitesse de
 pointe après dégâts », étincelles et débris des chocs (roadmap §3, sur le même moteur de
 particules).
 
@@ -220,7 +235,38 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      clippy `-D warnings` OK, 920 tests sans données ; avec données 902 + les 18 échecs de la
      baseline. Non testé : écran partagé, écrans de records et de résultats avec la police ;
      packaging non exécuté (scripts Linux/macOS).
-  8. interface HD (14/12/2026, `feature/nitro-menus-hud` sur `feature/nitro-essai`) : images des
+  8. nitro qui se sent (14/12/2026, `feature/nitro-boost-tuning` sur `feature/nitro-essai`) :
+     Guillaume ne sentait pas l'accoup. Cause : +50 % de couple ne donne presque rien près de la
+     vitesse de pointe. Ajouts `nitro.toml` `[boost]` : `kick_kmh` (coup de pied au
+     déclenchement, 15 par défaut) et `thrust_kmh_per_s` (poussée hors moteur par les roues au
+     sol, 25 par défaut) ; pendant la poussée, plus de frein moteur en marche avant (dépasse la
+     vitesse de pointe). Physique : `Car::thrust_boost`, `Car::kick_boost`, `add_thrust`,
+     `take_kick` ; à zéro, tick identique bit à bit. Fichier commenté
+     `docs/nitro/nitro.toml.example`. Workspace fmt/clippy OK ; 930 tests sans données, avec
+     données 912 + les 18 échecs de la baseline. Non fait : ressenti en jeu par Guillaume.
+  9. textures HD fabriquées par le jeu (14/12/2026, `feature/nitro-hd-generate` sur
+     `feature/nitro-essai`) : `[textures.generate]` dans `nitro.toml` (désactivé par défaut) ;
+     au chargement d'une course, les pages de la piste et des voitures absentes du cache sont
+     agrandies par `realesrgan-ncnn-vulkan` (fourni par le joueur) sur un fil à part, écran de
+     chargement avec avancement, Échap pour remettre à plus tard ; cache
+     `<sauvegarde>/hd-cache/<modèle>-r1` indexé par empreinte de page, repris par lots de 12 ;
+     repli sur les textures d'origine sans outil. Module partagé
+     `open_pod_nitro::hd_generate` (recette d'`assemble` déplacée, réduction Lanczos en Rust),
+     commande `nitro-pack generate`. Essai réel Beltane + 3 voitures : 11 images en 23 s,
+     cache réutilisé ensuite (+0,8 s), reprise après arrêt brutal, pages de route identiques au
+     pack fait à la main. Doc `docs/nitro/hd-generation.md` (licences de l'outil, proposition
+     d'intégration bibliothèque non faite). Deuxième lot (décisions de Guillaume) : outil livré
+     par les scripts de packaging depuis `NITRO_REALESRGAN_DIR` (jamais versionné), licences
+     MIT/BSD dans `packaging/realesrgan/licenses` et `NOTICE`, `vcomp140.dll` seul (licence des
+     poids x4plus à confirmer) ; génération de tout le jeu en tâche de fond pendant les menus,
+     arrêtée par une course ou la fermeture ; bouton dans Options → Graphismes ; pack fait main
+     prioritaire page par page sur le cache. Workspace : fmt/clippy OK, 941 tests sans données,
+     avec données 923 + les 18 échecs de la baseline. Non essayés en jeu : l'appui sur le bouton,
+     une course lancée pendant la génération des menus ; scripts de packaging non exécutés ;
+     texture de micro-détail de la piste (`[textures] detail`, 0 à 4, 1 par défaut ; bruit
+     calculé, aucune image livrée ; `docs/nitro/hd-texture-packs.md`), vue sur captures
+     `hd-detail-*.png` ;
+  10. interface HD (14/12/2026, `feature/nitro-menus-hud` sur `feature/nitro-essai`) : images des
      menus (792 images distinctes des `.IMG`, repérées par empreinte) et pages de glyphes des
      polices, dont tout le cockpit du HUD (panneaux, cadrans, silhouette des dégâts), remplacées
      par un pack : `[[picture]]` / `[[glyph_page]]` dans `pack.toml`, `[interface] pack` dans
@@ -243,7 +289,223 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      (777/792 images, 8/8 pages), installé dans `POD-Nitro/NITRO/INTERFACE/qwen` et pointé par
      les `nitro.toml` de POD-Nitro et POD-Nitro-rt (sauvegardes `.avant-ui-qwen`). Vu sur
      captures `nitro-captures/ui-qwen-*.png` ; à juger en mouvement par Guillaume ;
+  11. ciels des pistes (14/12/2026, `feature/nitro-skyboxes` sur `feature/nitro-essai`) :
+     étude du ciel du jeu (plan « monde » ou « centré + soleil », panorama en bande, noir
+     ailleurs ; inventaire `nitro-pack skies` de 33 pistes Gold et 79 Platinum) ; entrée
+     `[[sky]]` de `pack.toml` : image équirectangulaire PNG à la place du plan du ciel, par
+     piste (`yaw`, `panorama`, `brightness`) ; `nitro-pack sky` calcule le ciel d'origine en
+     image équirectangulaire, depuis les pages du jeu ou leur agrandissement Real-ESRGAN (page
+     répétée 3 × 3 pour éviter la couture). Licences des sources vérifiées sur leurs pages
+     (Poly Haven et ambientCG CC0, Solar System Scope et ESO CC BY 4.0, NASA, ESA Gaia non
+     commercial ; Humus, OpenGameArt, sIBL, HDRMaps non vérifiés). Vraie HDRI essayée sur
+     BELTANE (Poly Haven CC0, hors dépôt, `after/hdri-compare3.png`) : propre avec
+     `panorama = false`, la bande du jeu flotte sinon. Doc
+     `docs/nitro/skies.md`. Captures hors dépôt `pod-fork/nitro-work/skyboxes/{cap,after}` et
+     `pod-fork/nitro-captures/ciel-*.png`. Workspace : fmt OK, clippy OK, avec données GOG 946
+     réussis + les 18 échecs de la baseline. Non fait : ciel de pack dans l'aperçu des menus,
+     écran partagé, dérive des nuages. Le 16/12 : `[skies] pack` dans `nitro.toml`, un pack de
+     ciels seuls qui passe avant celui de `[textures]` (essayé en course sur ARCADE avec le
+     ciel de Guillaume, 1408 px agrandi ×4 avec raccord circulaire) ;
+  3 ter. ciel dynamique (16-17/12/2026, branche `claude/nitro-dynamic-sky-e9c622` sur
+     `feature/nitro-skyboxes`, `docs/nitro/dynamic-sky.md`) : `[skies] mode` = `"original"`,
+     `"pack"` (défaut, comportement d'avant) ou `"dynamic"`, et `[skies.tracks]` par piste.
+     C'est un shader sans texture sur la boîte du ciel de pack : dégradé, soleil, deux couches
+     de nuages qui dérivent, brume, étoiles, créatures lointaines. S'y ajoutent des événements
+     (orage, émission façon *S.T.A.L.K.E.R.* avec pulsations et éclairs), fonction pure d'une
+     graine et du temps de rendu : c'est le crochet de la future synchronisation en ligne,
+     documenté, non implémenté. 78 fichiers de réglages par piste
+     (`crates/open-pod-nitro/dynamic-skies/`, nombres seulement), dérivés par
+     `nitro-pack dynamic-skies` des ciels de Gold (33) et Platinum (45 de plus) ; le joueur
+     surcharge clé par clé dans `dynamic-skies/<PISTE>.toml` du dossier de sauvegarde.
+     **Testé** : tests unitaires (config, couleurs, bornes, surcharge et repli, calendrier des
+     événements) ; test sur données `tests/dynamic_skies.rs`, vert avec Gold et avec Platinum ;
+     `open-pod-nitro` 82 + 4 + 1 + 3 réussis ; fmt et clippy des crates touchées propres.
+     **Essayé en course** (Windows, style étendu, un joueur) sur BELTANE, POMPEII, ARCADE
+     et VEITLAND, avec l'émission forcée sur BELTANE et l'orage sur VEITLAND. Captures hors
+     dépôt dans `pod-fork/nitro-captures/ciel-dynamique-*.png`.
+     **Mémoire** : avec le ciel dynamique, +0 à +3 Mo de mémoire privée et +0 à +1 Mo de
+     mémoire vidéo ; avec un ciel de pack 8192 × 4096, +268 Mo et +169 Mo (POMPEII).
+     **Non testé** : écran partagé, style Software, Linux, macOS, petite carte graphique.
+     Workspace avec données GOG : 961 réussis + les 18 échecs de la baseline. **Limites** : VEITLAND perd une partie de l'orangé de son
+     couchant ; BELTANE est plus sombre et moins contrasté que l'original ; aperçu des menus
+     inchangé ; éclairs sans effet sur la piste ;
+  12. retexturage 3D par projection (14/12/2026, `claude/nitro-ai-retexture-2ebf48` sur
+     `feature/nitro-hd-generate`) : `nitro-pack export-mesh` (voiture ou tronçon de piste en
+     OBJ + MTL, UV dans les pages en grille, image de bake, fil des UV, `mesh.toml` avec texels
+     partagés) et `nitro-pack split-atlas` (image cuite → `NN.png` pour `assemble --from`).
+     Constat : POD plaque des tuiles partagées (AV1 : 100 % des texels peints par plusieurs
+     faces), d'où les objets `_shared` à écarter du bake ; la route s'y prête mal. Doc
+     `docs/nitro/ai-retexture.md`, guide hors dépôt `pod-fork/nitro-work/ai-retexture-guide.md`.
+     Workspace fmt/clippy OK, 950 tests sans données, avec données 932 + les 18 échecs de la
+     baseline. Essai réel des exports et de l'aller-retour vers un pack ; **pas** d'essai Blender/IA :
+     Blender, StableGen et un ControlNet de profondeur SDXL manquent (téléchargements à
+     autoriser par Guillaume) ;
+  13. nitro en championnat (16/12/2026, demande de Guillaume après essai) : `SoloNitro::for_race`
+     ne refuse plus un championnat ; reste à un joueur, hors réseau, écran partagé, contre-la-montre
+     et essai. Records verrouillés comme en course simple. Readme, `catch-up-nitro.md` et exemple
+     mis à jour ;
   4. lot 4 fait (14/12/2026) : AV1 HD avec relief en course ; workspace OK, 912 tests sans
      données, avec données 894 + 18 échecs de la baseline. Jalon Beltane : les trois volets
      sont implémentés ; reste la validation en jeu par Guillaume (nitro, piste, voiture), puis
      les suites listées plus haut.
+  5. étude ray tracing (14/12/2026, `feature/nitro-raytracing-study`) :
+     `docs/nitro/raytracing-study.md`. RTX 5070 avec RT matériel (Vulkan KHR RT, DX 12_2).
+     Constat : les pistes ont des lumières authored (`.lum`, 18 plafonniers sur Beltane),
+     extraites par `nitro-pack lights`. Prototype de lampes placées par pixel dans le shader de
+     piste (`lights.toml`, variable `OPEN_POD_NITRO_LIGHTS`, inactif sans elle), essayé en course
+     avec captures. Recommandation : rester dans raylib (lampes, bloom, ombres, AO, lumière
+     cuite) ; GL 4.3 et wgpu RT seulement sur validation de Guillaume.
+     Phase 1 faite (même branche) : lampes dans le pack (`lights/<PISTE>.toml`), `[lighting]`
+     dans `nitro.toml` (enabled, intensity, cars, file ; la variable du prototype est retirée),
+     lampes par secteur visible, voitures éclairées par sommet ; essayée en course (3 runs).
+     Guillaume a donné son accord (14/12/2026) pour la phase 7 (rayons en compute GL 4.3,
+     facultatif, repli GL 3.3).
+     Phase 7, ombres faites (16/12/2026, `feature/nitro-rt-gl43`, étude §5.2) : feature cargo
+     `nitro-gl43` (raylib en GL 4.3 ; build par défaut inchangé en GL 3.3 ; pas de macOS), BVH
+     CPU des triangles fixes (`open-pod-render/src/bvh.rs`, 5 tests dont parcours = force
+     brute), SSBO et repli (`rt.rs`, 2 tests), un rayon d'ombre dur par lampe et par pixel dans
+     le shader de piste (pas de bruit, pas de débruitage), `[lighting] shadows` (vrai ; sans
+     effet en GL 3.3). Testé : fmt, clippy `-D warnings` et tests de `open-pod-render`,
+     `open-pod-nitro` et `open-pod` dans les deux configurations ; essai réel sur Beltane
+     (BVH de 5 428 triangles, construit en 2 ms ; ombres visibles dans le tunnel, fuites de
+     lumière à travers les murs supprimées ; +0,06 ms par image dans la zone des lampes à
+     2560 × 1442). Constat : la commande de référence à 900 ticks n'atteint jamais les lampes
+     (voiture bloquée contre un mur vers x ≈ 1 008) ; utiliser `--autopilot --drive-ticks 5100`
+     (lampes aux ticks ≈ 4 260 à 5 040). Non fait : AO de contact, ombres des voitures,
+     pénombre, paquet « Nitro RT » ; non testé : rétroviseur, écran partagé, profil logiciel,
+     autres pistes, Linux, réseau entre builds.
+     Phase 2, bloom du tunnel (18/12/2026, `feature/nitro-bloom`, étude §5.3) : `[bloom]`
+     (enabled, intensity, threshold, everywhere ; actif par défaut, seulement dans les tunnels
+     et les vues très sombres), `GpuBloom` (copie de la fenêtre MSAA résolue, seuil, flou sur 6
+     niveaux, ajout sous le HUD). Essayé en course sur Beltane (halo visible dans le tunnel,
+     image inchangée dehors) ; +0,33 à +0,39 ms par image en 1440p. Non testé : écran partagé,
+     autres pistes, Linux. Installé pour essai dans `H:\POD_RUST\POD-Nitro-rt`.
+     Lampes du jeu sur toutes les pistes (18/12/2026, `feature/nitro-lights-all`, étude §5.4) :
+     sans fichier, une piste prend les lampes de son fichier du jeu (`[lighting] game_lights`,
+     vrai), réglées comme Beltane pour les cônes, adoucies pour les grandes sphères ; écartées :
+     celles copiées d'une autre piste (hors de portée de leur secteur) et les trop faibles.
+     `file` accepte un dossier ; `nitro-pack lights --all`. 7 pistes de POD Gold sur 29 gardent
+     des lampes ; essayé sur Zed, Galleria, Roc, Bank, Sewer : effet discret à nul hors de
+     Beltane. Suite utile : lampes posées à la main (phase 4) ou devinées depuis les textures.
+     OpenGL 3.3 ou 4.3 depuis `nitro.toml` (20/12/2026, `feature/nitro-opengl-choice`, étude
+     §5.5) : `[render] opengl = "3.3"` (défaut) ou `"4.3"`. `open-pod` (3.3) passe la main à
+     `open-pod-gl43` (feature `nitro-gl43`), posé à côté de lui : mêmes arguments, même dossier,
+     code de sortie transmis. Il reste ou revient en 3.3, en le disant dans le journal, si
+     l'exe 4.3 manque, ne démarre pas ou ne peut pas créer de fenêtre en 4.3 (code 75).
+     `open-pod-gl43` ne relance jamais rien. `packaging/nitro/build-opengl.sh` construit les
+     deux. Essayé avec les vrais exe et un faux exe 4.3 (7 cas) ; non testé : machine sans
+     OpenGL 4.3, Linux, lanceur `.cmd`. À faire à l'installation : copier `open-pod-gl43.exe`
+     (le script `nitro-work\installer-pod-nitro.ps1` ne le fait pas encore).
+  13. étincelles et débris des chocs (16/12/2026, `claude/nitro-sparks-149084` sur
+     `feature/nitro-essai`, roadmap §3 première partie) : contacts exposés en lecture seule par
+     `open-pod-physics::touch` (`Car::wall_touches` après le tick, `car_touch` avant
+     `collide_all`), simulation inchangée ; `open-pod-nitro::impacts` (gerbe selon la vitesse
+     d'approche, débris au-delà de 8 m/s, flux selon le glissement, frottement suivi à travers
+     des trous de 6 ticks) ; moteur de particules : traînées (`streak`) et rebond (`bounce`) ;
+     `[impacts] enabled / intensity / style` dans `nitro.toml`, toutes les courses, écran
+     partagé compris (rien émis sur un tick rejoué par le réseau). Trois variantes A `short`,
+     B `trails`, C `shards` ; **C retenue** par Guillaume le 16/12/2026 et poussée (plus
+     d'étincelles et d'éclats, éclair sur les chocs durs, plafond 2 048 particules), défaut. Vu en course
+     sur BELTANE (autopilote avec 7 adversaires : contacts entre voitures ; sans autopilote :
+     frottement à 240 km/h et choc à 57 m/s), captures du premier réglage
+     `pod-fork/nitro-captures/chocs-*-reglage1.png`. Les réglages suivants (plus gros, plus long,
+     débris clairs, puis C poussée) sont écrits sans relancer le jeu : **non revus en course**. Coût en temps
+     d'image non mesuré (≤ 375 particules vues). Doc `docs/nitro/impacts.md`.
+  14. `nitro.toml` lu section par section (16/12/2026, sur `develop`, après essai de Guillaume) :
+     son fichier contenait `[skies]`, pas encore dans `develop` ; la clé inconnue faisait prendre
+     **toutes** les valeurs par défaut (ni pack HD, ni police vectorielle, ni interface HD).
+     `NitroConfig::from_toml_lenient` garde les sections lisibles et ignore les autres seules,
+     avec un avertissement. `feature/nitro-skyboxes` (`[skies]`) fusionnée dans `develop`.
+  15. bruitages (17/12/2026, `feature/nitro-sounds`, demande de Guillaume) : « pfiiiuuuu » de
+     NOS au départ du nitro, « crack » à chaque choc, raclement en boucle pendant les
+     frottements, déclenchés avec les étincelles. Sons de synthèse (`open-pod-nitro::sounds`,
+     bruit à graine fixe et filtres, aucun enregistrement), joués par le mixeur de course comme
+     ceux du jeu (`apps/game/src/nitro_sounds.rs`, numéros de voix à part). `[sounds]` dans
+     `nitro.toml` (enabled, nitro, impacts). Écoutés en WAV seulement
+     (`pod-fork/nitro-captures/sons`, par le test ignoré `write_wavs`) : **pas entendus en course**.
+     fmt/clippy OK ; 1019 tests sans données, avec données 1001 + les 18 échecs de la baseline.
+     Doc `docs/nitro/sounds.md`.
+  16. bande de panorama HD (18/12/2026, `feature/nitro-panorama-hd` sur `develop` a3ac9e9,
+     demande de Guillaume : la bande de montagnes et d'immeubles était très aliasée par-dessus
+     les ciels). **Moteur, implémenté et testé** : `[[panorama]]` de `pack.toml`
+     (`open_pod_nitro::sky_pack::PanoramaEntry`, `hash` facultatif via `band_hash`), bande posée
+     par `open_pod_mesh::sky::hd_band_uv` (mêmes élévations, même enroulement que
+     `Panorama::texel`, test sur 20 000 directions), `GpuSky::use_hd_panorama` (trilinéaire,
+     mipmaps, alpha fondu, couleurs prémultipliées, v en `CLAMP`), `GpuSky::smooth_panorama`
+     (`PANORAMA_FS` `smoothBand`), crochet `HdPack::use_panorama` après `use_sky` dans
+     `race_render.rs`. `[skies] panorama_hd` / `panorama_smooth` (défaut `true`). Test GPU ignoré
+     `open-pod-render/tests/panorama_gpu.rs` exécuté et vert sur la RTX 5070 : shaders compilés,
+     bandes HD et adoucie au même endroit que celle du jeu (styles Original et Étendu), option
+     coupée = rendu d'avant au pixel près. **Pas vu en course.**
+     **Outillage, implémenté et testé** : `nitro-pack panoramas` / `panorama-assemble`
+     (`apps/nitro-pack/src/panorama.rs`). Lancé sur Gold (10 bandes) et Platinum (40, dont 4
+     vides : ENNEADE, NADIR, VGER, ZION) ; 32 bandes uniques. Real-ESRGAN ×4 (tuiles 64, à côté
+     de ComfyUI) puis ×2 : packs `pod-fork/nitro-work/panoramas/pack-esrgan` et
+     `pack-esrgan-platinum`, planches `pod-fork/nitro-captures/panoramas/esrgan-{gold,platinum}`.
+     Raccord des bandes HD sous celui du jeu partout (CITYOEM : 27,6 contre 117,7 dans le jeu).
+     **Qwen, fait et relu** : `pod-fork/nitro-work/panoramas/qwen.py` (prompts dans
+     `panoramas.json`), 704 tuiles de 1024² sur la bande ESRGAN, débruitage 0,35 (0,42 redessinait
+     les bâtiments), 20 pas, 2 essais par tuile au plus. Une tuile est refaite si sa couleur dérive
+     ou si plus de 10 % d'un bord de 12 px de la silhouette est repeint en ciel ; 151 tuiles gardent
+     leur meilleur essai (« écart persistant » dans `go.log`, surtout SPIN, ARCADE, EISCAVE, PARC,
+     ESCAPE, NATURA : silhouettes sombres ou éparses, faux positifs à la relecture). Passe finie le
+     19/12 à 23 h 39 (environ 33 h, ComfyUI partagé). Les 32 triptyques
+     (`nitro-captures/panoramas/avant-apres/`) relus : Qwen au moins aussi bon qu'ESRGAN partout,
+     retenu pour toutes les pistes. **Installé** le 19/12 avec l'accord de Guillaume dans
+     `H:\POD_RUST\POD-Nitro` : `open-pod.exe` compilé au commit 4f31d17 (l'exe installé, ciel
+     dynamique et sons, plus les bandes HD ; ni bloom ni lumières), `NITRO\SKIES\panoramas\`
+     (32 images pour 37 pistes, 90 Mo) et 37 `[[panorama]]` ajoutés à `NITRO\SKIES\pack.toml`,
+     `panorama_hd` / `panorama_smooth` écrits dans `SAVES\nitro.toml`, readme joueur mis à jour ;
+     copies `.avant-panoramas` de ces quatre fichiers. Lecture des 37 bandes installées vérifiée
+     (test jetable, non commité). Limite : les 72 `[[sky]]` du pack ont `panorama = false`, donc la
+     bande n'apparaît qu'en ciel dynamique, sur une piste sans `[[sky]]`, ou en passant
+     `panorama = true` ; à trancher par Guillaume à l'essai en course (jeu non lancé ici).
+     Fusions à surveiller : `GpuSky` gagne `has_panorama`, `smooth_panorama`, `use_hd_panorama` ;
+     `Manifest` gagne `panoramas` ; `SkySettings` perd son `Default` dérivé.
+  17. voitures retexturées par Qwen-Image, style « tôle rouillée » (17/12/2026,
+     `claude/nitro-cars-qwen-a9531a`) : voitures de Gold et de Platinum refaites tuile par tuile
+     en img2img comme l'essai AV1, pages ×8 avec normales et rugosité. **Code, fusionné** :
+     `nitro-pack export-mesh --faces` (triangles de toutes les carrosseries, abîmées comprises, et
+     des roues) et `assemble --roughness material` (`texture_pack::roughness_from_material` :
+     acier nu brillant, rouille et peinture mates ; défaut `color` inchangé). **Passe arrêtée** à
+     56 tuiles sur 850 (DOPPLE, ADEO/ED, une partie d'AKIR7 et de BAKAR) : le 20/12 Guillaume a
+     retenu un autre style, la carrosserie « réinventée » (`pod-fork/nitro-work/cars-reinvent/`,
+     qui réutilise ces outils). DOPPLE « tôle rouillée » est installé dans `H:\POD_RUST\POD-Nitro`
+     à sa demande (`NITRO\TEXTURES\pod-hd-qwen\dopple`, copies `.avant-voitures-qwen`). Scripts,
+     pack et journaux hors dépôt (`pod-fork/nitro-work/cars-qwen/`), planches
+     `pod-fork/nitro-captures/cars-qwen/`. Méthode et étude des reflets d'environnement (non
+     faits) : `docs/nitro/ai-retexture.md`. Jeu non lancé ici.
+  18. essai wgpu (21/12/2026, `feature/nitro-wgpu-essai`, non fusionné) : `docs/nitro/wgpu-essai.md`.
+     3e exe `open-pod-wgpu` (`apps/wgpu-viewer`) : un circuit texturé (textures du jeu ou pack HD),
+     ciel du pack ou ciel du jeu cuit, caméra libre, par wgpu 31 + winit 0.30, sans raylib.
+     `FlyCamera` et `bvh` déplacés de `open-pod-render` vers `open-pod-mesh` (réexportés, raylib
+     inchangé). Rendu quasi identique à `track-viewer` ; ~2 700 fps Vulkan, ~1 700 DX12, ~900 GL
+     sur Alderon HD (ComfyUI en parallèle). Compile en `wasm32-unknown-unknown` ; scène de test
+     affichée dans un navigateur en WebGPU (WebGL2 non essayé). `--rt-probe` : le `shadowRay`
+     GL 4.3 en compute WGSL sur le même
+     BVH, ~700 Mrayons/s, 1–2 écarts sur 20 000 avec le CPU. Estimation : 8–11 semaines pour le jeu
+     natif complet, +4–6 pour le navigateur (solo, sans vidéos ni en ligne). Recommandation : go
+     conditionnel par étapes, raylib gardé comme référence ; décision à Guillaume.
+     Testé : fmt ; clippy `-D warnings` du workspace en GL 3.3 et en `nitro-gl43`, et de
+     `wgpu-viewer` en wasm32 ; 1 065 tests sans données, avec Gold 1 047 + les 18 échecs de la
+     baseline ; essai réel de l'exe (captures dans `pod-fork/nitro-captures/wgpu-essai/`).
+  19. version Vulkan (22/12/2026, `feature/nitro-vulkan`, sur `feature/nitro-wgpu-essai`, non
+     fusionnée, non poussée) : `docs/nitro/vulkan.md`. 3e exe `open-pod-vulkan`, le jeu complet
+     sur wgpu 31, sans raylib. Choix : une crate qui a l'API de raylib
+     (`crates/open-pod-raylib-wgpu`), avec laquelle les sources de `open-pod-render` et
+     d'`apps/game` se compilent une 2e fois (`crates/open-pod-render-wgpu`, `apps/game-vulkan`,
+     un `Cargo.toml` chacun) : aucune copie du jeu à entretenir. `[render] engine = "vulkan"`
+     dans `nitro.toml`, relais depuis `open-pod`, repli en OpenGL ; défaut inchangé (3.3).
+     Ombres des lampes par calcul, ou par la carte (`hardware_rays`, expérimental, coupé).
+     Commits : `f02214c` (crate et exe), `082de62` (niveau du son), `42e83fc` (relais, script,
+     notice), `21bf69e` (premier tracé d'une passe perdu : le halo manquait), `963c94d` (écran
+     gardé allumé en plein écran), `7a9fe04` (rayons de la carte), puis la documentation.
+     Fait : les 8 étapes demandées, dont une partie complète depuis les menus. Images comparées
+     à raylib sur Beltane, Alderon, Zed et Roc, jeu d'origine et pack HD : écart moyen de 0,24 à
+     0,51 sur 255 (bords). 1,4 à 1,7 fois les images par seconde d'OpenGL 4.3, sauf Roc en HD
+     (−7 %, cause non cherchée).
+     Testé : fmt ; clippy `-D warnings` du workspace, en GL 3.3 et en `nitro-gl43` ; 1 227 tests
+     sans données, avec Gold 1 209 + les 18 échecs de la baseline ; tests sur la carte (`-- --ignored`) ; les trois exe par `build-opengl.sh`.
+     Non testé : Linux, macOS, AMD, Intel, manette, presse-papiers, réseau, fantômes en course.
+     Suite : essai de Guillaume, puis décision de fusion ; ensuite seulement, des effets propres
+     à Vulkan.

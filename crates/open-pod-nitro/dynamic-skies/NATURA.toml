@@ -1,0 +1,64 @@
+# Open-Pod Nitro: NATURA's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Platinum:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/NATURA.toml.
+
+panorama = true
+animation_speed = 1.0
+
+[gradient]
+zenith = "#9aa8b4"
+middle = "#5d7d97"
+horizon = "#6b879e"
+ground = "#252f37"
+
+[sun]
+visible = true
+azimuth = 140.8
+elevation = 25.6
+color = "#fff2d8"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.191
+density = 0.427
+scale = 2.789
+speed = 0.002
+wind = 340.0
+color = "#cbdae7"
+shade = "#82a7c4"
+
+[[clouds]]
+coverage = 0.318
+density = 0.95
+scale = 6.199
+speed = 0.004
+wind = 315.0
+color = "#cbdae7"
+shade = "#82a7c4"
+
+[haze]
+color = "#687e91"
+amount = 0.35
+
+[stars]
+density = 0.0
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#20282f"
+size = 0.6
+speed = 1.0

@@ -1,0 +1,40 @@
+# Open-Pod Nitro: `open-pod-render`, the same sources, on wgpu instead of raylib
+# (docs/nitro/vulkan.md). Nothing here but this file: `raylib` is the crate that answers to its
+# name, so what changes over there comes along.
+[package]
+name = "open-pod-render-wgpu"
+description = "open-pod-render's sources on wgpu (Vulkan) instead of raylib"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "../open-pod-render/src/lib.rs"
+
+[features]
+default = ["nitro-gl43", "nitro-vulkan"]
+# What the sources know as the OpenGL 4.3 build: storage buffers, which every Vulkan has.
+nitro-gl43 = []
+# Marks this build.
+nitro-vulkan = []
+
+[dependencies]
+glam.workspace = true
+log.workspace = true
+open-pod-formats.workspace = true
+open-pod-frame.workspace = true
+open-pod-hud.workspace = true
+open-pod-math.workspace = true
+open-pod-mesh.workspace = true
+raylib = { package = "open-pod-raylib-wgpu", path = "../open-pod-raylib-wgpu" }
+thiserror.workspace = true
+
+# As raylib is asked, the glow of the bloom.
+[[test]]
+name = "bloom_gpu"
+path = "../open-pod-render/tests/bloom_gpu.rs"
+
+[lints]
+workspace = true

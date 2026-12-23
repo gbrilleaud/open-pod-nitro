@@ -23,6 +23,7 @@ mod grid;
 mod headlights;
 mod hud;
 mod human;
+mod impacts;
 mod input;
 mod look;
 mod menu_views;
@@ -35,6 +36,9 @@ mod net_race;
 mod net_start;
 mod net_watch;
 mod nitro;
+mod nitro_background;
+mod nitro_sounds;
+mod opengl;
 mod pads;
 mod race_loop;
 mod race_render;
@@ -300,6 +304,8 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let saves = locate_save_dir(cli.save_dir.as_deref());
+    // Open-Pod Nitro: `[render]`, the OpenGL 4.3 or the Vulkan build in this one's place.
+    opengl::hand_over(saves.as_deref());
     let data_dir = data_dir(&cli, saves.as_deref())?;
     let root = match &data_dir {
         DataDir::Found(path) | DataDir::Chosen(path) => path.clone(),
@@ -322,7 +328,7 @@ fn main() -> Result<()> {
         .resizable()
         .msaa_4x()
         .log_level(TraceLogLevel::LOG_WARNING);
-    let (mut rl, thread) = builder.build();
+    let (mut rl, thread) = opengl::window(&builder);
     // Escape is the menus' and the race's, not the window's.
     rl.set_exit_key(None);
     // No system pointer: the menus draw their glove, the race none.
@@ -370,6 +376,8 @@ fn main() -> Result<()> {
     let mut menus = Menus::load(&mut rl, &thread, &data, &cli, settings, &speakers)?
         .with_cinema(cinema)
         .with_display(display);
+    // Open-Pod Nitro: the HD textures the menus make meanwhile.
+    nitro_background::set_data(&data);
     while let Some(Outcome::Race(choice)) = menus.run(&mut rl, &thread, &data, peripherals.pads)? {
         let mut setup = menus.race_setup(&choice);
         menus.seat_network(&mut setup);
@@ -398,6 +406,8 @@ fn main() -> Result<()> {
             RaceEnd::Quit | RaceEnd::Closed => break,
         }
     }
+    // Open-Pod Nitro: the upscaler does not outlive the game (what it made stays).
+    nitro_background::stop();
     Ok(())
 }
 

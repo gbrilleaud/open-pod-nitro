@@ -9,10 +9,12 @@
 
 mod animation;
 mod atlas;
+pub mod bvh;
 mod car_light;
 pub mod chrome;
 pub mod color;
 pub mod coords;
+mod fly_camera;
 pub mod glide_flare;
 mod headlight;
 mod image;
@@ -30,6 +32,7 @@ mod wrong_way;
 pub use animation::{AnimatedFaces, AnimatedObject};
 pub use atlas::TextureAtlas;
 pub use car_light::{CarLighting, LightMode, LitPoint};
+pub use fly_camera::FlyCamera;
 pub use headlight::Headlight;
 pub use image::{Rgba, RgbaImage};
 pub use markers::{MarkerKind, MarkerSet, StartPose, TrackMarkers};

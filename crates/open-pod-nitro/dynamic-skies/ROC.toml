@@ -1,0 +1,64 @@
+# Open-Pod Nitro: ROC's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/ROC.toml.
+
+panorama = false
+animation_speed = 1.0
+
+[gradient]
+zenith = "#2a0101"
+middle = "#1e0100"
+horizon = "#110101"
+ground = "#060000"
+
+[sun]
+visible = false
+azimuth = 318.8
+elevation = 8.0
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.157
+density = 0.382
+scale = 0.369
+speed = 0.06
+wind = 340.0
+color = "#d81f1d"
+shade = "#600b0a"
+
+[[clouds]]
+coverage = 0.261
+density = 0.848
+scale = 0.82
+speed = 0.1
+wind = 315.0
+color = "#d81f1d"
+shade = "#600b0a"
+
+[haze]
+color = "#110101"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "emission"
+every = 180.0
+chance = 0.7
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#050000"
+size = 0.6
+speed = 1.0

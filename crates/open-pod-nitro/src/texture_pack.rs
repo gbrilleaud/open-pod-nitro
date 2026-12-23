@@ -94,6 +94,35 @@ pub enum PackError {
         /// The size it needs.
         wanted: (usize, usize),
     },
+    /// A sky picture is not equirectangular, or too small or too large
+    /// ([`crate::sky_pack`]).
+    #[error(
+        "{path}: {width} × {height}, a sky needs width = 2 × height, from {} to {} wide",
+        crate::sky_pack::MIN_SKY_WIDTH,
+        crate::sky_pack::MAX_SKY_WIDTH
+    )]
+    SkySize {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+    },
+    /// An HD panorama band is not the game's band enlarged, or too large ([`crate::sky_pack`]).
+    #[error(
+        "{path}: {width} × {height}, a panorama band needs width = 16 × height, from {} to {} wide",
+        crate::sky_pack::MIN_BAND_WIDTH,
+        crate::sky_pack::MAX_BAND_WIDTH
+    )]
+    BandSize {
+        /// The picture.
+        path: PathBuf,
+        /// Its width.
+        width: usize,
+        /// Its height.
+        height: usize,
+    },
     /// A chapter's pages do not agree on their scale.
     #[error("{0}: every page of a chapter must have the same scale")]
     MixedScales(String),
@@ -110,7 +139,7 @@ pub enum PackError {
 }
 
 /// `pack.toml`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     /// What the pack is, for the log.
@@ -127,6 +156,12 @@ pub struct Manifest {
     /// ([`crate::ui_pack`]).
     #[serde(default, rename = "glyph_page", skip_serializing_if = "Vec::is_empty")]
     pub glyph_pages: Vec<crate::ui_pack::GlyphPageEntry>,
+    /// Skies in place of the tracks' sky planes ([`crate::sky_pack`]).
+    #[serde(default, rename = "sky", skip_serializing_if = "Vec::is_empty")]
+    pub skies: Vec<crate::sky_pack::SkyEntry>,
+    /// Open-Pod Nitro: HD bands in place of the tracks' panoramas ([`crate::sky_pack`]).
+    #[serde(default, rename = "panorama", skip_serializing_if = "Vec::is_empty")]
+    pub panoramas: Vec<crate::sky_pack::PanoramaEntry>,
 }
 
 /// One replaced page.
@@ -274,49 +309,7 @@ impl TexturePack {
         chapter: &str,
         atlas: &TextureAtlas,
     ) -> Result<Option<HdAtlas>, PackError> {
-        let entries = self.entries_for(chapter, atlas);
-        if entries.is_empty() {
-            return Ok(None);
-        }
-        let scale_of = |entry: &PageEntry| entry.scale.unwrap_or(self.manifest.scale);
-        let first = scale_of(entries.values().next().expect("not empty"));
-        if entries.values().any(|entry| scale_of(entry) != first) {
-            return Err(PackError::MixedScales(chapter.to_owned()));
-        }
-        let scale = first as usize;
-        let page_size = atlas.image().width();
-        let hd = page_size * scale;
-        let mut color = enlarge(atlas.image(), scale);
-        let mut normal = RgbaImage::filled(color.width(), color.height(), FLAT_NORMAL);
-        let mut roughness = RgbaImage::filled(color.width(), color.height(), FULL_ROUGHNESS);
-        let count = atlas.page_count();
-        for (&page, entry) in &entries {
-            if page >= count {
-                return Err(PackError::Page {
-                    chapter: chapter.to_owned(),
-                    page,
-                    count,
-                });
-            }
-            for (file, target) in [
-                (&entry.color, &mut color),
-                (&entry.normal, &mut normal),
-                (&entry.roughness, &mut roughness),
-            ] {
-                if let Some(file) = file {
-                    let picture = self.picture(file, hd)?;
-                    paste(target, &picture, page * hd);
-                }
-            }
-        }
-        Ok(Some(HdAtlas {
-            color,
-            normal,
-            roughness,
-            scale: first,
-            normals: entries.values().any(|entry| entry.normal.is_some()),
-            replaced: entries.into_keys().collect(),
-        }))
+        layered_hd_atlas(std::slice::from_ref(self), chapter, atlas)
     }
 
     /// A pack picture, which must be the HD page's size.
@@ -333,6 +326,71 @@ impl TexturePack {
         }
         Ok(picture)
     }
+}
+
+/// The chapter's HD atlases from several packs, page by page: each page from the first pack that
+/// has it, so an earlier pack (a hand-made one) keeps its pages over a later one (the generated
+/// cache), which fills the rest. The chapter's scale is the first pack's that has any of its
+/// pages: a later pack's pages of another scale are left out (one pack's must agree).
+/// `None` when no pack replaces any of its pages.
+pub fn layered_hd_atlas(
+    packs: &[TexturePack],
+    chapter: &str,
+    atlas: &TextureAtlas,
+) -> Result<Option<HdAtlas>, PackError> {
+    let mut chosen: BTreeMap<usize, (usize, &TexturePack, &PageEntry)> = BTreeMap::new();
+    let mut scale = None;
+    for (k, pack) in packs.iter().enumerate() {
+        let entries = pack.entries_for(chapter, atlas);
+        let scale_of = |entry: &PageEntry| entry.scale.unwrap_or(pack.manifest.scale);
+        if let Some(first) = entries.values().next().map(|entry| scale_of(entry)) {
+            if entries.values().any(|entry| scale_of(entry) != first) {
+                return Err(PackError::MixedScales(chapter.to_owned()));
+            }
+            if *scale.get_or_insert(first) != first {
+                continue;
+            }
+        }
+        for (page, entry) in entries {
+            chosen.entry(page).or_insert((k, pack, entry));
+        }
+    }
+    let Some(scale) = scale.filter(|_| !chosen.is_empty()) else {
+        return Ok(None);
+    };
+    let page_size = atlas.image().width();
+    let hd = page_size * scale as usize;
+    let mut color = enlarge(atlas.image(), scale as usize);
+    let mut normal = RgbaImage::filled(color.width(), color.height(), FLAT_NORMAL);
+    let mut roughness = RgbaImage::filled(color.width(), color.height(), FULL_ROUGHNESS);
+    let count = atlas.page_count();
+    for (&page, &(_, pack, entry)) in &chosen {
+        if page >= count {
+            return Err(PackError::Page {
+                chapter: chapter.to_owned(),
+                page,
+                count,
+            });
+        }
+        for (file, target) in [
+            (&entry.color, &mut color),
+            (&entry.normal, &mut normal),
+            (&entry.roughness, &mut roughness),
+        ] {
+            if let Some(file) = file {
+                let picture = pack.picture(file, hd)?;
+                paste(target, &picture, page * hd);
+            }
+        }
+    }
+    Ok(Some(HdAtlas {
+        color,
+        normal,
+        roughness,
+        scale,
+        normals: chosen.values().any(|(_, _, entry)| entry.normal.is_some()),
+        replaced: chosen.into_keys().collect(),
+    }))
 }
 
 /// A fingerprint of page `page` of the game's `atlas`: FNV-1a (64 bits) of its RGBA texels, row
@@ -586,6 +644,48 @@ pub fn roughness_from_color(image: &RgbaImage) -> RgbaImage {
     out
 }
 
+/// Roughness guessed from the material a colour looks like, for richly detailed pages (AI
+/// retextures): bare metal (unsaturated) glossy, the more so the lighter it is; rust (orange to
+/// brown, saturated) fully rough; paint (other saturated colours) nearly matte; near black
+/// (grime, holes, the colour key) rough. Roughness in red, as packs store it.
+#[must_use]
+pub fn roughness_from_material(image: &RgbaImage) -> RgbaImage {
+    let smooth = |low: f32, high: f32, x: f32| {
+        let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let mut out = RgbaImage::filled(image.width(), image.height(), FULL_ROUGHNESS);
+    for y in 0..image.height() {
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            let texel = image.get(x, y);
+            let top = texel[0].max(texel[1]).max(texel[2]);
+            let [red, green, blue, _] = texel.map(|c| f32::from(c) / 255.0);
+            let high = red.max(green).max(blue);
+            let low = red.min(green).min(blue);
+            let saturation = if high > 0.0 { (high - low) / high } else { 0.0 };
+            let hue = if high - low < 1e-6 {
+                0.0
+            } else if top == texel[0] {
+                (60.0 * (green - blue) / (high - low)).rem_euclid(360.0)
+            } else if top == texel[1] {
+                60.0 * (blue - red) / (high - low) + 120.0
+            } else {
+                60.0 * (red - green) / (high - low) + 240.0
+            };
+            let luma = 0.299 * red + 0.587 * green + 0.114 * blue;
+            let metal = (1.0 - smooth(0.10, 0.32, saturation)) * smooth(0.08, 0.55, luma);
+            // Orange to brown, between red (0°) and yellow (50°).
+            let rusty = smooth(0.25, 0.45, saturation) * (1.0 - smooth(40.0, 55.0, hue));
+            let paint =
+                0.15 * smooth(0.25, 0.45, saturation) * (1.0 - rusty) * smooth(0.1, 0.5, luma);
+            let gloss = (0.9 * metal).max(paint) * smooth(0.04, 0.10, luma);
+            let rough = ((1.0 - gloss) * 255.0).round() as u8;
+            *pixel = [rough, rough, rough, 255];
+        }
+    }
+    out
+}
+
 impl HdAtlas {
     /// The one picture the relief shader reads (`open-pod-render`'s `HdTextures::relief`): the
     /// normal's x and y in red and green (its z follows), the height in blue, the gloss (1 −
@@ -617,7 +717,7 @@ fn paste(target: &mut RgbaImage, picture: &RgbaImage, top: usize) {
 
 /// The texture chapter of each of a track's atlases, in the order `TrackScene::from_track`
 /// builds them (`open-pod-mesh`): the route's, then one per decoration descriptor.
-fn track_chapters(
+pub(crate) fn track_chapters(
     track: &open_pod_formats::track::Track,
 ) -> impl Iterator<Item = (&str, &open_pod_formats::common::TextureChapter)> {
     let descriptors = track.environment.iter().flat_map(|env| &env.descriptors);
@@ -640,10 +740,18 @@ pub fn track_hd_atlases(
     pack: &TexturePack,
     track: &open_pod_formats::track::Track,
 ) -> Result<Vec<Option<(HdAtlas, bool)>>, PackError> {
+    layered_track_hd_atlases(std::slice::from_ref(pack), track)
+}
+
+/// [`track_hd_atlases`] from several packs, page by page as [`layered_hd_atlas`] takes them.
+pub fn layered_track_hd_atlases(
+    packs: &[TexturePack],
+    track: &open_pod_formats::track::Track,
+) -> Result<Vec<Option<(HdAtlas, bool)>>, PackError> {
     track_chapters(track)
         .map(|(name, chapter)| {
             let atlas = TextureAtlas::from_chapter(Some(chapter));
-            let hd = pack.hd_atlas(name, &atlas)?;
+            let hd = layered_hd_atlas(packs, name, &atlas)?;
             Ok(hd.map(|hd| {
                 let normals = hd.normals;
                 (hd, normals)
@@ -688,6 +796,8 @@ mod tests {
             pages,
             pictures: Vec::new(),
             glyph_pages: Vec::new(),
+            skies: Vec::new(),
+            panoramas: Vec::new(),
         }
     }
 
@@ -807,6 +917,60 @@ mod tests {
         let y = (uv.y * hd.color.height() as f32) as usize;
         assert_eq!(y / 8, 1);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A hand-made pack keeps its pages over the generated cache, which fills the others; a
+    /// later pack of another scale than the chapter's is left out.
+    #[test]
+    fn an_earlier_pack_keeps_its_pages_over_a_later_one() {
+        let (hand, generated) = (pack_dir("layer-hand"), pack_dir("layer-generated"));
+        write_png(
+            &hand.join("p1.png"),
+            &RgbaImage::filled(8, 8, [255, 0, 0, 255]),
+        )
+        .unwrap();
+        for page in 0..3 {
+            let picture = RgbaImage::filled(8, 8, [0, 0, 255, 255]);
+            write_png(&generated.join(format!("p{page}.png")), &picture).unwrap();
+        }
+        write_png(
+            &generated.join("big.png"),
+            &RgbaImage::filled(16, 16, [0; 4]),
+        )
+        .unwrap();
+        let atlas = TextureAtlas::from_chapter(Some(&chapter(4)));
+        let hand = TexturePack::new(&hand, manifest(2, vec![entry(1, Some("p1.png"), None)]));
+        let mut big = entry(3, Some("big.png"), None);
+        big.scale = Some(4);
+        let cache_entries = vec![
+            entry(0, Some("p0.png"), Some("p0.png")),
+            entry(1, Some("p1.png"), None),
+            entry(2, Some("p2.png"), None),
+        ];
+        let other = TexturePack::new(&generated, manifest(2, vec![big])).unwrap();
+        let generated = TexturePack::new(&generated, manifest(2, cache_entries));
+        let packs = [hand.unwrap(), generated.unwrap()];
+        let three = [packs[0].clone(), packs[1].clone(), other];
+        let hd = layered_hd_atlas(&three, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!(hd.replaced, vec![0, 1, 2]);
+        let hd = layered_hd_atlas(&packs, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!((hd.scale, hd.replaced.clone()), (2, vec![0, 1, 2]));
+        assert!(hd.normals);
+        assert_eq!(hd.color.get(0, 0), [0, 0, 255, 255]);
+        assert_eq!(hd.color.get(0, 8), [255, 0, 0, 255]);
+        assert_eq!(hd.color.get(0, 16), [0, 0, 255, 255]);
+        // Page 3 stays the game's, enlarged.
+        assert_eq!(hd.color.get(0, 24), atlas.image().get(0, 12));
+        // The cache alone, the other way round: its page 1.
+        let swapped = [packs[1].clone(), packs[0].clone()];
+        let hd = layered_hd_atlas(&swapped, "BELTANE", &atlas)
+            .unwrap()
+            .unwrap();
+        assert_eq!(hd.color.get(0, 8), [0, 0, 255, 255]);
     }
 
     #[test]
@@ -968,6 +1132,24 @@ mod tests {
         let rough = roughness_from_color(&image);
         assert!(rough.get(0, 0)[0] < 150, "{:?}", rough.get(0, 0));
         assert!(rough.get(1, 0)[0] > 240, "{:?}", rough.get(1, 0));
+    }
+
+    #[test]
+    fn by_material_steel_shines_rust_and_paint_stay_matte() {
+        // light steel, rust, teal paint, near black
+        let mut image = RgbaImage::filled(4, 1, [170, 175, 180, 255]);
+        image.row_mut(0)[1] = [150, 70, 30, 255];
+        image.row_mut(0)[2] = [30, 140, 130, 255];
+        image.row_mut(0)[3] = [12, 12, 12, 255];
+        let rough = roughness_from_material(&image);
+        let [steel, rust, paint, black] = [0, 1, 2, 3].map(|x| rough.get(x, 0)[0]);
+        assert!(steel < 90, "steel {steel}");
+        assert!(rust > 250, "rust {rust}");
+        assert!((200..250).contains(&paint), "paint {paint}");
+        assert!(black > 250, "black {black}");
+        // darker steel is less glossy than lighter steel
+        let dark = roughness_from_material(&RgbaImage::filled(1, 1, [70, 72, 75, 255]));
+        assert!(dark.get(0, 0)[0] > steel, "{:?}", dark.get(0, 0));
     }
 
     #[test]

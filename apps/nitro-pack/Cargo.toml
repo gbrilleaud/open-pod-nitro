@@ -11,12 +11,14 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 env_logger.workspace = true
+glam.workspace = true
 log.workspace = true
 open-pod-data.workspace = true
 open-pod-formats.workspace = true
 open-pod-math.workspace = true
 open-pod-mesh.workspace = true
 open-pod-nitro.workspace = true
+serde.workspace = true
 toml.workspace = true
 
 [lints]

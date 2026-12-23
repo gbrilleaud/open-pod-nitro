@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The catch-up nitro (`ROADMAP-NITRO.md` §2): a solo race starts with an empty gauge; once the
 //! car's damage passes a threshold the gauge fills at the simulation's pace; a full gauge, on the
-//! nitro key, adds a share of engine torque for a short while and empties.
+//! nitro key, kicks the car forward, then adds a share of engine torque and a push of its own for
+//! a short while, and empties.
 //!
 //! Everything advances once per physics tick, in integers, so a race with the same inputs runs
-//! the same. The physics only sees [`Car::drive_boost`](open_pod_physics::Car), set from
-//! [`CatchUpBoost::step`] before the car's tick.
+//! the same. The physics only sees the car's `drive_boost`, `thrust_boost` and `kick_boost`, set
+//! from [`CatchUpBoost::step`]'s [`Push`] before the car's tick.
 
 use open_pod_math::Fixed;
+use open_pod_physics::Car;
 use open_pod_physics::damage::{Damage, DamageMode, PIECE_HIT_POINTS, WRECKED, ZONES};
 
 use crate::config::BoostTuning;
@@ -51,6 +53,32 @@ pub struct Gauge {
     pub boosting: bool,
 }
 
+/// What the nitro does to the car on one tick.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Push {
+    /// The share of the engine's forward drive added (`Car::drive_boost`).
+    pub drive: Fixed,
+    /// The push along the nose, m/s² (`Car::thrust_boost`).
+    pub thrust: Fixed,
+    /// Speed added along the nose, m/s, on the tick the nitro fires (`Car::kick_boost`).
+    pub kick: Fixed,
+}
+
+impl Push {
+    /// Whether the nitro runs.
+    #[must_use]
+    pub fn boosting(&self) -> bool {
+        self.drive > Fixed::ZERO || self.thrust > Fixed::ZERO || self.kick > Fixed::ZERO
+    }
+
+    /// Hands the push to the car's physics for its next tick.
+    pub fn apply(self, car: &mut Car) {
+        car.drive_boost = self.drive;
+        car.thrust_boost = self.thrust;
+        car.kick_boost = self.kick;
+    }
+}
+
 /// One car's catch-up nitro.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatchUpBoost {
@@ -64,6 +92,10 @@ pub struct CatchUpBoost {
     left: u32,
     /// The drive share a boost adds.
     gain: Fixed,
+    /// The push a boost adds, m/s².
+    thrust: Fixed,
+    /// The speed the boost adds as it fires, m/s.
+    kick: Fixed,
     /// Damage, in thousandths, from which the gauge fills.
     threshold: u32,
     /// The car races without damage: the gauge fills from the start, or never.
@@ -85,6 +117,8 @@ impl CatchUpBoost {
             burst: ticks(tuning.boost_seconds),
             left: 0,
             gain: Fixed::from_f32(tuning.torque_gain as f32),
+            thrust: Fixed::from_f32((tuning.thrust_kmh_per_s / KMH_PER_MS) as f32),
+            kick: Fixed::from_f32((tuning.kick_kmh / KMH_PER_MS) as f32),
             threshold: u32::from(tuning.damage_threshold) * 10,
             damage_off: mode == DamageMode::Off,
             off_charges: tuning.charge_without_damage,
@@ -98,13 +132,16 @@ impl CatchUpBoost {
     }
 
     /// One tick: `fire` is the nitro key pressed since the last tick, `damage` the car's damage
-    /// before it. Gives the drive share for this tick's [`Car::drive_boost`].
-    ///
-    /// [`Car::drive_boost`]: open_pod_physics::Car
-    pub fn step(&mut self, fire: bool, damage: &Damage) -> Fixed {
+    /// before it. Gives what the nitro does to the car on this tick.
+    pub fn step(&mut self, fire: bool, damage: &Damage) -> Push {
+        let running = Push {
+            drive: self.gain,
+            thrust: self.thrust,
+            kick: Fixed::ZERO,
+        };
         if self.left > 0 {
             self.left -= 1;
-            return self.gain;
+            return running;
         }
         if self.charge < self.full && self.charges(damage) {
             self.charge += 1;
@@ -112,9 +149,12 @@ impl CatchUpBoost {
         if fire && self.charge == self.full {
             self.charge = 0;
             self.left = self.burst.saturating_sub(1);
-            return self.gain;
+            return Push {
+                kick: self.kick,
+                ..running
+            };
         }
-        Fixed::ZERO
+        Push::default()
     }
 
     /// Whether the gauge fills with this damage.
@@ -205,7 +245,7 @@ mod tests {
         let mut boost = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Local);
         let intact = local();
         for _ in 0..2 * boost.ticks_to_full() {
-            assert_eq!(boost.step(true, &intact), Fixed::ZERO);
+            assert_eq!(boost.step(true, &intact), Push::default());
         }
         assert_eq!(boost.gauge(&intact), Gauge::default());
     }
@@ -217,23 +257,38 @@ mod tests {
         let full = boost.ticks_to_full();
         // Pressing early does nothing: the gauge must be full.
         for tick in 0..full - 1 {
-            assert_eq!(boost.step(true, &damage), Fixed::ZERO, "tick {tick}");
+            assert_eq!(boost.step(true, &damage), Push::default(), "tick {tick}");
         }
         assert!(!boost.gauge(&damage).ready);
-        assert_eq!(boost.step(false, &damage), Fixed::ZERO);
+        assert_eq!(boost.step(false, &damage), Push::default());
         assert!(boost.gauge(&damage).ready);
         assert_eq!(boost.gauge(&damage).fill, 1000);
 
         // The boost lasts its ticks, then the gauge starts again from empty.
         let burst = ticks(tuning().boost_seconds);
-        let gain = Fixed::from_f32(tuning().torque_gain as f32);
+        let running = Push {
+            drive: Fixed::from_f32(tuning().torque_gain as f32),
+            thrust: Fixed::from_f32((tuning().thrust_kmh_per_s / KMH_PER_MS) as f32),
+            kick: Fixed::ZERO,
+        };
+        let kick = Fixed::from_f32((tuning().kick_kmh / KMH_PER_MS) as f32);
         for tick in 0..burst {
-            assert_eq!(boost.step(tick == 0, &damage), gain, "boost tick {tick}");
+            // The kick comes once, as the nitro fires.
+            let expected = if tick == 0 {
+                Push { kick, ..running }
+            } else {
+                running
+            };
+            assert_eq!(
+                boost.step(tick == 0, &damage),
+                expected,
+                "boost tick {tick}"
+            );
             if tick + 1 < burst {
                 assert!(boost.gauge(&damage).boosting);
             }
         }
-        assert_eq!(boost.step(true, &damage), Fixed::ZERO);
+        assert_eq!(boost.step(true, &damage), Push::default());
         let gauge = boost.gauge(&damage);
         assert!(!gauge.boosting && !gauge.ready && gauge.charging);
         assert_eq!(gauge.fill, (1000 / full) as u16);

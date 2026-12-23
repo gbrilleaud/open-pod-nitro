@@ -10,7 +10,7 @@ use open_pod_hud::TextSize;
 use open_pod_menu::Split;
 use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
-use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_glow, repair_tint};
+use open_pod_mesh::light::{PLAIN_FACTOR, PLAIN_LIGHT, RenderProfile, repair_glow, repair_tint};
 use open_pod_mesh::{
     BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitPoint, PartKind,
     SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene, build_lit_mesh,
@@ -18,8 +18,8 @@ use open_pod_mesh::{
 };
 use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    CarLook, FlareView, GpuParticles, GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack,
-    LensFlare, Occluders, Viewport,
+    BloomLook, CarLook, FlareView, GpuBloom, GpuParticles, GpuScene, GpuSkidMarks, GpuSky,
+    GpuSmoke, GpuTrack, LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
 };
 use raylib::prelude::*;
 
@@ -58,6 +58,12 @@ pub(crate) struct Graphics<'a> {
     split: Split,
     /// The track animations' playback: per machine, out of the race's lockstep.
     animations: AnimationPlayer,
+    /// Open-Pod Nitro: the track's placed lights (`[lighting]`, `lights/<TRACK>.toml`).
+    placed: crate::nitro::PlacedLights,
+    /// Open-Pod Nitro: the glow of bright lights (`[bloom]`), and by view how far it has faded
+    /// in for a tunnel.
+    bloom: Option<GpuBloom>,
+    bloom_fade: Vec<f32>,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
     /// By human, their view's wrong-way sign.
@@ -94,6 +100,27 @@ struct SceneLight<'a> {
     view: glam::Vec3,
     /// The headlights burning, by racer.
     headlights: &'a [(usize, Headlight)],
+    /// Open-Pod Nitro: the track's placed lights, if they light the cars, and its sectors.
+    placed: &'a [PlacedLamp],
+    scene: &'a TrackScene,
+}
+
+/// Open-Pod Nitro: the light index the placed lights add at a point of a car standing in
+/// `sector`: those of the sectors seen from it, their colour taken as grey (a car's corner has
+/// one light index). The shader's measure 1 is the plain light.
+fn placed_on_car<'p>(
+    placed: &'p [PlacedLamp],
+    scene: &'p TrackScene,
+    sector: Option<usize>,
+) -> impl Fn(LitPoint) -> i32 + 'p {
+    let seen = move |s| sector.is_none_or(|c| scene.draws(c, s));
+    let near: Vec<&PlacedLamp> = placed.iter().filter(|l| l.shines_in(seen)).collect();
+    move |point: LitPoint| {
+        let light: glam::Vec3 = (near.iter())
+            .map(|lamp| lamp.light_at(point.position, point.normal))
+            .sum();
+        (light.element_sum() / 3.0 * PLAIN_LIGHT) as i32
+    }
 }
 
 impl<'a> CarGraphics<'a> {
@@ -147,6 +174,8 @@ impl<'a> CarGraphics<'a> {
             profile,
             view,
             headlights,
+            placed,
+            scene,
         } = *scene_light;
         let level = car.damage.pulse.level();
         let (glow, tint) = match (car.damage.repairing, profile) {
@@ -170,6 +199,7 @@ impl<'a> CarGraphics<'a> {
                 .filter(|(of, _)| racer_number(*of) != number);
             others.map(|(_, lamp)| lamp.index_at(at)).sum()
         };
+        let placed = placed_on_car(placed, scene, car.parts[1].sector);
         // Only the body pieces in their current state are drawn, so only they are lit.
         let shown = SceneOptions {
             body: Some(body),
@@ -186,7 +216,9 @@ impl<'a> CarGraphics<'a> {
                             .transform_vector3(corner.normal)
                             .normalize_or_zero(),
                     };
-                    lighting.index(mode, &sources, point, view) + lamps(point.position)
+                    lighting.index(mode, &sources, point, view)
+                        + lamps(point.position)
+                        + placed(point)
                 }),
             };
             self.scene.recolor(*kind, &lit.colors);
@@ -263,16 +295,21 @@ impl<'a> Graphics<'a> {
         thread: &RaylibThread,
         track: &Track,
         cars: Cars<'_, 'a>,
-        split: Split,
-        style: open_pod_menu::Style,
+        setup: &crate::RaceSetup,
         hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
+        let (split, style) = (setup.split, setup.style);
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
         // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
         let mut gpu_track = GpuTrack::upload_hd(rl, thread, &scene, profile, &hd.track)?;
         gpu_track.set_view(open_pod_render::TrackView::Game);
-        let sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        let mut sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
+        // Open-Pod Nitro: a pack's sky in place of the track's sky plane.
+        hd.use_sky(rl, thread, &setup.track, &mut sky);
+        // Open-Pod Nitro: the panorama in front of it, HD or smoothed.
+        let sky_style = look::sky_style(style);
+        hd.use_panorama(rl, thread, &setup.track, &scene.sky, sky_style, &mut sky);
         // The first car may be chromed: player 1's.
         let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()
@@ -315,7 +352,88 @@ impl<'a> Graphics<'a> {
             split,
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
+            placed: crate::nitro::PlacedLights::default(),
+            bloom: None,
+            bloom_fade: Vec::new(),
         })
+    }
+
+    /// Open-Pod Nitro: the glow of bright lights for this race, if `[bloom]` wants it (its
+    /// pictures cannot be made: none, logged).
+    pub(crate) fn set_bloom(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        look: Option<BloomLook>,
+    ) {
+        self.bloom = look.and_then(|look| {
+            GpuBloom::new(rl, thread, look)
+                .inspect_err(|error| log::warn!("Nitro: no bloom: {error}"))
+                .ok()
+        });
+    }
+
+    /// Open-Pod Nitro: the glow of bright lights over the views, under the HUD. A view's glow
+    /// fades in over [`BLOOM_FADE`] seconds as the car it watches enters a tunnel, out as it
+    /// leaves.
+    fn draw_bloom(
+        &mut self,
+        d: &mut RaylibDrawHandle<'_>,
+        thread: &RaylibThread,
+        session: &Session,
+        viewports: &[Viewport],
+        dt: f32,
+    ) {
+        /// Seconds the glow takes to come or go at a tunnel's ends.
+        const BLOOM_FADE: f32 = 0.6;
+        let Some(bloom) = &mut self.bloom else {
+            return;
+        };
+        self.bloom_fade.resize(session.views.len(), 0.0);
+        let step = (dt / BLOOM_FADE).clamp(0.0, 1.0);
+        for (fade, &human) in self.bloom_fade.iter_mut().zip(&session.views) {
+            let car = session.cars.get(session.watched(human));
+            let target = if car.is_some_and(|car| car.in_tunnel) {
+                1.0
+            } else {
+                0.0
+            };
+            *fade += (target - *fade).clamp(-step, step);
+        }
+        let fades = self.bloom_fade.iter().copied();
+        bloom.draw(d, thread, viewports.iter().copied().zip(fades));
+    }
+
+    /// Open-Pod Nitro: the track's placed lights; each view draws with the nearest of those its
+    /// sectors show, and the cars take them too if `[lighting]` wants; the track casts their
+    /// shadows if it wants and the build can (`nitro-gl43`).
+    pub(crate) fn set_placed_lamps(&mut self, placed: crate::nitro::PlacedLights) {
+        let wanted = placed.shadows && !placed.lamps.is_empty();
+        let traced = self.track.set_placed_shadows(&self.scene, wanted);
+        if wanted && !traced {
+            log::info!(
+                "Nitro: placed light shadows need OpenGL 4.3 or Vulkan ([render] opengl = \"4.3\" \
+                 or engine = \"vulkan\", with that program beside open-pod): none"
+            );
+        } else if traced {
+            log::info!("Nitro: placed light shadows on (ray-traced)");
+        }
+        self.placed = placed;
+    }
+
+    /// Relights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
+    /// placed lights nearest to its `eye` among those of the sectors drawn from `viewed`.
+    fn relight_track(&mut self, forward: glam::Vec3, eye: glam::Vec3, viewed: Option<usize>) {
+        /// How far from the eye a placed light still counts.
+        const PLACED_REACH: f32 = 150.0;
+        self.track.relight(&self.scene, forward);
+        if !self.placed.lamps.is_empty() {
+            let scene = &self.scene;
+            let seen = |s| viewed.is_none_or(|v| scene.draws(v, s));
+            let shown = self.placed.lamps.iter().filter(|lamp| lamp.shines_in(seen));
+            let near = nearest_placed_lamps(shown, eye, PLACED_REACH);
+            self.track.set_placed_lamps(&near);
+        }
     }
 
     /// Lights the cars for the newest tick, seen by `human`: the game does it per vertex as they
@@ -332,6 +450,12 @@ impl<'a> Graphics<'a> {
             lighting: &self.lighting,
             profile: self.profile,
             view: from_pod_f32(session.latest_view_forward(human)),
+            placed: if self.placed.cars {
+                &self.placed.lamps
+            } else {
+                &[]
+            },
+            scene: &self.scene,
         };
         for (human, graphics) in self.humans.iter_mut().enumerate() {
             graphics.light(
@@ -405,6 +529,8 @@ impl<'a> Graphics<'a> {
         dt
     }
 
+    // Open-Pod Nitro: one line over the limit with the bloom's call, kept in sequence here.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn draw(
         &mut self,
         rl: &mut RaylibHandle,
@@ -493,7 +619,7 @@ impl<'a> Graphics<'a> {
             // Cars and objects in this view's light (their highlight follows its camera).
             self.light_cars(session, human);
             let forward = from_pod_f32(session.latest_view_forward(human));
-            self.track.relight(&self.scene, forward);
+            self.relight_track(forward, shot.eye, self.viewed[k]);
             self.draw_view(
                 &mut d,
                 session,
@@ -517,6 +643,7 @@ impl<'a> Graphics<'a> {
                 seconds,
             );
         }
+        self.draw_bloom(&mut d, thread, session, &viewports, dt);
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
     }
@@ -626,6 +753,11 @@ impl<'a> Graphics<'a> {
             if let Some(nitro) = &session.nitro {
                 self.particles
                     .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
+            }
+            // Open-Pod Nitro: the sparks and debris of the hits and scrapes.
+            if let Some(impacts) = &session.impacts {
+                self.particles
+                    .draw(&mut d3, shot.camera, impacts.sprites(session.blend()));
             }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);

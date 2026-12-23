@@ -1,0 +1,24 @@
+[package]
+name = "open-pod-raylib-wgpu"
+description = "Open-Pod Nitro: the part of raylib-rs's API Open-Pod uses, on wgpu (Vulkan), winit and cpal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+arboard = { version = "3.6", default-features = false }
+bytemuck.workspace = true
+cpal = "0.18"
+glam.workspace = true
+log.workspace = true
+naga = { version = "31", features = ["glsl-in", "wgsl-in"] }
+png.workspace = true
+pollster.workspace = true
+thiserror.workspace = true
+winit.workspace = true
+wgpu = { workspace = true, features = ["naga-ir", "noop"] }
+
+[lints]
+workspace = true

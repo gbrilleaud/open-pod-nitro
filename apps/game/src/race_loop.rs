@@ -283,6 +283,8 @@ enum Stop {
 ///                                      ▲                  │ Ctrl+Y
 ///                                      └──────────────────┘
 /// ```
+// Open-Pod Nitro: one line over the limit for the placed lights (ray-tracing study prototype).
+#[allow(clippy::too_many_lines)]
 pub(crate) fn run_race(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
@@ -341,9 +343,12 @@ pub(crate) fn run_race(
         ghosts: &ghost_data,
         chrome: chrome.as_ref(),
     };
-    // Open-Pod Nitro: `nitro.toml`'s texture pack, if any.
-    let hd = crate::nitro::hd_pack(data, &track);
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup.split, setup.style, &hd)?;
+    // Open-Pod Nitro: `nitro.toml`'s texture pack and the HD textures the game makes.
+    let hd = crate::nitro::race_hd_pack(rl, thread, data, &track, &cars, &mut menus, &loading);
+    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup, &hd)?;
+    let lamps = crate::nitro::placed_lamps(data, &hd, &track, &track_entry.id);
+    graphics.set_placed_lamps(lamps);
+    graphics.set_bloom(rl, thread, crate::nitro::bloom_look(data));
     let lineup = Lineup {
         track: &track,
         sim_track,
@@ -546,7 +551,7 @@ impl RaceLoop {
         }
         self.hud.handle_keys(rl);
         if let Some(nitro) = &mut session.nitro {
-            nitro.poll(rl);
+            nitro.poll(rl, pads, &self.bindings);
         }
         let keys = input::view_keys(rl, setup.language);
         if alone && keys.watch_first {
@@ -747,11 +752,13 @@ fn new_session(
     );
     session.ghosts = ghosts::Ghosts::start(lineup.ghost_runs, setup, difficulty, lineup.damage);
     session.records = race_records(data, lineup.course, setup, lineup.track, &session)?;
-    // Open-Pod Nitro: the catch-up nitro in a solo single race; its times are not records.
+    // Open-Pod Nitro: the catch-up nitro in a one-player race or championship; its times are not records.
     session.nitro = crate::nitro::SoloNitro::for_race(data, setup, lineup.views, &session.cars[0]);
     if session.nitro.is_some() {
         session.records_locked = true;
     }
+    // Open-Pod Nitro: sparks and debris, every race (drawn only: records stand).
+    session.impacts = crate::impacts::RaceImpacts::for_race(data);
     if setup.mode == RaceMode::TestDrive {
         session.start_at_once();
     }
@@ -765,6 +772,10 @@ fn new_session(
         let sounds: Vec<_> = lineup.humans.iter().map(|car| car.sounds).collect();
         let places = TrackSounds::new(lineup.sim_track, session.start_sounds());
         session.audio = load_audio(data, places, lineup.track_id, &sounds, lineup.rivals);
+        // Open-Pod Nitro: its own sounds, beside the game's.
+        if let Some(audio) = &mut session.audio {
+            audio.nitro = crate::nitro_sounds::NitroSounds::for_race(data);
+        }
     }
     Ok((session, camera_views))
 }

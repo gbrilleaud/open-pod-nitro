@@ -238,12 +238,19 @@ impl Pads {
     /// The pads whose Back went down at the last poll: the race's next camera, of the pad's
     /// player.
     pub(crate) fn backs_pressed(&self) -> Vec<Pad> {
+        self.pads_pressed(PadButton::Back)
+    }
+
+    /// The pads whose `button` went down at the last poll; a trigger's press is its crossing of
+    /// half, as for the bindings.
+    pub(crate) fn pads_pressed(&self, button: PadButton) -> Vec<Pad> {
         let Some(gilrs) = &self.gilrs else {
             return Vec::new();
         };
+        let wanted = gilrs_button(button);
         self.pressed
             .iter()
-            .filter(|&&(_, button)| button == Button::Select)
+            .filter(|&&(_, pressed)| pressed == wanted)
             .filter_map(|&(id, _)| pad_of(gilrs, id))
             .collect()
     }

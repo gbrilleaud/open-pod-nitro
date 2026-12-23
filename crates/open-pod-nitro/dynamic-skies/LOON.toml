@@ -1,0 +1,64 @@
+# Open-Pod Nitro: LOON's dynamic sky (docs/nitro/dynamic-sky.md).
+# Derived by `nitro-pack dynamic-skies` from the colours of the track's sky in POD Gold:
+# numbers only, no picture of the game. Override any key in the save folder's
+# dynamic-skies/LOON.toml.
+
+panorama = false
+animation_speed = 1.0
+
+[gradient]
+zenith = "#010109"
+middle = "#02010c"
+horizon = "#010005"
+ground = "#000002"
+
+[sun]
+visible = false
+azimuth = 303.4
+elevation = 59.1
+color = "#dce4f0"
+size = 1.5
+glow = 0.4
+
+[[clouds]]
+coverage = 0.126
+density = 0.237
+scale = 0.375
+speed = 0.06
+wind = 340.0
+color = "#290c52"
+shade = "#0e0425"
+
+[[clouds]]
+coverage = 0.209
+density = 0.526
+scale = 0.834
+speed = 0.1
+wind = 315.0
+color = "#290c52"
+shade = "#0e0425"
+
+[haze]
+color = "#010005"
+amount = 0.35
+
+[stars]
+density = 0.6
+brightness = 1.0
+
+[events]
+kind = "none"
+every = 180.0
+chance = 0.5
+duration = 60.0
+intensity = 1.0
+color = "#6a1208"
+glow = "#ff6a1a"
+lightning = 10.0
+pulse = 4.0
+
+[creatures]
+count = 3
+color = "#000002"
+size = 0.6
+speed = 1.0
