@@ -9,10 +9,10 @@ use open_pod_math::{Fixed, FixedMat3, FixedVec3};
 use open_pod_mesh::{BodyDamage, CarPose, ShadowPose, WheelPose};
 use open_pod_physics::{
     Action, AiDriver, AiShared, AiTrack, CHASSIS, Camera, CameraEvent, CameraMode, Car,
-    CollisionWorld, Collisions, Controller, Difficulty, FrameClock, GraphPosition, Progress, Race,
-    RaceMessage, RaceView, Racer, RacerKind, RankView, Ranking, RunKind, START_PHASE, Script,
-    ScriptState, Scripting, Standing, TICK_DT, TrackObject, TrackObjects, TrackSound, Views,
-    WHEELS, collide_all,
+    CollisionWorld, Collisions, Controller, Difficulty, FrameClock, GraphPosition, HoodPlace,
+    Progress, Race, RaceMessage, RaceView, Racer, RacerKind, RankView, Ranking, RunKind,
+    START_PHASE, Script, ScriptState, Scripting, Standing, TICK_DT, TrackObject, TrackObjects,
+    TrackSound, Views, WHEELS, collide_all,
 };
 
 use crate::audio::RaceAudio;
@@ -253,6 +253,9 @@ pub(crate) struct Session {
     pub(crate) players: open_pod_hud::Players,
     /// Each car's camera ceiling from the track's events.
     ceilings: Vec<Option<Fixed>>,
+    /// Open-Pod Nitro: by racer, the hood camera's place on the car. Not in [`Car`]: the network
+    /// digest hashes that one whole.
+    pub(crate) hoods: Vec<HoodPlace>,
     /// The lone view's camera moved per tick by its keys, distance and height (Ctrl+F / V,
     /// Ctrl+G / B).
     nudge: (Fixed, Fixed),
@@ -323,6 +326,7 @@ impl Session {
             ghosts: Ghosts::default(),
             players: open_pod_hud::Players::One,
             ceilings: Vec::new(),
+            hoods: Vec::new(),
             nudge: (Fixed::ZERO, Fixed::ZERO),
             corrections: Vec::new(),
         };
@@ -658,6 +662,8 @@ impl Session {
             human.camera.nudge(self.nudge, self.ceilings[human.watched]);
         }
         for human in &mut self.humans {
+            let hood = self.hoods.get(human.watched).copied();
+            human.camera.set_hood(hood.unwrap_or_default());
             human
                 .camera
                 .update(&self.cars[human.watched], &self.world, TICK_DT);
@@ -1261,6 +1267,8 @@ impl Session {
                 continue;
             }
             let ceiling = self.ceilings.get(human.watched).copied().flatten();
+            let hood = self.hoods.get(human.watched).copied();
+            human.camera.set_hood(hood.unwrap_or_default());
             human.camera.set_mode(mode, ceiling);
             human.camera.whole_units();
             for _ in 0..SETTLE_STEPS {

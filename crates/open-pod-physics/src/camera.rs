@@ -2,7 +2,8 @@
 use open_pod_math::{Fixed, FixedVec3, exp2};
 
 use crate::camera_script::CameraEvent;
-use crate::car::Car;
+use crate::car::{CHASSIS, Car};
+use crate::hood::HoodPlace;
 use crate::world::{BOUNDS_MARGIN, CollisionWorld};
 
 /// Radius of the camera's collision sphere.
@@ -49,6 +50,9 @@ pub enum CameraMode {
     SplitNear,
     /// Mode 5: chase, far and higher; split screen.
     SplitFar,
+    /// Open-Pod Nitro: at the foot of the windscreen, the car's front in the picture
+    /// ([`HoodPlace`]).
+    Hood,
 }
 
 /// How many views the screen has: the camera keys cycle other modes.
@@ -74,7 +78,7 @@ impl CameraMode {
     #[must_use]
     pub const fn within(self, views: Views) -> Self {
         match (views, self) {
-            (_, Self::Bonnet)
+            (_, Self::Bonnet | Self::Hood)
             | (Views::Single, Self::ChaseFar | Self::ChaseNear)
             | (Views::Split, Self::SplitNear | Self::SplitFar) => self,
             _ => Self::first(views),
@@ -82,17 +86,25 @@ impl CameraMode {
     }
 
     /// The next mode on the view's key, F2 or Insert: single player 1 → 3 → 6, split screen 3 → 4 →
-    /// 5; a mode of the other cycle goes to the bonnet.
+    /// 5; a mode of the other cycle goes to the bonnet. Open-Pod Nitro: the hood comes after the
+    /// bonnet in both.
     #[must_use]
     pub const fn next(self, views: Views) -> Self {
         match (views, self) {
-            (Views::Single, Self::Bonnet) => Self::ChaseNear,
+            (_, Self::Bonnet) => Self::Hood,
+            (Views::Single, Self::Hood) => Self::ChaseNear,
             (Views::Single, Self::ChaseNear) => Self::ChaseFar,
-            (Views::Split, Self::Bonnet) => Self::SplitNear,
+            (Views::Split, Self::Hood) => Self::SplitNear,
             (Views::Split, Self::SplitNear) => Self::SplitFar,
             // 1 → 3, 5 → 3, and a mode of the other cycle.
             _ => Self::Bonnet,
         }
+    }
+
+    /// Whether the camera is fixed on the car: it follows no distance or height.
+    #[must_use]
+    pub const fn on_car(self) -> bool {
+        matches!(self, Self::Bonnet | Self::Hood)
     }
 }
 
@@ -123,6 +135,22 @@ pub fn rear_pose(car: &Car) -> CameraPose {
     }
 }
 
+/// Open-Pod Nitro: at `place` on the car as its body is drawn, half the box's height below the
+/// chassis point, looking ahead.
+fn hood_pose(car: &Car, place: HoodPlace) -> CameraPose {
+    let [x, y, z] = car.rot;
+    let at = place.0;
+    CameraPose {
+        pos: car.parts[CHASSIS].pos
+            + x.scale(at.x)
+            + y.scale(at.y)
+            + z.scale(at.z - car.half_height),
+        right: y,
+        up: z,
+        forward: x,
+    }
+}
+
 /// The race camera.
 #[derive(Clone, Debug)]
 pub struct Camera {
@@ -146,9 +174,11 @@ pub struct Camera {
     look_at: FixedVec3,
     /// Height and distance kept by a ceiling, for when it is lifted (view +0xCC, +0xD0).
     saved: (Fixed, Fixed),
+    /// Open-Pod Nitro: the hood camera's place on the viewed car.
+    hood: HoodPlace,
 }
 
-/// A chase mode's distance behind the car and height above it; the bonnet view has none.
+/// A chase mode's distance behind the car and height above it; the views on the car have none.
 const fn chase_place(mode: CameraMode) -> Option<(Fixed, Fixed)> {
     match mode {
         CameraMode::ChaseFar => Some((Fixed::from_raw(0x5_4CCB), Fixed::from_raw(0x3_199F))),
@@ -156,7 +186,7 @@ const fn chase_place(mode: CameraMode) -> Option<(Fixed, Fixed)> {
         CameraMode::SplitNear => Some((Fixed::from_raw(0x4_CCCE), Fixed::from_raw(0xCCCE))),
         // 9.0 is clamped to 7.0 by the update.
         CameraMode::SplitFar => Some((Fixed::from_raw(0x8_FFE8), Fixed::from_raw(0x1_333E))),
-        CameraMode::Bonnet => None,
+        CameraMode::Bonnet | CameraMode::Hood => None,
     }
 }
 
@@ -175,6 +205,7 @@ impl Camera {
             last_position: FixedVec3::ZERO,
             look_at: car.pos,
             saved: (Fixed::ZERO, Fixed::ZERO),
+            hood: HoodPlace::default(),
         };
         camera.set_mode(CameraMode::ChaseFar, None);
         let [x, y, z] = car.rot;
@@ -187,6 +218,11 @@ impl Camera {
         // The game clears the previous mode, so the first update runs as a transition.
         camera.previous = None;
         camera
+    }
+
+    /// Open-Pod Nitro: the hood camera's place on the car the next update follows.
+    pub fn set_hood(&mut self, place: HoodPlace) {
+        self.hood = place;
     }
 
     /// Changes the mode: the camera then glides over. Its height is capped at the viewed car's
@@ -279,7 +315,7 @@ impl Camera {
         } else {
             self.start.pos = self.pose.pos;
             self.look_at = match self.mode {
-                CameraMode::Bonnet => car.rot[0],
+                CameraMode::Bonnet | CameraMode::Hood => car.rot[0],
                 _ => target,
             };
             if !self.blending {
@@ -298,7 +334,12 @@ impl Camera {
             }
         }
 
-        if self.blending && self.mode == CameraMode::Bonnet {
+        if self.blending && self.mode.on_car() {
+            return;
+        }
+        // On the hood the camera is inside the car's own hull: pushing it out of a wall or a low
+        // roof would only take it off the car.
+        if self.mode == CameraMode::Hood {
             return;
         }
         self.collide(car, world, dt);
@@ -317,6 +358,7 @@ impl Camera {
                 self.pose.up = z;
                 self.pose.pos = target + z.scale(BONNET_UP) + x.scale(BONNET_BACK);
             }
+            CameraMode::Hood => self.pose = hood_pose(car, self.hood),
             _ => self.chase(car, target, dt),
         }
     }
@@ -461,40 +503,42 @@ fn nearby_sectors(world: &CollisionWorld, current: usize, centre: FixedVec3) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::CameraMode::{Bonnet, ChaseFar, ChaseNear, SplitFar, SplitNear};
+    use super::CameraMode::{Bonnet, ChaseFar, ChaseNear, Hood, SplitFar, SplitNear};
     use super::*;
 
     /// F2 and Insert cycle 1 → 3 → 6 alone, 3 → 4 → 5 in split screen; a mode of the other cycle
-    /// goes to the bonnet.
+    /// goes to the bonnet. The hood follows the bonnet in both.
     #[test]
     fn the_camera_keys_cycle_the_screens_modes() {
         let cycle = |views, from: CameraMode| {
             let mut modes = vec![from];
-            for _ in 0..3 {
+            for _ in 0..4 {
                 modes.push(modes[modes.len() - 1].next(views));
             }
             modes
         };
         assert_eq!(
             cycle(Views::Single, ChaseFar),
-            [ChaseFar, Bonnet, ChaseNear, ChaseFar]
+            [ChaseFar, Bonnet, Hood, ChaseNear, ChaseFar]
         );
         assert_eq!(
             cycle(Views::Split, SplitNear),
-            [SplitNear, SplitFar, Bonnet, SplitNear]
+            [SplitNear, SplitFar, Bonnet, Hood, SplitNear]
         );
         assert_eq!(ChaseNear.next(Views::Split), Bonnet);
         assert_eq!(SplitFar.next(Views::Single), Bonnet);
         assert_eq!(CameraMode::first(Views::Split), SplitNear);
     }
 
-    /// A kept mode of the other cycle starts the screen's own; the bonnet is in both.
+    /// A kept mode of the other cycle starts the screen's own; the bonnet and the hood are in both.
     #[test]
     fn a_kept_mode_of_the_other_cycle_starts_the_screens_own() {
         assert_eq!(SplitFar.within(Views::Single), ChaseFar);
         assert_eq!(ChaseNear.within(Views::Split), SplitNear);
         assert_eq!(ChaseNear.within(Views::Single), ChaseNear);
         assert_eq!(Bonnet.within(Views::Split), Bonnet);
+        assert_eq!(Hood.within(Views::Split), Hood);
+        assert_eq!(Hood.within(Views::Single), Hood);
     }
 
     fn chase() -> Camera {
@@ -509,6 +553,7 @@ mod tests {
             last_position: FixedVec3::ZERO,
             look_at: FixedVec3::ZERO,
             saved: (Fixed::ZERO, Fixed::ZERO),
+            hood: HoodPlace::default(),
         };
         camera.set_mode(ChaseFar, None);
         camera

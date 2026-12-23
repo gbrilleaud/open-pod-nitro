@@ -18,7 +18,7 @@ use open_pod_data::{AssetSource, DirSource, GameData};
 use open_pod_formats::hud::FontFile;
 use open_pod_formats::track::Track;
 use open_pod_hud::{Hud, Players, RaceState};
-use open_pod_input::{Action, Bindings, Key, Pad, PadButton, Player, Source};
+use open_pod_input::{Bindings, Key, Pad, PadButton};
 use open_pod_mesh::TextureAtlas;
 use open_pod_mesh::coords::from_pod_f32;
 use open_pod_nitro::hd_generate::{self, GenerateError, HdCache, Progress, RealEsrgan};
@@ -888,12 +888,7 @@ pub(crate) fn generation_screen(
 /// at debug level, on each press).
 fn pad_fires(button: PadButton, pressed: &[Pad], bindings: &Bindings) -> bool {
     pressed.iter().any(|&pad| {
-        let source = Source::PadButton { pad, button };
-        let drives = Player::ALL.into_iter().any(|player| {
-            Action::ALL
-                .into_iter()
-                .any(|action| bindings.source(player, action) == Some(source))
-        });
+        let drives = crate::input::pad_button_drives(pad, button, bindings);
         if drives {
             log::debug!("Nitro: pad {pad} {button:?} drives: no nitro from it");
         }
@@ -976,6 +971,11 @@ impl SoloNitro {
             boosting: false,
             fired: false,
         })
+    }
+
+    /// The pad button that fires it.
+    pub(crate) fn pad_button(&self) -> Option<PadButton> {
+        self.pad_button
     }
 
     /// Reads the nitro key and pad button this frame (`pads` polled); a press waits for the next
@@ -1080,6 +1080,8 @@ impl SoloNitro {
 
 #[cfg(test)]
 mod tests {
+    use open_pod_input::{Action, Player, Source};
+
     use super::*;
 
     const PAD: Pad = Pad {

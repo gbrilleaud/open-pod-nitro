@@ -56,6 +56,7 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   Tourner                Gauche, Droite  J, L
   Rapport +, -           A, Z            U, O
   Caméra suivante        F2              Inser
+  … à la manette         Y ou Back       Y ou Back (chacun la sienne)
   NITRO                  Espace          (pas de nitro en écran partagé)
   NITRO à la manette     B               (toute manette branchée)
 
@@ -75,8 +76,17 @@ Manette Xbox 360 : aucune commande de conduite n'est liée à la manette par
 défaut ; liez-les dans Options > Commandes (par exemple gâchettes RT / LT
 pour accélérer / freiner, stick gauche pour tourner, LB / RB pour les
 rapports). B est réservé au nitro : si vous le liez à une commande de
-conduite, il reste à la conduite et ne déclenche plus le nitro. Back change
-de caméra, Start met en pause.
+conduite, il reste à la conduite et ne déclenche plus le nitro. Y (ou Back)
+passe à la caméra suivante, Start met en pause. De même, Y lié à une commande
+de conduite, ou choisi pour le nitro (pad_button = "Y"), ne change plus de
+caméra ; Back le fait toujours.
+
+Les caméras, dans l'ordre : arrière haute, avant (sans la voiture), CAPOT,
+arrière basse. La vue capot est posée devant le pare-brise et montre l'avant
+de la carrosserie ; sa place est calculée pour chaque voiture. En écran
+partagé horizontal, chaque vue est moins haute : on n'y voit qu'une mince
+bande du capot. La dernière caméra utilisée est gardée pour la course
+suivante (SAVES\settings.toml, camera = "hood" pour le capot).
 
 
 --------------------------------------------------------------------------------

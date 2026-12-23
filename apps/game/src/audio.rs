@@ -2,7 +2,7 @@
 use open_pod_audio::{Command, Director, Listener, Music, Source, SourceId};
 use open_pod_formats::car::{CarSound, CarSounds};
 use open_pod_formats::sound::SoundBank;
-use open_pod_physics::{Action, Camera, CameraMode, Car, CarSoundEvent, TrackSound};
+use open_pod_physics::{Action, Camera, Car, CarSoundEvent, TrackSound};
 
 use crate::countdown::{self, Beat};
 use crate::track_audio::TrackSounds;
@@ -286,11 +286,11 @@ fn source(car: &Car) -> Source {
     }
 }
 
-/// From the camera, or the car itself on the bonnet, moving with the car. The game's "right" is the
+/// From the camera, or the car itself on the bonnet or the hood, moving with the car. The game's "right" is the
 /// car's Y, which points left, and a stereo flag that is on by default swaps the sides: the true
 /// right here comes to the same.
 fn listener(car: &Car, camera: &Camera) -> Listener {
-    let position = if camera.mode == CameraMode::Bonnet {
+    let position = if camera.mode.on_car() {
         car.pos
     } else {
         camera.pose.pos

@@ -45,7 +45,8 @@ pad_button = "B"              # bouton de manette du nitro, sur toute manette br
                               #   Xbox de controls.toml) : "A", "B", "X", "Y", "LB", "RB",
                               #   "LT", "RT", "LS", "RS" (sticks enfoncés), "Up", "Down",
                               #   "Left", "Right" (croix) ; "none" : pas de bouton. Pas "Back"
-                              #   ni "Start" (caméra, pause). Un bouton déjà lié à la conduite
+                              #   ni "Start" (caméra, pause). "Y" change aussi de caméra,
+                              #   sauf s'il est choisi ici. Un bouton déjà lié à la conduite
                               #   de cette manette (Options > Commandes) reste à la conduite.
 
 # Quand la jauge se remplit

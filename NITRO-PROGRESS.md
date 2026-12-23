@@ -512,3 +512,27 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Non testé : Linux, macOS, AMD, Intel, manette, presse-papiers, réseau, fantômes en course.
      Suite : essai de Guillaume, puis décision de fusion ; ensuite seulement, des effets propres
      à Vulkan.
+  20. vue capot et Y de la manette (23/12/2026, `claude/nitro-vue-capot-849965` sur `develop`
+     6162d8f, demande de Guillaume, non fusionnée, non poussée). `CameraMode::Hood`, après la vue
+     avant dans les deux cycles (seul : arrière haute, avant, capot, arrière basse ; écran partagé :
+     basse, haute, avant, capot) ; les autres vues ne changent pas. La place se calcule au départ
+     sur les modèles de chaque voiture (`crates/open-pod-physics/src/hood.rs`) : profil de la
+     carrosserie et des roues, recul depuis le nez jusqu'au pied d'un pare-brise raide ou jusqu'à
+     voir l'avant sur près d'un tiers de l'image, 30 cm au-dessus de la tôle (tous états de
+     dégâts). Aucun réglage par voiture. Caméra fixe sur la caisse, sans poussée hors des murs :
+     elle est dans le gabarit de la voiture. Dans cette vue seule, étincelles et débris s'effacent
+     tout près de l'œil (`impacts::faded_near`) : ils éblouissaient lors des frottements.
+     Y à la manette = caméra suivante, comme Back (qui le faisait déjà) : la manette d'un joueur ne
+     change que sa vue ; Y lié à la conduite ou choisi pour le nitro garde ce rôle.
+     Réglages : `camera = "hood"` (et `camera_split1`, `camera_split2`) dans `settings.toml` ; les
+     anciens fichiers se lisent. Un exe d'avant ce lot ne connaît pas `"hood"`.
+     Fusions à surveiller : `CameraMode` (nouvelle variante), `Session::hoods` (hors de `Car`, que
+     l'empreinte réseau hache en entier), `input::poll` (un argument), `Pads::backs_pressed` retiré.
+     Vu en jeu : les 59 modèles sur Beltane en OpenGL 3.3, SCORP et F1 en roulant (Beltane,
+     Skyrace : tunnels, virages penchés), écran partagé dans les deux sens, plusieurs voitures en
+     Vulkan. Planche : `pod-fork/nitro-captures/vue-capot/`.
+     Non essayé : Y et F2 en vrai (manette et clavier), donc aussi le glissement d'une vue à
+     l'autre ; tonneaux en course (l'orientation est couverte par un test) ; réseau.
+     Testé : fmt ; clippy `-D warnings` du workspace, de `nitro-gl43` et d'`open-pod-vulkan` ; 1 243
+     tests sans données, avec Gold 1 225 + les 18 échecs de la baseline.
+     Vue cockpit : plus tard, non commencée.
