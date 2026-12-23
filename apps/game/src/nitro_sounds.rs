@@ -12,7 +12,7 @@ use open_pod_audio::{
     Command, Listener, Sample, VoiceId, VoiceParams, gain_of, pan_of, rear_of, stereo_gains,
 };
 use open_pod_data::{AssetSource, GameData};
-use open_pod_nitro::sounds::{self, CRACKS, RATE};
+use open_pod_nitro::sounds::{self, CRACKS, RATE, TIERS};
 use open_pod_nitro::{Cue, Impact, ImpactSounds, SoundSettings};
 
 /// Voice ids of their own, far above the game director's, which counts up from 1.
@@ -65,23 +65,21 @@ impl NitroSounds {
             return None;
         }
         log::info!(
-            "Nitro: own sounds on, nitro {} impacts {}",
+            "Nitro: own sounds on, nitro {} impacts {} bass {}",
             settings.nitro,
-            settings.impacts
+            settings.impacts,
+            settings.bass
         );
         Some(Self {
             nos: sample(NITRO_RESOURCE, sounds::nos(), false, NOS_LEVEL),
-            cracks: (0..CRACKS)
+            // By variant, then tier: `variant * TIERS + tier`.
+            cracks: (0..CRACKS * TIERS)
                 .map(|k| {
-                    sample(
-                        NITRO_RESOURCE + 1 + k as u16,
-                        sounds::crack(k),
-                        false,
-                        CRACK_LEVEL,
-                    )
+                    let frames = sounds::crack(k / TIERS, k % TIERS, settings.bass);
+                    sample(NITRO_RESOURCE + 1 + k as u16, frames, false, CRACK_LEVEL)
                 })
                 .collect(),
-            grind: sample(NITRO_RESOURCE + 8, sounds::scrape(), true, GRIND_LEVEL),
+            grind: sample(NITRO_RESOURCE + 0x40, sounds::scrape(), true, GRIND_LEVEL),
             settings,
             impacts: ImpactSounds::new(),
             grinds: HashMap::new(),
@@ -127,12 +125,17 @@ impl NitroSounds {
                     loudness,
                     pitch,
                     variant,
+                    tier,
                 } => {
                     if level <= 0.0 {
                         continue;
                     }
-                    let sample = self.cracks[variant % self.cracks.len()].clone();
-                    let params = placed(&sample, at, listeners, loudness * level, pitch);
+                    let index = (variant % CRACKS) * TIERS + tier.min(TIERS - 1);
+                    let sample = self.cracks[index].clone();
+                    let mut params = placed(&sample, at, listeners, loudness * level, pitch);
+                    // Kept in front: the Dolby mix's rear is band-limited to 100-7000 Hz and
+                    // would take the boom away; a boom has no direction anyway.
+                    params.rear = 0.0;
                     let id = self.new_voice();
                     self.commands.push(Command::Start { id, sample, params });
                 }
@@ -217,6 +220,32 @@ mod tests {
             ..SoundSettings::default()
         };
         assert!(NitroSounds::with(off).is_none());
+    }
+
+    /// A hard hit plays the deep crack, a light one the short; behind the camera, its boom
+    /// stays out of the Dolby rear.
+    #[test]
+    fn harder_hits_play_deeper_cracks_kept_in_front() {
+        let mut sounds = NitroSounds::with(SoundSettings::default()).unwrap();
+        let listener = [Listener {
+            forward: [1.0, 0.0, 0.0],
+            right: [0.0, -1.0, 0.0],
+            ..Listener::default()
+        }];
+        let mut behind = contact(30.0, 0.0);
+        behind.at = [-20.0, 0.0, 0.0];
+        sounds.hear(&[(1, contact(2.0, 0.0)), (2, behind)], &listener);
+        let starts: Vec<(usize, f32)> = sounds
+            .drain()
+            .filter_map(|c| match c {
+                Command::Start { sample, params, .. } => Some((sample.frames.len(), params.rear)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(starts.len(), 2);
+        // The loudest first: the hard hit's, longer.
+        assert!(starts[0].0 > starts[1].0);
+        assert!(starts.iter().all(|&(_, rear)| rear == 0.0));
     }
 
     /// A hit starts a crack; a scrape starts one grind, moves it, then stops it.
