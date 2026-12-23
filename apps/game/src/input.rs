@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_data::{AssetSource, GameData, Language};
-use open_pod_input::{Bindings, Pad, Player};
+use open_pod_input::{Action, Bindings, Pad, PadButton, Player, Source};
 use open_pod_math::Fixed;
 use raylib::prelude::*;
 
@@ -72,21 +72,23 @@ pub(crate) fn view_keys(rl: &RaylibHandle, language: Language) -> ViewKeys {
 pub(crate) struct Controls {
     /// The car's controls.
     pub(crate) driving: Driving,
-    /// Next camera: the player's key, a pad's Back.
+    /// Next camera: the player's key, a pad's Back or Y.
     pub(crate) next_camera: bool,
     /// Back on the track.
     pub(crate) respawn: bool,
 }
 
-/// Reads the first `humans` players' bound keys and pads, and the race's own keys.
+/// Reads the first `humans` players' bound keys and pads, and the race's own keys. `nitro`: the
+/// pad button that fires the nitro in this race.
 pub(crate) fn poll(
     rl: &RaylibHandle,
     pads: &Pads,
     bindings: &Bindings,
     humans: usize,
+    nitro: Option<PadButton>,
 ) -> Vec<Controls> {
     let devices = Devices { rl, pads };
-    let backs = pads.backs_pressed();
+    let cameras = camera_pads(|button| pads.pads_pressed(button), bindings, nitro);
     Player::ALL
         .into_iter()
         .zip(CAMERA_KEYS.into_iter().zip(RESPAWN_KEYS))
@@ -99,18 +101,41 @@ pub(crate) fn poll(
                     presses: command.presses,
                     analog: command.analog,
                 },
-                next_camera: rl.is_key_pressed(camera) || backs_camera(player, &backs, bindings),
+                next_camera: rl.is_key_pressed(camera)
+                    || changes_camera(player, &cameras, bindings),
                 respawn: respawn.is_some_and(|key| rl.is_key_pressed(key)),
             }
         })
         .collect()
 }
 
-/// Whether Back on a pad changes a player's camera: a pad they drive with. Back on a pad
-/// nobody drives with is player 1's.
-fn backs_camera(player: Player, backs: &[Pad], bindings: &Bindings) -> bool {
-    backs
-        .iter()
+/// The pads that ask for the next camera this frame, from those a button went down on (`pressed`):
+/// Back, and Open-Pod Nitro's Y, unless it drives on that pad or fires the nitro.
+fn camera_pads(
+    pressed: impl Fn(PadButton) -> Vec<Pad>,
+    bindings: &Bindings,
+    nitro: Option<PadButton>,
+) -> Vec<Pad> {
+    let mut pads = pressed(PadButton::Back);
+    if nitro != Some(PadButton::Y) {
+        let ys = pressed(PadButton::Y).into_iter();
+        pads.extend(ys.filter(|&pad| !pad_button_drives(pad, PadButton::Y, bindings)));
+    }
+    pads
+}
+
+/// Open-Pod Nitro: whether a player bound a pad's button to a driving action.
+pub(crate) fn pad_button_drives(pad: Pad, button: PadButton, bindings: &Bindings) -> bool {
+    let source = Some(Source::PadButton { pad, button });
+    Player::ALL.into_iter().any(|player| {
+        (Action::ALL.into_iter()).any(|action| bindings.source(player, action) == source)
+    })
+}
+
+/// Whether one of these pads changes a player's camera: a pad they drive with. A pad nobody
+/// drives with is player 1's.
+fn changes_camera(player: Player, pads: &[Pad], bindings: &Bindings) -> bool {
+    pads.iter()
         .any(|&pad| bindings.player_of_pad(pad).unwrap_or(Player::One) == player)
 }
 
@@ -132,8 +157,6 @@ pub(crate) fn load_bindings<S: AssetSource>(data: &GameData<S>) -> Bindings {
 
 #[cfg(test)]
 mod tests {
-    use open_pod_input::{Action, PadButton, Source};
-
     use super::*;
 
     const PAD: Pad = Pad {
@@ -145,8 +168,9 @@ mod tests {
     #[test]
     fn a_pads_back_changes_its_players_camera() {
         let mut bindings = Bindings::default();
-        let cameras =
-            |bindings: &Bindings| Player::ALL.map(|player| backs_camera(player, &[PAD], bindings));
+        let cameras = |bindings: &Bindings| {
+            Player::ALL.map(|player| changes_camera(player, &[PAD], bindings))
+        };
         assert_eq!(cameras(&bindings), [true, false]);
 
         let button = PadButton::A;
@@ -157,7 +181,80 @@ mod tests {
         );
         assert_eq!(cameras(&bindings), [false, true]);
 
-        assert!(!backs_camera(Player::One, &[], &bindings));
+        assert!(!changes_camera(Player::One, &[], &bindings));
+    }
+
+    /// The camera changes of `player` over frames, each the buttons that went down in it.
+    fn changes(
+        player: Player,
+        frames: &[&[(Pad, PadButton)]],
+        bindings: &Bindings,
+        nitro: Option<PadButton>,
+    ) -> Vec<bool> {
+        (frames.iter())
+            .map(|frame| {
+                let pressed = |wanted| {
+                    (frame.iter().filter(|(_, button)| *button == wanted))
+                        .map(|&(pad, _)| pad)
+                        .collect()
+                };
+                changes_camera(player, &camera_pads(pressed, bindings, nitro), bindings)
+            })
+            .collect()
+    }
+
+    /// Y changes the camera once as it goes down, not again while held; Back still does.
+    #[test]
+    fn a_pads_y_changes_the_camera_once_a_press() {
+        let bindings = Bindings::default();
+        let nitro = Some(PadButton::B);
+        let down: &[(Pad, PadButton)] = &[(PAD, PadButton::Y)];
+        assert_eq!(
+            changes(Player::One, &[down, &[], &[], down], &bindings, nitro),
+            [true, false, false, true]
+        );
+        for (button, changed) in [(PadButton::Back, true), (PadButton::B, false)] {
+            let frame: &[(Pad, PadButton)] = &[(PAD, button)];
+            assert_eq!(
+                changes(Player::One, &[frame], &bindings, nitro),
+                [changed],
+                "{button:?}"
+            );
+        }
+    }
+
+    /// In split screen each pad changes its own player's camera.
+    #[test]
+    fn a_pads_y_changes_its_players_camera_only() {
+        let other = Pad { number: 2, ..PAD };
+        let mut bindings = Bindings::default();
+        for (player, pad) in [(Player::One, PAD), (Player::Two, other)] {
+            let button = PadButton::A;
+            bindings.bind(player, Action::Brake, Source::PadButton { pad, button });
+        }
+        let frames: [&[(Pad, PadButton)]; 2] = [&[(PAD, PadButton::Y)], &[(other, PadButton::Y)]];
+        assert_eq!(
+            changes(Player::One, &frames, &bindings, None),
+            [true, false]
+        );
+        assert_eq!(
+            changes(Player::Two, &frames, &bindings, None),
+            [false, true]
+        );
+    }
+
+    /// Y bound to drive, or set as the nitro's button, leaves the camera alone.
+    #[test]
+    fn a_y_with_another_use_keeps_it() {
+        let frames: [&[(Pad, PadButton)]; 1] = [&[(PAD, PadButton::Y)]];
+        let mut bindings = Bindings::default();
+        let nitro = Some(PadButton::Y);
+        assert_eq!(changes(Player::One, &frames, &bindings, nitro), [false]);
+
+        let button = PadButton::Y;
+        let source = Source::PadButton { pad: PAD, button };
+        bindings.bind(Player::One, Action::Brake, source);
+        assert_eq!(changes(Player::One, &frames, &bindings, None), [false]);
     }
 
     /// A key of a pair moves a step its way; both cancel.

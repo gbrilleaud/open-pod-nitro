@@ -18,6 +18,7 @@ mod forces;
 mod gearbox;
 mod ghost;
 mod graph;
+mod hood;
 mod input;
 mod nitro;
 mod objects;
@@ -52,6 +53,7 @@ pub use damage::{Collisions, Damage, DamageMode};
 pub use gearbox::Shift;
 pub use ghost::{FRAME_STEP, GhostError, GhostFrame, GhostRecorder, GhostReplay};
 pub use graph::{Graph, GraphPosition};
+pub use hood::HoodPlace;
 pub use input::{AnalogControls, Axis, Input};
 pub use objects::{NormalRef, Plane, Sphere, TrackObject, TrackObjects};
 pub use race::{

@@ -231,6 +231,12 @@ pub(crate) fn start_session_on(
     if run.kind == RunKind::Race {
         session.ranking = open_pod_physics::Ranking::on_grid(places);
     }
+    // Open-Pod Nitro: the hood camera's place on each car.
+    let cars = (humans.iter().map(|player| player.car)).chain(rivals.iter().map(|(_, car)| car));
+    session.hoods = cars
+        .take(session.cars.len())
+        .map(open_pod_physics::HoodPlace::of)
+        .collect();
     Ok(session)
 }
 

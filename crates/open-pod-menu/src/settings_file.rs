@@ -149,6 +149,8 @@ enum CameraFile {
     ChaseNear,
     SplitNear,
     SplitFar,
+    /// Open-Pod Nitro's.
+    Hood,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -406,7 +408,7 @@ file_enum!(
     Italian
 );
 file_enum!(
-    CameraFile, CameraMode, ChaseFar, Bonnet, ChaseNear, SplitNear, SplitFar
+    CameraFile, CameraMode, ChaseFar, Bonnet, ChaseNear, SplitNear, SplitFar, Hood
 );
 file_enum!(SplitFile, Split, Horizontal, Vertical);
 file_enum!(DifficultyFile, Difficulty, Easy, Normal, Hard);
@@ -532,6 +534,24 @@ mod tests {
         let mut expected = defaults();
         expected.graphics.vsync = VSync::Off;
         assert_eq!(read, expected);
+    }
+
+    /// The cameras kept by a game without the hood view are read, and the hood view is kept.
+    #[test]
+    fn cameras_of_before_the_hood_view_are_read() {
+        for (name, camera) in [
+            ("chase_far", CameraMode::ChaseFar),
+            ("bonnet", CameraMode::Bonnet),
+            ("chase_near", CameraMode::ChaseNear),
+            ("hood", CameraMode::Hood),
+        ] {
+            let text = format!("camera = \"{name}\"\ncamera_split1 = \"split_far\"\n");
+            let read = defaults().with_toml(&text).unwrap();
+            assert_eq!(read.camera, camera);
+            let split = [CameraMode::SplitFar, CameraMode::SplitNear];
+            assert_eq!(read.split_cameras, split);
+            assert_eq!(defaults().with_toml(&read.to_toml()).unwrap(), read);
+        }
     }
 
     #[test]

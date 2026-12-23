@@ -537,7 +537,8 @@ impl RaceLoop {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
         let pads = &mut *host.peripherals.pads;
         pads.poll();
-        let controls = input::poll(rl, pads, &self.bindings, session.views.len());
+        let nitro = (session.nitro.as_ref()).and_then(crate::nitro::SoloNitro::pad_button);
+        let controls = input::poll(rl, pads, &self.bindings, session.views.len(), nitro);
         let viewed = session.views.clone();
         let alone = self.net_race.is_none();
         for (controls, human) in controls.iter().zip(viewed) {

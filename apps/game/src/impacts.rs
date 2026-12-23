@@ -128,6 +128,21 @@ impl RaceImpacts {
     }
 }
 
+/// A spark or debris seen from the hood camera at `eye`: they fly right past it, and a burst
+/// against the lens would blind the player, so it fades out as it comes near.
+pub(crate) fn faded_near(sprite: ParticleSprite, eye: glam::Vec3) -> ParticleSprite {
+    /// Units from the eye where a sprite is gone, and from where it is whole.
+    const GONE: f32 = 1.5;
+    const WHOLE: f32 = 6.0;
+    let share = ((sprite.center.distance(eye) - GONE) / (WHOLE - GONE)).clamp(0.0, 1.0);
+    let [red, green, blue, alpha] = sprite.rgba;
+    let alpha = (f32::from(alpha) * share * share) as u8;
+    ParticleSprite {
+        rgba: [red, green, blue, alpha],
+        ..sprite
+    }
+}
+
 impl Drop for RaceImpacts {
     /// What the race threw, for tuning.
     fn drop(&mut self) {
@@ -154,5 +169,19 @@ mod tests {
         };
         assert!(RaceImpacts::with(&off).is_none());
         assert!(RaceImpacts::with(&ImpactSettings::default()).is_some());
+    }
+
+    /// From the hood, a spark against the lens is gone, a far one whole.
+    #[test]
+    fn sparks_fade_near_the_hood_camera() {
+        let at = |x: f32| ParticleSprite {
+            center: glam::Vec3::new(x, 0.0, 0.0),
+            size: 0.1,
+            rgba: [255, 200, 100, 200],
+            additive: true,
+        };
+        let alpha = |x: f32| faded_near(at(x), glam::Vec3::ZERO).rgba[3];
+        assert_eq!((alpha(1.0), alpha(6.0), alpha(50.0)), (0, 200, 200));
+        assert!(alpha(3.0) > 0 && alpha(3.0) < alpha(5.0));
     }
 }

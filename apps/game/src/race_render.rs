@@ -16,7 +16,7 @@ use open_pod_mesh::{
     SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene, build_lit_mesh,
     build_tinted_mesh, sign_frame, trail_mesh, trail_positions, trail_white,
 };
-use open_pod_physics::{AnimationPlayer, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
+use open_pod_physics::{AnimationPlayer, CameraMode, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
     BloomLook, CarLook, FlareView, GpuBloom, GpuParticles, GpuScene, GpuSkidMarks, GpuSky,
     GpuSmoke, GpuTrack, LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
@@ -756,8 +756,13 @@ impl<'a> Graphics<'a> {
             }
             // Open-Pod Nitro: the sparks and debris of the hits and scrapes.
             if let Some(impacts) = &session.impacts {
-                self.particles
-                    .draw(&mut d3, shot.camera, impacts.sprites(session.blend()));
+                let sprites = impacts.sprites(session.blend());
+                if shot.own_car == OwnCar::Shown && session.camera(human).mode == CameraMode::Hood {
+                    let sprites = sprites.map(|s| crate::impacts::faded_near(s, shot.eye));
+                    self.particles.draw(&mut d3, shot.camera, sprites);
+                } else {
+                    self.particles.draw(&mut d3, shot.camera, sprites);
+                }
             }
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);
