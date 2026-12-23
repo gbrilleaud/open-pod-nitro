@@ -586,3 +586,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Options avec un mp3 (code inchangé, testé) ; Linux et macOS.
      Testé : fmt ; clippy `-D warnings` du workspace, de `nitro-gl43` et d'`open-pod-vulkan` ; 1 258
      tests sans données, avec Gold 1 240 + les 18 échecs de la baseline.
+  24. nitro en écran partagé (23/12/2026, `feature/nitro-split-screen`, demande de Guillaume).
+     `SoloNitro` devient `PlayerNitro`, un par joueur à l'écran (`Session::nitros`) : jauge, flammes
+     et poussée de chacun. À deux, le bouton du nitro n'agit que pour le joueur qui conduit avec
+     cette manette ; une manette sans conduite est au joueur 1. `[boost] key_player2` (Entrée).
+     Records verrouillés, comme en solo. Réseau exclu : l'appui devrait voyager dans les entrées
+     synchronisées, donc changer le protocole.

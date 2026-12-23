@@ -537,7 +537,7 @@ impl RaceLoop {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
         let pads = &mut *host.peripherals.pads;
         pads.poll();
-        let nitro = (session.nitro.as_ref()).and_then(crate::nitro::SoloNitro::pad_button);
+        let nitro = (session.nitros.first()).and_then(crate::nitro::PlayerNitro::pad_button);
         let controls = input::poll(rl, pads, &self.bindings, session.views.len(), nitro);
         let viewed = session.views.clone();
         let alone = self.net_race.is_none();
@@ -551,7 +551,7 @@ impl RaceLoop {
             }
         }
         self.hud.handle_keys(rl);
-        if let Some(nitro) = &mut session.nitro {
+        for nitro in &mut session.nitros {
             nitro.poll(rl, pads, &self.bindings);
         }
         let keys = input::view_keys(rl, setup.language);
@@ -753,9 +753,11 @@ fn new_session(
     );
     session.ghosts = ghosts::Ghosts::start(lineup.ghost_runs, setup, difficulty, lineup.damage);
     session.records = race_records(data, lineup.course, setup, lineup.track, &session)?;
-    // Open-Pod Nitro: the catch-up nitro in a one-player race or championship; its times are not records.
-    session.nitro = crate::nitro::SoloNitro::for_race(data, setup, lineup.views, &session.cars[0]);
-    if session.nitro.is_some() {
+    // Open-Pod Nitro: the players' catch-up nitros in a race or championship; its times are not
+    // records.
+    let humans = lineup.humans.len();
+    session.nitros = crate::nitro::PlayerNitro::for_race(data, setup, &session.cars[..humans]);
+    if !session.nitros.is_empty() {
         session.records_locked = true;
     }
     // Open-Pod Nitro: sparks and debris, every race (drawn only: records stand).

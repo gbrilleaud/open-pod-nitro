@@ -750,7 +750,7 @@ impl<'a> Graphics<'a> {
                 smoke.draw(&mut d3);
             }
             // Open-Pod Nitro: the nitro's flame and smoke.
-            if let Some(nitro) = &session.nitro {
+            for nitro in &session.nitros {
                 self.particles
                     .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
             }

@@ -58,8 +58,8 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   Rapport +, -           A, Z            U, O
   Caméra suivante        F2              Inser
   … à la manette         Y ou Back       Y ou Back (chacun la sienne)
-  NITRO                  Espace          (pas de nitro en écran partagé)
-  NITRO à la manette     B               (toute manette branchée)
+  NITRO                  Espace          Entrée
+  NITRO à la manette     B               B (chacun la sienne)
 
   Échap / Start manette  pause
   Retour arrière         remettre la voiture sur la piste
@@ -70,8 +70,8 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   F1 (menus)             aide des touches
 
 Les touches se changent dans Options > Commandes ; celle du nitro dans
-SAVES\nitro.toml (section [boost], ligne key), et son bouton de manette
-ligne pad_button (par exemple pad_button = "Y" ; "none" pour aucun).
+SAVES\nitro.toml (section [boost], ligne key, et key_player2 pour le joueur 2),
+et son bouton de manette ligne pad_button, le même pour les deux (par exemple pad_button = "Y" ; "none" pour aucun).
 
 Manette Xbox 360 : aucune commande de conduite n'est liée à la manette par
 défaut ; liez-les dans Options > Commandes (par exemple gâchettes RT / LT
@@ -81,6 +81,24 @@ conduite, il reste à la conduite et ne déclenche plus le nitro. Y (ou Back)
 passe à la caméra suivante, Start met en pause. De même, Y lié à une commande
 de conduite, ou choisi pour le nitro (pad_button = "Y"), ne change plus de
 caméra ; Back le fait toujours.
+
+Régler les manettes à la main : fichier SAVES\controls.toml, une section par
+joueur. Fermez le jeu avant de le modifier (l'écran Commandes le réécrit).
+
+  [player1]
+  accelerate = { pad_button = { pad = "0000…0000#1", button = "RT" } }
+  brake      = { pad_button = { pad = "0000…0000#1", button = "LT" } }
+  turn_left  = { pad_axis = { pad = "0000…0000#1", axis = "Left stick X",
+                 direction = "negative" } }      (sur une seule ligne)
+
+  - pad : 32 chiffres (le modèle ; que des zéros pour une manette Xbox sous
+    Windows), puis #1 pour la 1re manette branchée, #2 pour la 2e.
+  - Actions : accelerate, brake, turn_left, turn_right, gear_up, gear_down.
+  - Boutons : A, B, X, Y, LB, RB, LT, RT, LS, RS, Up, Down, Left, Right.
+  - Axes : "Left stick X", "Left stick Y", "Right stick X", "Right stick Y" ;
+    direction "negative" (gauche, bas) ou "positive" (droite, haut).
+  - Au clavier : accelerate = { key = "Up" }
+  - Une seule commande par action. Supprimer le fichier remet le clavier.
 
 Les caméras, dans l'ordre : arrière haute, avant (sans la voiture), CAPOT,
 arrière basse. La vue capot est posée devant le pare-brise et montre l'avant
@@ -94,15 +112,16 @@ suivante (SAVES\settings.toml, camera = "hood" pour le capot).
  3. LE NITRO DE RATTRAPAGE
 --------------------------------------------------------------------------------
 
-En course simple et en championnat, à un joueur (pas en contre-la-montre,
-écran partagé ni réseau).
+En course simple et en championnat, à un joueur ou à deux en écran partagé
+(pas en contre-la-montre ni en réseau). À deux, chacun a sa jauge et son
+nitro.
 
   - La jauge est à droite de l'indicateur de dégâts (F6).
   - Elle se remplit une fois que la voiture a au moins 10 % de dégâts
     (dans une course sans dégâts : dès le départ).
   - Couleurs : grise = verrouillée, ambre = se remplit, cyan qui clignote =
     prête, blanche = nitro en cours.
-  - Jauge pleine : Espace, ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
+  - Jauge pleine : Espace (joueur 2 : Entrée), ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
     coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
     couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
     sortent de l'échappement, avec un « pfiiiuuuu » de bouteille de gaz
