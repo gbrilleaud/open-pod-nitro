@@ -138,7 +138,7 @@ mod tests {
     use crate::PbdfBuilder;
 
     fn sample() -> Vec<u8> {
-        PbdfBuilder::new(PbdfKey(0x0F7E), BlockSize::new(0x20).unwrap())
+        PbdfBuilder::new(PbdfKey(3966), BlockSize::new(32).unwrap())
             .section(vec![1, 2, 3, 4])
             .unused_section()
             .section((0u8..60).collect())
@@ -148,8 +148,8 @@ mod tests {
     #[test]
     fn detects_key_and_block_size() {
         let file = PbdfFile::decrypt(&sample()).unwrap();
-        assert_eq!(file.key(), PbdfKey(0x0F7E));
-        assert_eq!(file.block_size().get(), 0x20);
+        assert_eq!(file.key(), PbdfKey(3966));
+        assert_eq!(file.block_size().get(), 32);
         assert_eq!(file.section_count(), 3);
     }
 
@@ -174,13 +174,13 @@ mod tests {
         assert!(matches!(
             PbdfFile::decrypt_with(
                 &bytes[..bytes.len() - 4],
-                PbdfKey(0x0F7E),
-                BlockSize::new(0x20).unwrap()
+                PbdfKey(3966),
+                BlockSize::new(32).unwrap()
             ),
             Err(PbdfError::BadSize { .. })
         ));
         assert!(
-            PbdfFile::decrypt_with(&bytes, PbdfKey(0x1234), BlockSize::new(0x20).unwrap()).is_err()
+            PbdfFile::decrypt_with(&bytes, PbdfKey(4660), BlockSize::new(32).unwrap()).is_err()
         );
     }
 }

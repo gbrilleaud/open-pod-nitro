@@ -21,7 +21,7 @@ pub enum LightMode {
 
 /// A point on the car being lit, in world space (renderer axes).
 #[derive(Clone, Copy, Debug)]
-pub struct LitPoint {
+pub struct SurfacePoint {
     /// Position.
     pub position: Vec3,
     /// Unit normal.
@@ -73,6 +73,24 @@ impl CarLighting {
         }
     }
 
+    /// The ambient light index in the open.
+    #[must_use]
+    pub const fn ambient(&self) -> i32 {
+        self.ambient
+    }
+
+    /// The direction the light travels, unit length.
+    #[must_use]
+    pub const fn direction(&self) -> Vec3 {
+        self.direction
+    }
+
+    /// The light index in a tunnel without local lights.
+    #[must_use]
+    pub const fn tunnel_level(&self) -> i32 {
+        self.tunnel_level
+    }
+
     /// The local lights of `sector` to use at any point of a car there.
     #[must_use]
     pub fn sources(&self, sector: Option<usize>) -> Vec<LightSource> {
@@ -93,7 +111,7 @@ impl CarLighting {
         &self,
         mode: LightMode,
         sources: &[LightSource],
-        point: LitPoint,
+        point: SurfacePoint,
         view: Vec3,
     ) -> i32 {
         let local: i32 = sources.iter().map(|s| s.index_at(point.position)).sum();
@@ -128,8 +146,8 @@ mod tests {
         }
     }
 
-    fn up_at_origin() -> LitPoint {
-        LitPoint {
+    fn up_at_origin() -> SurfacePoint {
+        SurfacePoint {
             position: Vec3::ZERO,
             normal: Vec3::Y,
         }

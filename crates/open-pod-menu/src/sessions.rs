@@ -22,30 +22,24 @@ use open_pod_hud::{FontId, TextSize};
 use crate::edit::Ending;
 use crate::edit::{Edit, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, Flow, HIDDEN, SELECTABLE};
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{Part, SpriteDraw, TextDraw};
 
-/// The sessions screen.
-pub(crate) const SESSIONS: i32 = 54;
-
-const MJ_INIT_MENU54: u16 = 142;
-const MJ_JOIN_GAME: u16 = 143;
-const MJ_CREATE_GAME: u16 = 144;
-const MJ_EDIT_SESSION: u16 = 145;
-const MJ_SORTIE_SESSIONS: u16 = 187;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 5] = [
-    MJ_INIT_MENU54,
-    MJ_JOIN_GAME,
-    MJ_CREATE_GAME,
-    MJ_EDIT_SESSION,
-    MJ_SORTIE_SESSIONS,
+pub(crate) const FUNCTIONS: [Function; 5] = [
+    Function::InitSessions,
+    Function::JoinGame,
+    Function::CreateGame,
+    Function::EditSession,
+    Function::SessionsBack,
 ];
 
 /// Adds the key panel, hidden.
 pub(crate) fn install(front_end: &mut FrontEnd) {
-    let screen = front_end.menu_mut(SESSIONS);
+    let screen = front_end.menu_mut(MenuId::Sessions);
     let activate_sound = screen.options[0].activate_sound;
     let key = options::KEY as i16;
     screen.options.push(MenuOption {
@@ -63,9 +57,9 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
             left: key,
             right: key,
         },
-        activate: MJ_JOIN_GAME,
+        activate: Function::JoinGame.id(),
         repeats: false,
-        state: HIDDEN,
+        state: OptionState::Hidden,
         kind: OptionKind::Image { images: [-1; 3] },
     });
 }
@@ -89,16 +83,16 @@ mod options {
 const TEXT_FONT: FontId = FontId(2);
 const TEXT_WIDEST: &str = "XXXXXXXX";
 /// The boxes' middles: two columns, four rows; the buttons go along the rows.
-const TEXT_COLUMNS: [i32; 2] = [0xC6, 0x1F3];
-const TEXT_ROWS: [i32; 4] = [0xA8, 0xD7, 0x108, 0x137];
+const TEXT_COLUMNS: [i32; 2] = [198, 499];
+const TEXT_ROWS: [i32; 4] = [168, 215, 264, 311];
 /// A row without a session.
 const NO_SESSION: &str = ".....";
 /// Why the network is refused: font 2 at half size, centred between the last row and CREATE.
 const NOTICE_FONT: FontId = TEXT_FONT;
-const NOTICE_AT: (i32, i32) = (320, 0x15C);
+const NOTICE_AT: (i32, i32) = (320, 348);
 
 /// The key panel: over the rows and their buttons, drawn from the first row's box (its frame
-/// `PANEL_CORNER` pixels) in the screen's picture.
+/// `PANEL_CORNER` pixels) in the screen's image.
 const PANEL: Frame = Frame {
     top: 140,
     bottom: 336,
@@ -283,14 +277,14 @@ pub(crate) struct Net {
 }
 
 impl FrontEnd {
-    pub(crate) fn run_sessions(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_sessions(&mut self, function: Function) -> Option<Flow> {
         match function {
-            MJ_INIT_MENU54 => self.init_sessions(),
-            MJ_JOIN_GAME => self.join_session(),
-            MJ_CREATE_GAME => self.name_session(),
+            Function::InitSessions => self.init_sessions(),
+            Function::JoinGame => self.join_session(),
+            Function::CreateGame => self.name_session(),
             // The name box is off: CREATE asks for the name.
-            MJ_EDIT_SESSION => {}
-            MJ_SORTIE_SESSIONS => {
+            Function::EditSession => {}
+            Function::SessionsBack => {
                 self.net.notice = None;
                 self.leave_session();
                 self.back();
@@ -308,18 +302,18 @@ impl FrontEnd {
     /// The sessions heard: the first eight on the buttons, the others' disabled.
     pub fn set_sessions(&mut self, sessions: Vec<SessionRow>) {
         self.net.sessions = sessions;
-        if self.menu_id() == SESSIONS {
+        if self.menu_id() == MenuId::Sessions {
             self.show_sessions();
         }
     }
 
     /// The host took this machine, its humans on `slots`: the lobby, as a client.
     pub fn joined(&mut self, slots: Vec<u8>) {
-        if self.menu_id() == SESSIONS {
+        if self.menu_id() == MenuId::Sessions {
             self.net.notice = None;
             self.net.role = Role::Client;
             self.seat_here(slots);
-            self.enter(crate::lobby::LOBBY);
+            self.enter(MenuId::Lobby);
         }
     }
 
@@ -328,11 +322,11 @@ impl FrontEnd {
     pub fn refuse_network(&mut self, notice: NetNotice) {
         self.net.notice = Some(notice);
         self.net.role = Role::Alone;
-        if self.menu_id() != SESSIONS {
-            self.enter(SESSIONS);
+        if self.menu_id() != MenuId::Sessions {
+            self.enter(MenuId::Sessions);
         }
         if notice == NetNotice::No3dfxData {
-            self.set_state(options::CREATE, DISABLED);
+            self.set_state(options::CREATE, OptionState::Disabled);
         }
     }
 
@@ -357,14 +351,14 @@ impl FrontEnd {
     fn init_sessions(&mut self) {
         self.net.role = Role::Alone;
         self.net.sessions.clear();
-        self.set_state(options::CREATE, SELECTABLE);
-        self.set_state(options::NAME, DISABLED);
-        self.set_state(options::BACK, SELECTABLE);
+        self.set_state(options::CREATE, OptionState::Selectable);
+        self.set_state(options::NAME, OptionState::Disabled);
+        self.set_state(options::BACK, OptionState::Selectable);
         // Over the internet the panel stands for the rows.
         let (rows, panel) = if self.net.transport == Transport::Internet {
-            (HIDDEN, DISABLED)
+            (OptionState::Hidden, OptionState::Disabled)
         } else {
-            (DISABLED, HIDDEN)
+            (OptionState::Disabled, OptionState::Hidden)
         };
         for button in 0..options::BUTTONS {
             self.set_state(button, rows);
@@ -387,9 +381,9 @@ impl FrontEnd {
     fn show_sessions(&mut self) {
         if self.net.transport == Transport::Internet {
             let (state, ups) = if self.net.sessions.is_empty() {
-                (DISABLED, [options::CREATE, options::BACK])
+                (OptionState::Disabled, [options::CREATE, options::BACK])
             } else {
-                (SELECTABLE, [options::KEY; 2])
+                (OptionState::Selectable, [options::KEY; 2])
             };
             self.set_state(options::KEY, state);
             self.link_up(ups);
@@ -397,9 +391,9 @@ impl FrontEnd {
         }
         for button in 0..options::BUTTONS {
             let state = if button < self.net.sessions.len() {
-                SELECTABLE
+                OptionState::Selectable
             } else {
-                DISABLED
+                OptionState::Disabled
             };
             self.set_state(button, state);
         }
@@ -449,7 +443,7 @@ impl FrontEnd {
         // The roster seats the host's humans first.
         let slots = (0..self.humans() as u8).collect();
         self.seat_here(slots);
-        self.enter(crate::lobby::LOBBY);
+        self.enter(MenuId::Lobby);
     }
 
     pub(crate) fn leave_session(&mut self) {
@@ -458,8 +452,8 @@ impl FrontEnd {
     }
 
     /// Each row's session name in its box, or dots.
-    pub(crate) fn session_texts(&self, menu: i32) -> Vec<TextDraw> {
-        if menu != SESSIONS {
+    pub(crate) fn session_texts(&self, menu: MenuId) -> Vec<TextDraw> {
+        if menu != MenuId::Sessions {
             return Vec::new();
         }
         if self.net.transport == Transport::Internet {
@@ -491,8 +485,8 @@ impl FrontEnd {
     }
 
     /// The key panel, over the internet.
-    pub(crate) fn session_sprites(&self, menu: i32) -> Vec<SpriteDraw> {
-        if menu != SESSIONS || self.net.transport != Transport::Internet {
+    pub(crate) fn session_sprites(&self, menu: MenuId) -> Vec<SpriteDraw> {
+        if menu != MenuId::Sessions || self.net.transport != Transport::Internet {
             return Vec::new();
         }
         let background = self.menus[self.current].background;
@@ -563,8 +557,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::edit::EditKey;
     use crate::front_end::MenuInput;
-    use crate::handlers::HIDDEN;
     use crate::navigation::tests::{click, front_end, unreached};
+    use open_pod_formats::menu::OptionState;
 
     const MULTI_PLAYER: usize = 1;
     const NETWORK: usize = 3;
@@ -584,11 +578,11 @@ pub(crate) mod tests {
         assert_eq!((fe.poly[31], fe.poly[32]), (0, 1));
         click(&mut fe, INTERNET);
         assert_eq!(fe.transport(), Transport::None);
-        assert_eq!(fe.option(OK).state, DISABLED);
+        assert_eq!(fe.option(OK).state, OptionState::Disabled);
 
         click(&mut fe, INTERNET);
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), SESSIONS);
+        assert_eq!(fe.menu_id(), MenuId::Sessions);
         assert_eq!(fe.take_net_requests(), [NetRequest::Browse]);
     }
 
@@ -598,7 +592,7 @@ pub(crate) mod tests {
         click(&mut fe, MULTI_PLAYER);
         click(&mut fe, NETWORK);
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), SESSIONS);
+        assert_eq!(fe.menu_id(), MenuId::Sessions);
         Some(fe)
     }
 
@@ -624,25 +618,22 @@ pub(crate) mod tests {
             return;
         };
         assert_eq!(fe.take_net_requests(), [NetRequest::Browse]);
-        assert_eq!(fe.option(0).state, DISABLED);
+        assert_eq!(fe.option(0).state, OptionState::Disabled);
 
         fe.set_sessions(vec![row(1, "Sunday"), row(2, "POD")]);
-        assert_eq!(fe.option(1).state, SELECTABLE);
-        assert_eq!(fe.option(2).state, DISABLED);
-        let texts = fe.session_texts(SESSIONS);
+        assert_eq!(fe.option(1).state, OptionState::Selectable);
+        assert_eq!(fe.option(2).state, OptionState::Disabled);
+        let texts = fe.session_texts(MenuId::Sessions);
         assert_eq!(texts[1].text, "POD");
 
         click(&mut fe, 1);
         assert_eq!(fe.take_net_requests(), [NetRequest::Join(row(2, "").addr)]);
-        assert_eq!(fe.menu_id(), SESSIONS, "until the host answers");
+        assert_eq!(fe.menu_id(), MenuId::Sessions, "until the host answers");
         fe.joined(vec![1]);
-        assert_eq!(
-            (fe.menu_id(), fe.role()),
-            (crate::lobby::LOBBY, Role::Client)
-        );
+        assert_eq!((fe.menu_id(), fe.role()), (MenuId::Lobby, Role::Client));
     }
 
-    /// Every row's text in its box, in font 2, from where "XXXXXXXX" would stand centred; the rows
+    /// Every row's text in its box, from where `TEXT_WIDEST` would stand centred; the rows
     /// without a session dotted.
     #[test]
     fn session_names_stand_in_their_boxes() {
@@ -650,8 +641,9 @@ pub(crate) mod tests {
             return;
         };
         fe.set_sessions(vec![row(1, "Sunday"), row(2, "POD")]);
-        let texts = fe.session_texts(SESSIONS);
-        let (width, height) = (fe.fonts.get(FontId(2))).measure(b"XXXXXXXX", TextSize::Full);
+        let texts = fe.session_texts(MenuId::Sessions);
+        let (width, height) =
+            (fe.fonts.get(TEXT_FONT)).measure(TEXT_WIDEST.as_bytes(), TextSize::Full);
         let at: Vec<(i32, i32)> = texts.iter().map(|t| (t.x, t.y)).collect();
         let (left, right) = (198 - width / 2, 499 - width / 2);
         let rows = [168, 215, 264, 311].map(|y| y + height / 2);
@@ -670,7 +662,7 @@ pub(crate) mod tests {
         );
         let words: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(words[..3], ["Sunday", "POD", "....."]);
-        assert!(texts.iter().all(|t| t.font == FontId(2)));
+        assert!(texts.iter().all(|t| t.font == TEXT_FONT));
     }
 
     /// CREATE asks for a name; an empty one stays here, a name hosts the session.
@@ -682,12 +674,12 @@ pub(crate) mod tests {
         fe.take_net_requests();
         click(&mut fe, options::CREATE);
         type_text(&mut fe, "");
-        assert_eq!(fe.menu_id(), SESSIONS);
+        assert_eq!(fe.menu_id(), MenuId::Sessions);
 
         click(&mut fe, options::CREATE);
         type_text(&mut fe, "Sunday");
         assert_eq!(fe.take_net_requests(), [NetRequest::Host("Sunday".into())]);
-        assert_eq!((fe.menu_id(), fe.role()), (crate::lobby::LOBBY, Role::Host));
+        assert_eq!((fe.menu_id(), fe.role()), (MenuId::Lobby, Role::Host));
     }
 
     /// Without the 3dfx data no session is browsed, hosted or joined: back here from the
@@ -701,10 +693,10 @@ pub(crate) mod tests {
         type_text(&mut fe, "Sunday");
         fe.take_net_requests();
         fe.refuse_network(NetNotice::No3dfxData);
-        assert_eq!((fe.menu_id(), fe.role()), (SESSIONS, Role::Alone));
-        assert_eq!(fe.option(options::CREATE).state, DISABLED);
+        assert_eq!((fe.menu_id(), fe.role()), (MenuId::Sessions, Role::Alone));
+        assert_eq!(fe.option(options::CREATE).state, OptionState::Disabled);
 
-        let texts = fe.session_texts(SESSIONS);
+        let texts = fe.session_texts(MenuId::Sessions);
         let notice = texts.last().expect("the notice");
         assert_eq!(notice.text, words(Language::English).no_3dfx_data);
         assert_eq!(notice.size, TextSize::Half);
@@ -719,7 +711,7 @@ pub(crate) mod tests {
         assert!((notice.x + width / 2 - NOTICE_AT.0).abs() <= 1);
 
         click(&mut fe, options::BACK);
-        assert_eq!(fe.session_texts(SESSIONS).len(), options::BUTTONS);
+        assert_eq!(fe.session_texts(MenuId::Sessions).len(), options::BUTTONS);
 
         for language in Language::ALL {
             let words = words(language);
@@ -739,7 +731,7 @@ pub(crate) mod tests {
         click(&mut fe, MULTI_PLAYER);
         click(&mut fe, INTERNET);
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), SESSIONS);
+        assert_eq!(fe.menu_id(), MenuId::Sessions);
         fe.take_net_requests();
         Some(fe)
     }
@@ -752,7 +744,7 @@ pub(crate) mod tests {
     }
 
     fn texts(fe: &FrontEnd) -> Vec<String> {
-        fe.session_texts(SESSIONS)
+        fe.session_texts(MenuId::Sessions)
             .into_iter()
             .map(|t| t.text)
             .collect()
@@ -767,14 +759,14 @@ pub(crate) mod tests {
         };
         let words = words(Language::English);
         for button in 0..options::BUTTONS {
-            assert_eq!(fe.option(button).state, HIDDEN);
+            assert_eq!(fe.option(button).state, OptionState::Hidden);
         }
-        assert_eq!(fe.option(options::KEY).state, DISABLED);
+        assert_eq!(fe.option(options::KEY).state, OptionState::Disabled);
         let shown = texts(&fe);
         for text in [words.paste_key, words.or_create] {
             assert!(shown.contains(&text.to_owned()), "{text}");
         }
-        assert_eq!(fe.session_sprites(SESSIONS).len(), 9);
+        assert_eq!(fe.session_sprites(MenuId::Sessions).len(), 9);
         assert_eq!(
             up_from(&mut fe, options::CREATE),
             options::CREATE,
@@ -783,7 +775,7 @@ pub(crate) mod tests {
         assert_eq!(up_from(&mut fe, options::BACK), options::BACK);
 
         fe.set_sessions(vec![row(1, "abw4qx7z")]);
-        assert_eq!(fe.option(options::KEY).state, SELECTABLE);
+        assert_eq!(fe.option(options::KEY).state, OptionState::Selectable);
         let shown = texts(&fe);
         for text in [
             words.key_read,
@@ -806,8 +798,8 @@ pub(crate) mod tests {
         let Some(fe) = sessions() else {
             return;
         };
-        assert_eq!(fe.option(options::KEY).state, HIDDEN);
-        assert_eq!(fe.session_sprites(SESSIONS), []);
+        assert_eq!(fe.option(options::KEY).state, OptionState::Hidden);
+        assert_eq!(fe.session_sprites(MenuId::Sessions), []);
     }
 
     /// The panel's lines fit it in every language.
@@ -842,6 +834,6 @@ pub(crate) mod tests {
         fe.take_net_requests();
         click(&mut fe, options::BACK);
         assert_eq!(fe.take_net_requests(), [NetRequest::Leave]);
-        assert_eq!(fe.menu_id(), crate::multi_player::CONNECTION);
+        assert_eq!(fe.menu_id(), MenuId::Connection);
     }
 }

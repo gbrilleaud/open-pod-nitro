@@ -17,22 +17,20 @@ use open_pod_formats::common::Prism;
 use open_pod_math::{Fixed, FixedVec3, hypot};
 
 use crate::car::{CHASSIS, Car, WHEELS};
-use crate::damage::ZONES;
+use crate::damage::{ZONES, Zone, Zones};
 use crate::sound::CarSoundEvent;
 use crate::world::CollisionWorld;
 
 /// Pieces of the collision model: the six body pieces, then the four wheels.
 pub const PIECES: usize = ZONES + WHEELS;
-/// The body pieces' bits of a zone mask; the wheels' bits do not damage.
-pub(crate) const BODY: u16 = (1 << ZONES) - 1;
 /// Impulses above this play the hit.
-const LOUD_HIT: Fixed = Fixed::from_raw(0x2000);
+const LOUD_HIT: Fixed = Fixed::from_raw(8192);
 /// Bounds start here.
-const LOWEST: i32 = -0x7FFF_FFFF;
-const HIGHEST: i32 = 0x7FFF_FFFF;
+const LOWEST: i32 = -i32::MAX;
+const HIGHEST: i32 = i32::MAX;
 
 /// A car's collision model, from its intact meshes.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Hull {
     /// The box of all pieces.
     pub prism: Prism,
@@ -199,19 +197,22 @@ pub(crate) fn overlap(a: &Prism, pa: &Pose, b: &Prism, pb: &Pose) -> Option<Cont
     })
 }
 
-/// The pieces near the contact: bit `i` when piece `i`'s centre is closer to the point than the
-/// contact's size and the piece's `hypot` together.
-pub(crate) fn zones(hull: &Hull, pose: &Pose, contact: &Contact) -> u16 {
+/// The body zones near the contact; `None` when no piece is near, wheels included, which take no
+/// damage. A piece is near when its centre is closer to the point than the contact's size and the
+/// piece's `hypot` together. The body pieces come first, in [`Zone::ALL`]'s order.
+pub(crate) fn zones(hull: &Hull, pose: &Pose, contact: &Contact) -> Option<Zones> {
     let p = to_local(&pose.rot, contact.point - pose.pos);
-    (0..PIECES).fold(0, |mask, i| {
+    let near = |i: usize| {
         let piece = &hull.pieces[i];
         let d = p - pose.offsets[i] - piece.center;
-        if d.length() < contact.size + piece.length {
-            mask | 1 << i
-        } else {
-            mask
-        }
-    })
+        d.length() < contact.size + piece.length
+    };
+    let body = Zone::ALL
+        .into_iter()
+        .filter(|zone| near(zone.index()))
+        .fold(Zones::NONE, |zones, zone| zones | zone);
+    let wheel = (ZONES..PIECES).any(near);
+    (!body.is_empty() || wheel).then_some(body)
 }
 
 /// The impulse of two masses meeting along `n`: their closing speed times the reduced mass, over
@@ -289,20 +290,21 @@ pub fn collide(a: &mut Car, b: &mut Car, world: &CollisionWorld, dt: Fixed) -> F
     let Some(contact) = overlap(&a.hull.prism, &pa, &b.hull.prism, &pb) else {
         return Fixed::ZERO;
     };
-    let (zones_a, zones_b) = (zones(&a.hull, &pa, &contact), zones(&b.hull, &pb, &contact));
-    if zones_a == 0 || zones_b == 0 {
+    let (Some(zones_a), Some(zones_b)) =
+        (zones(&a.hull, &pa, &contact), zones(&b.hull, &pb, &contact))
+    else {
         return Fixed::ZERO;
-    }
+    };
     let n = contact.normal;
     let j = impulse(a.vel, a.chassis_mass, b.vel, b.chassis_mass, n, dt);
     let shift = n.scale(contact.depth.sar(1));
 
     b.push(&contact, n, j);
-    b.damage_hit((zones_b & BODY) as u8, j);
+    b.damage_hit(zones_b, j);
     b.move_by(shift, world);
 
     a.push(&contact, -n, j);
-    a.damage_hit((zones_a & BODY) as u8, j);
+    a.damage_hit(zones_a, j);
     a.move_by(-shift, world);
     j
 }

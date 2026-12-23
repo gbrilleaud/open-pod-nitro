@@ -15,8 +15,8 @@ use open_pod_math::Fixed;
 
 use crate::choice::{GhostChoice, GhostLine, OwnGhost};
 use crate::front_end::FrontEnd;
-use crate::handlers::{CHECKED, DISABLED, HIDDEN, SELECTABLE, SHOWN};
-use crate::time_attack::TIME_ATTACK;
+use crate::menu_id::MenuId;
+use open_pod_formats::menu::OptionState;
 
 /// A track's ranks.
 pub(crate) const RANKS: usize = 5;
@@ -40,13 +40,13 @@ pub(crate) mod options {
     pub(crate) const BEST_LAPS: [usize; super::RANKS] = [25, 26, 27, 28, 29];
 }
 
-/// The rank buttons' pictures, unchosen and chosen.
-const RANK_PICTURES: [([i32; 2], i32); RANKS] = [
-    ([0xC7, 0xC8], 0xC9),
-    ([0xCA, 0xCB], 0xCC),
-    ([0xCD, 0xCE], 0xCF),
-    ([0xD0, 0xD1], 0xD2),
-    ([0xD3, 0xD4], 0xD5),
+/// The rank buttons' images, unchosen and chosen.
+const RANK_IMAGES: [([i32; 2], i32); RANKS] = [
+    ([199, 200], 201),
+    ([202, 203], 204),
+    ([205, 206], 207),
+    ([208, 209], 210),
+    ([211, 212], 213),
 ];
 
 /// The ghost view.
@@ -152,7 +152,7 @@ impl FrontEnd {
                 let text = format!("{}{GAP}{}", list_time(line.total), line.name);
                 (text, list_time(line.best_lap))
             });
-            let menu = self.menu_mut(TIME_ATTACK);
+            let menu = self.menu_mut(MenuId::TimeAttack);
             menu.options[options::LINES[rank]].label.text = text;
             menu.options[options::BEST_LAPS[rank]].label.text = best;
             self.ghosts.present[rank] = line.is_some();
@@ -170,7 +170,7 @@ impl FrontEnd {
 
     /// An option of menu 18, whichever menu is shown.
     fn attack_option(&mut self, option: usize) -> &mut MenuOption {
-        &mut self.menu_mut(TIME_ATTACK).options[option]
+        &mut self.menu_mut(MenuId::TimeAttack).options[option]
     }
 
     /// The ghosts the run races.
@@ -190,7 +190,7 @@ impl FrontEnd {
     /// No ghosts: view, list and its buttons hidden.
     pub(crate) fn hide_ghosts(&mut self) {
         self.ghosts.view = GhostView::None;
-        let menu = self.menu_mut(TIME_ATTACK);
+        let menu = self.menu_mut(MenuId::TimeAttack);
         for option in [options::IMPORT, options::EXPORT]
             .into_iter()
             .chain(options::PLATES)
@@ -198,13 +198,13 @@ impl FrontEnd {
             .chain(options::LINES)
             .chain(options::BEST_LAPS)
         {
-            menu.options[option].state = HIDDEN;
+            menu.options[option].state = OptionState::Hidden;
         }
     }
 
     /// The ghost run chosen: the view button, and the own view at first.
     pub(crate) fn offer_ghosts(&mut self) {
-        self.attack_option(options::VIEW).state = CHECKED;
+        self.attack_option(options::VIEW).state = OptionState::Checked;
         if self.ghosts.view == GhostView::None {
             self.show_own_ghost();
         }
@@ -212,7 +212,7 @@ impl FrontEnd {
 
     /// Another run chosen: no view button, no ghosts.
     pub(crate) fn withdraw_ghosts(&mut self) {
-        self.attack_option(options::VIEW).state = HIDDEN;
+        self.attack_option(options::VIEW).state = OptionState::Hidden;
         self.hide_ghosts();
     }
 
@@ -228,14 +228,14 @@ impl FrontEnd {
     fn show_top_5(&mut self) {
         self.ghosts.view = GhostView::Top5;
         self.ghosts.wanted = Some(self.catalog.tracks[self.track].file.clone());
-        let menu = self.menu_mut(TIME_ATTACK);
+        let menu = self.menu_mut(MenuId::TimeAttack);
         for k in 0..RANKS {
-            menu.options[options::PLATES[k]].state = DISABLED;
-            menu.options[options::RANKS[k]].state = SELECTABLE;
-            menu.options[options::LINES[k]].state = SHOWN;
-            menu.options[options::BEST_LAPS[k]].state = SHOWN;
+            menu.options[options::PLATES[k]].state = OptionState::Disabled;
+            menu.options[options::RANKS[k]].state = OptionState::Selectable;
+            menu.options[options::LINES[k]].state = OptionState::Shown;
+            menu.options[options::BEST_LAPS[k]].state = OptionState::Shown;
         }
-        menu.options[options::IMPORT].state = CHECKED;
+        menu.options[options::IMPORT].state = OptionState::Checked;
         self.show_export();
         self.set_view_box();
     }
@@ -246,7 +246,11 @@ impl FrontEnd {
             return;
         }
         let any = (0..RANKS).any(|k| self.ghosts.chosen[k] && self.ghosts.present[k]);
-        self.attack_option(options::EXPORT).state = if any { CHECKED } else { HIDDEN };
+        self.attack_option(options::EXPORT).state = if any {
+            OptionState::Checked
+        } else {
+            OptionState::Hidden
+        };
     }
 
     fn set_view_box(&mut self) {
@@ -280,10 +284,10 @@ impl FrontEnd {
     fn choose_rank(&mut self, rank: usize, pick: Pick) {
         let chosen = pick == Pick::Chosen;
         self.ghosts.chosen[rank] = chosen;
-        let (raised, picked) = RANK_PICTURES[rank];
-        let pictures = if chosen { [picked; 2] } else { raised };
+        let (raised, picked) = RANK_IMAGES[rank];
+        let chosen_images = if chosen { [picked; 2] } else { raised };
         if let OptionKind::Image { images } = &mut self.attack_option(options::RANKS[rank]).kind {
-            images[1..].copy_from_slice(&pictures);
+            images[1..].copy_from_slice(&chosen_images);
         }
     }
 
@@ -343,7 +347,7 @@ impl FrontEnd {
         }
         self.ghosts.present = [false; RANKS];
         self.hide_ghosts();
-        self.attack_option(options::VIEW).state = HIDDEN;
+        self.attack_option(options::VIEW).state = OptionState::Hidden;
     }
 }
 

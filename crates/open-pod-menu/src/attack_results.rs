@@ -20,31 +20,31 @@ use crate::results::{AttackResult, Band, MEASURE, Page, ResultTexts, TITLE_LINE,
 use open_pod_frame::TextDraw;
 
 /// Page 0's title lines and their column.
-const THREE_LAPS_TITLE: i32 = 0x4A;
-const FREE_TITLE: i32 = 0x4C;
-const TITLE_COLUMN: i32 = 0xE1;
+const THREE_LAPS_TITLE: i32 = 74;
+const FREE_TITLE: i32 = 76;
+const TITLE_COLUMN: i32 = 225;
 /// The rows: sectors from 198, 40 apart; the lap times at 353; the total at 487, 410.
-const FIRST_ROW: i32 = 0xC6;
-const ROW_STEP: i32 = 0x28;
-const LAP_ROW: i32 = 0x161;
-const TOTAL_COLUMN: i32 = 0x1E7;
-const TOTAL_LINE: i32 = 0x1B3;
-const TOTAL_RAISE: i32 = 0x19;
+const FIRST_ROW: i32 = 198;
+const ROW_STEP: i32 = 40;
+const LAP_ROW: i32 = 353;
+const TOTAL_COLUMN: i32 = 487;
+const TOTAL_LINE: i32 = 435;
+const TOTAL_RAISE: i32 = 25;
 /// The laps' columns, their times centred 60 to the right.
-const LAP_COLUMNS: [i32; 3] = [0x96, 0x118, 0x19F];
-const COLUMN_SHIFT: i32 = 0x3C;
+const LAP_COLUMNS: [i32; 3] = [150, 280, 415];
+const COLUMN_SHIFT: i32 = 60;
 /// Free practice: the best lap's splits, the best sectors, their laps; the best lap.
-const FREE_SPLITS: i32 = 0x9C;
-const FREE_SECTORS: i32 = 0x127;
-const FREE_LAPS: i32 = 0x18B;
-const FREE_BEST_COLUMN: i32 = 0x9C + 0x37;
-const FREE_BEST_LINE: i32 = 0x163;
+const FREE_SPLITS: i32 = 156;
+const FREE_SECTORS: i32 = 295;
+const FREE_LAPS: i32 = 395;
+const FREE_BEST_COLUMN: i32 = 156 + 55;
+const FREE_BEST_LINE: i32 = 355;
 /// A lap number shows below 100.
 const MOST_LAP_SHOWN: usize = 100;
 /// The records page's columns: left from 50, centred 120 in; right from 300.
-const RECORDS_LEFT: i32 = 0x32;
-const RECORDS_RIGHT: i32 = RECORDS_LEFT + 0xFA;
-const RECORDS_CENTRE: i32 = 0x78;
+const RECORDS_LEFT: i32 = 50;
+const RECORDS_RIGHT: i32 = RECORDS_LEFT + 250;
+const RECORDS_CENTRE: i32 = 120;
 /// The sum of the best sectors stands 5 lower.
 const VIRTUAL_GAP: i32 = 5;
 /// Free practice keeps `00'12` of `00'12"34` when it has minutes.
@@ -223,24 +223,24 @@ pub(crate) fn three_laps(fonts: &HudFonts, track: &str, player: &str, run: &Atta
 /// The ghost page's columns: the player's and the ghost's times centred, the difference centred and
 /// the second one from the left, in the second font; its rows: the chosen lap and its sectors, the
 /// other two laps, the total.
-const PLAYER_COLUMN: i32 = 0x11E;
-const GHOST_COLUMN: i32 = 0x192;
-const DIFFERENCE_COLUMN: i32 = 0x208;
-const SECOND_DIFFERENCE_COLUMN: i32 = 0x20A;
+const PLAYER_COLUMN: i32 = 286;
+const GHOST_COLUMN: i32 = 402;
+const DIFFERENCE_COLUMN: i32 = 520;
+const SECOND_DIFFERENCE_COLUMN: i32 = 522;
 const DIFFERENCE_FONT: FontId = FontId(1);
-const PLAYER_LINE: i32 = 0x38;
-const LAP_ROWS: [i32; 3] = [0x5C, 0x11C, 0x144];
-/// The chosen lap's sectors: from `0x58`, `0x26` apart.
-const SECTOR_ROWS: i32 = 0x58;
-const SECTOR_STEP: i32 = 0x26;
-const TOTAL_ROW: i32 = 0x16A;
+const PLAYER_LINE: i32 = 56;
+const LAP_ROWS: [i32; 3] = [92, 284, 324];
+/// The chosen lap's sectors: from `88`, `38` apart.
+const SECTOR_ROWS: i32 = 88;
+const SECTOR_STEP: i32 = 38;
+const TOTAL_ROW: i32 = 362;
 /// The differences' lines against their row's: the lap's and its second, a sector's and its
 /// second, the total's.
 const LAP_DIFFERENCE_RISE: (i32, i32) = (8, -4);
-const SECTOR_DIFFERENCE_RISE: (i32, i32) = (0xC, 0);
+const SECTOR_DIFFERENCE_RISE: (i32, i32) = (12, 0);
 const TOTAL_DIFFERENCE_RISE: i32 = 4;
 
-/// The `LAP n` digits of the ghost page, pictures 3–5 of its screen, drawn over the background's in
+/// The `LAP n` digits of the ghost page, images 3–5 of its screen, drawn over the background's in
 /// the lap rows, the chosen lap's first. Places matched on the background.
 pub(crate) const LAP_DIGITS: [i32; 3] = [3, 4, 5];
 pub(crate) const LAP_DIGIT_PLACES: [(i32, i32); 3] = [(188, 73), (189, 271), (189, 308)];
@@ -290,7 +290,7 @@ impl Writer {
             .measure(MEASURE.as_bytes(), TextSize::Full)
             .0;
         let x = match anchor {
-            Anchor::Centre => x - ((text.len() as i32 * digit) as u32 >> 1) as i32,
+            Anchor::Centre => x - text.len() as i32 * digit / 2,
             Anchor::Left | Anchor::Right => x,
         };
         self.page.texts.push(TextDraw {
@@ -421,7 +421,7 @@ pub(crate) fn free(fonts: &HudFonts, track: &str, player: &str, run: &AttackResu
         if let Some(split) = best_lap.and_then(|lap| run.splits.get(lap)?.get(sector).copied()) {
             w.ranked_left(&short(split), (FREE_SPLITS, y), rank(split, &table));
         }
-        // The session's best of the sector and its lap (progress +0x5C, +0x6C).
+        // The session's best of the sector and its lap.
         let run_through: Vec<(usize, Fixed)> = run
             .splits
             .iter()
@@ -511,7 +511,7 @@ pub(crate) fn records(
     w.label(&texts.virtual_lap[1], right, bottom + h);
     w.centred_at(&time::finished(sum), right, bottom + 2 * h + VIRTUAL_GAP);
 
-    if run.kind == open_pod_physics::RunKind::TimeAttack {
+    if run.kind == open_pod_options::RunKind::TimeAttack {
         w.label(&texts.best_total, left, bottom);
         if let Some(best) = run.records.totals.first() {
             let line = format!("{} {}", time::finished(best.total), best.name);

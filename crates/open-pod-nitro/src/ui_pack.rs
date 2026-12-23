@@ -36,7 +36,7 @@
 use std::path::{Path, PathBuf};
 
 use open_pod_formats::hud::FontFile;
-use open_pod_formats::picture::Picture;
+use open_pod_formats::image::MenuImage;
 use open_pod_mesh::RgbaImage;
 use serde::{Deserialize, Serialize};
 
@@ -86,7 +86,7 @@ pub struct GlyphPageEntry {
 /// A fingerprint of a menu picture: FNV-1a (64 bits) of its width, height (32-bit little
 /// endian) and RGB pixels, in 16 hex digits.
 #[must_use]
-pub fn picture_hash(picture: &Picture) -> String {
+pub fn picture_hash(picture: &MenuImage) -> String {
     let mut hash = Fnv::new();
     for side in [picture.width, picture.height] {
         hash.write(&u32::try_from(side).unwrap_or(u32::MAX).to_le_bytes());
@@ -116,7 +116,7 @@ impl TexturePack {
 
     /// The pack's picture for a menu picture, opaque, a whole number of times its size; none if
     /// the pack has none.
-    pub fn hd_picture(&self, picture: &Picture) -> Result<Option<RgbaImage>, PackError> {
+    pub fn hd_picture(&self, picture: &MenuImage) -> Result<Option<RgbaImage>, PackError> {
         let manifest = self.manifest();
         if manifest.pictures.is_empty() {
             return Ok(None);
@@ -488,8 +488,8 @@ mod tests {
     use super::*;
     use crate::texture_pack::Manifest;
 
-    fn picture(value: u8) -> Picture {
-        Picture {
+    fn picture(value: u8) -> MenuImage {
+        MenuImage {
             id: 1,
             width: 2,
             height: 1,

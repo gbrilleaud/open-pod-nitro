@@ -155,7 +155,7 @@ pub(crate) struct Field<'f> {
     pub(crate) places: &'f [usize],
 }
 
-/// The race with each racer on its grid slot. `humans` is not empty.
+/// The race with each racer on its grid slot; without humans, the demo's.
 pub(crate) fn start_session_on(
     track: &Track,
     field: Field<'_>,
@@ -169,7 +169,8 @@ pub(crate) fn start_session_on(
         places,
     } = field;
     let top_speed = difficulty.top_speed_for(run.kind);
-    let mut session: Option<Session> = None;
+    let world = CollisionWorld::from_track(track, difficulty);
+    let mut session = Session::without_humans(world, StartMode::Countdown);
     for (i, &player) in humans.iter().enumerate() {
         let car = player_car(player, top_speed, damage);
         let grid = track
@@ -177,22 +178,11 @@ pub(crate) fn start_session_on(
             .grid
             .get(places[i])
             .context("track has no grid slot for a player")?;
-        match &mut session {
-            None => {
-                session = Some(Session::new(
-                    car,
-                    CollisionWorld::from_track(track, difficulty),
-                    grid.position,
-                    grid.forward,
-                    StartMode::Countdown,
-                ));
-            }
-            Some(session) => session.add_human(car, grid.position, grid.forward),
-        }
+        session.add_human(car, grid.position, grid.forward);
     }
-    let mut session = session.context("no player")?;
+    let race = Race::new(track, run.laps, run.kind);
     for human in &mut session.humans {
-        human.race = Race::new(track, run.laps, run.kind);
+        human.race.clone_from(&race);
     }
     // Time Attack has no countdown.
     if run.kind != RunKind::Race {
@@ -211,7 +201,7 @@ pub(crate) fn start_session_on(
             .iter()
             .map(|(competitor, car)| {
                 let settings = match run.play {
-                    Play::Alone => difficulty.computer_settings(),
+                    Play::Alone => open_pod_physics::computer_settings(difficulty),
                     Play::Network => open_pod_physics::NETWORK_COMPUTER_SETTINGS,
                 };
                 (race_car(car, &settings, difficulty, damage), *competitor)
@@ -225,7 +215,9 @@ pub(crate) fn start_session_on(
             difficulty,
             entries,
             slots,
+            race.as_ref(),
         );
+        session.trail_rivals((rivals.iter()).map(|(_, car)| wheel_half_widths(&car.models)));
     }
     // The start ranks are the slots; Time Attack's one racer has rank 1.
     if run.kind == RunKind::Race {
@@ -257,9 +249,8 @@ pub(crate) fn load_audio(
         }
     };
     let track_bank: Option<SoundBank> = data.load_sound_bank(track_id).ok();
-    let (&first, others) = sounds.split_first()?;
-    let mut audio = RaceAudio::new(&fixed, track_bank.as_ref(), first, places);
-    for &sounds in others {
+    let mut audio = RaceAudio::new(&fixed, track_bank.as_ref(), places);
+    for &sounds in sounds {
         audio.add_human(sounds);
     }
     for (_, car) in rivals {
@@ -274,6 +265,30 @@ pub(crate) fn load_audio(
 pub(crate) fn simulation_style(setup: &RaceSetup) -> Option<open_pod_menu::Style> {
     let voodoo = open_pod_menu::Style::Voodoo;
     (setup.network.is_some() && setup.style != voodoo).then_some(voodoo)
+}
+
+/// The track `id` in `style`, raced in `direction`: mirrored only if it has a reverse block.
+pub(crate) fn load_course(
+    data: &GameData<DirSource>,
+    id: &str,
+    direction: TrackDirection,
+    style: open_pod_menu::Style,
+) -> Result<(open_pod_data::TrackEntry, TrackDirection, Track)> {
+    let track_entry = data
+        .tracks(look::variant(style))?
+        .into_iter()
+        .find(|t| t.id.eq_ignore_ascii_case(id))
+        .with_context(|| format!("track {id} not found"))?;
+    let mut track = look::load_track(data, style, &track_entry)?;
+    // A mirrored track races its reverse block; one without races as built.
+    let direction = match (direction, track.reverse.take()) {
+        (TrackDirection::Mirrored, Some(reverse)) => {
+            track.forward = reverse;
+            TrackDirection::Mirrored
+        }
+        _ => TrackDirection::Forward,
+    };
+    Ok((track_entry, direction, track))
 }
 
 /// What a race loads: the track, the humans' cars, the ghosts'.
@@ -298,20 +313,8 @@ impl RaceAssets {
         style: open_pod_menu::Style,
     ) -> Result<Self> {
         let variant = look::variant(style);
-        let track_entry = data
-            .tracks(variant)?
-            .into_iter()
-            .find(|t| t.id.eq_ignore_ascii_case(&setup.track))
-            .with_context(|| format!("track {} not found", setup.track))?;
-        let mut track = look::load_track(data, style, &track_entry)?;
-        // A mirrored track races its reverse block; one without races as built.
-        let direction = match (setup.direction, track.reverse.take()) {
-            (TrackDirection::Mirrored, Some(reverse)) => {
-                track.forward = reverse;
-                TrackDirection::Mirrored
-            }
-            _ => TrackDirection::Forward,
-        };
+        let (track_entry, direction, track) =
+            load_course(data, &setup.track, setup.direction, style)?;
         let cars = data.cars(variant)?;
         let load_car = |id: &str| {
             let entry = cars
@@ -343,6 +346,7 @@ impl RaceAssets {
 mod tests {
     use super::*;
     use crate::RaceMode;
+    use crate::fixtures::FRAME;
     use crate::session::PLAYER;
     use crate::tests::setup;
     use crate::{net_race, net_start};
@@ -352,8 +356,6 @@ mod tests {
     /// drives a lap of it, the sectors counted the other way.
     #[test]
     fn a_mirrored_track_is_raced_the_other_way() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const MOST_FRAMES: usize = 150 * 60;
         let Some(data) = crate::fixtures::game_data() else {
             return;

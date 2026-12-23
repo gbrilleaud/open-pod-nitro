@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use super::program::{Geometry, State};
-use super::{DEFAULTS, DEPTH, Gpu, Stream, UNBOUND, WINDOW, extent};
+use super::{DEFAULTS, DEPTH, Gpu, Mesh, Stream, UNBOUND, WINDOW, extent};
 use crate::glsl::{ATTRIBUTES, DrawUniforms};
 use crate::rays::SCENE_BINDING;
 
@@ -27,9 +27,10 @@ pub(crate) struct BatchVertex {
 }
 
 impl BatchVertex {
-    /// Where an attribute lies in it; none for the normal, which no batch shader reads.
+    /// Where an attribute lies in it; none for those no batch shader
+    /// reads.
     pub(crate) fn offset(attribute: usize) -> Option<u64> {
-        [Some(0), Some(12), None, Some(20)][attribute]
+        [Some(0), Some(12), None, Some(20), None][attribute]
     }
 }
 
@@ -40,6 +41,8 @@ enum Source {
         id: u32,
         /// Per attribute, where a written one lies in the frame's vertices.
         written: [u32; ATTRIBUTES.len()],
+        /// Its indices, how many and where written ones lie there.
+        indices: Option<(u32, u32)>,
     },
     /// The frame's vertices: the first one's byte, how many, four a quad.
     Batch { at: u32, count: u32, quads: bool },
@@ -192,7 +195,11 @@ impl Frame {
             draws: Vec::new(),
             vertices: Vec::new(),
             uniforms: Vec::new(),
-            vertex_arena: Arena::new(device, "frame vertices", wgpu::BufferUsages::VERTEX),
+            vertex_arena: Arena::new(
+                device,
+                "frame vertices",
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX,
+            ),
             uniform_arena: Arena::new(device, "frame uniforms", wgpu::BufferUsages::UNIFORM),
             quads: quad_indices(device, 1024),
             uniform_groups: HashMap::new(),
@@ -286,28 +293,30 @@ impl Gpu {
         let mut written = [0; ATTRIBUTES.len()];
         let mut missing = 0;
         for (k, stream) in mesh.streams.iter_mut().enumerate() {
-            match stream {
-                Stream::Static(_) => {}
-                Stream::Missing => missing |= 1 << k,
-                Stream::Written {
-                    data,
-                    frame,
-                    offset,
-                } => {
-                    if *frame != serial {
-                        *frame = serial;
-                        *offset = self.frame.vertices.len() as u32;
-                        self.frame.vertices.extend_from_slice(data);
-                    }
-                    written[k] = *offset;
-                }
+            if matches!(stream, Stream::Missing) {
+                missing |= 1 << k;
             }
+            written[k] = stream
+                .place(serial, &mut self.frame.vertices)
+                .unwrap_or_default();
         }
+        let indices = mesh.indices.as_mut().map(|(stream, count)| {
+            let at = stream.place(serial, &mut self.frame.vertices);
+            (*count, at.unwrap_or_default())
+        });
         let state = State {
             geometry: Geometry::Mesh { missing },
             ..setup.state
         };
-        self.record(setup, state, Source::Mesh { id, written });
+        self.record(
+            setup,
+            state,
+            Source::Mesh {
+                id,
+                written,
+                indices,
+            },
+        );
     }
 
     /// Records vertices of the immediate mode: triangles, lines, or four a quad.
@@ -640,6 +649,29 @@ impl Gpu {
         }
     }
 
+    /// Draws a mesh whose vertices are bound; `indices`: how many of its indices, and where
+    /// written ones lie in the frame's vertices.
+    fn draw_whole(
+        &self,
+        render: &mut wgpu::RenderPass<'_>,
+        bound: &mut Bound<'_>,
+        mesh: &Mesh,
+        indices: Option<(u32, u32)>,
+    ) {
+        match (&mesh.indices, indices) {
+            (Some((stream, _)), Some((count, at))) => {
+                let slice = match stream {
+                    Stream::Static(buffer) => buffer.slice(..),
+                    _ => self.frame.vertex_arena.buffer.slice(u64::from(at)..),
+                };
+                render.set_index_buffer(slice, wgpu::IndexFormat::Uint16);
+                bound.quads = false;
+                render.draw_indexed(0..count, 0, 0..1);
+            }
+            _ => render.draw(0..mesh.vertices, 0..1),
+        }
+    }
+
     fn encode_draw<'a>(
         &'a self,
         render: &mut wgpu::RenderPass<'_>,
@@ -704,7 +736,11 @@ impl Gpu {
         }
 
         match draw.source {
-            Source::Mesh { id, written } => {
+            Source::Mesh {
+                id,
+                written,
+                indices,
+            } => {
                 let Some(mesh) = &self.meshes[id as usize] else {
                     return;
                 };
@@ -718,14 +754,7 @@ impl Gpu {
                     };
                     bound.vertices(render, k, buffer, at);
                 }
-                match &mesh.indices {
-                    Some((buffer, count)) => {
-                        render.set_index_buffer(buffer.slice(..), wgpu::IndexFormat::Uint16);
-                        bound.quads = false;
-                        render.draw_indexed(0..*count, 0, 0..1);
-                    }
-                    None => render.draw(0..mesh.vertices, 0..1),
-                }
+                self.draw_whole(render, bound, mesh, indices);
             }
             Source::Batch { at, count, quads } => {
                 let arena = &self.frame.vertex_arena.buffer;

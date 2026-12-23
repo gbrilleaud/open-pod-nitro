@@ -41,7 +41,7 @@ pub(crate) fn export(data: &GameData<DirSource>, root: &Path, out: &Path) -> Res
     for file in &files {
         let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
         // Not every `.img` is the menus' format (`PRGS.IMG`): the game does not read those here.
-        let pictures = match open_pod_formats::picture::parse(&bytes) {
+        let pictures = match open_pod_formats::image::parse(&bytes) {
             Ok(pictures) => pictures,
             Err(error) => {
                 log::warn!("{} skipped: {error}", file.display());

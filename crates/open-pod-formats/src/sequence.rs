@@ -13,7 +13,7 @@ use open_pod_pbdf::{Reader, Writer};
 
 use crate::{FormatError, Result};
 
-const MAGIC: [u32; 2] = [0x1234_5678, 0x7845_1236];
+const MAGIC: [u32; 2] = [305_419_896, 2_017_792_566];
 /// The file's version.
 const FILE_VERSION: i32 = 2;
 /// The info's version: ghosts need it.

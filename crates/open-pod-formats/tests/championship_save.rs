@@ -7,15 +7,12 @@ use std::path::PathBuf;
 
 use open_pod_formats::championship_save::ChampionshipSave;
 
-/// The finishing status bit.
-const FINISHED: u8 = 1;
-
 fn sample() -> Option<Vec<u8>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../context/comparisons/data_reference_3dfx/ChShip/POD0.NS");
     let bytes = std::fs::read(path).ok();
     if bytes.is_none() {
-        eprintln!("POD0.NS not found; skipping");
+        eprintln!("no POD0.NS: skipped");
     }
     bytes
 }
@@ -46,7 +43,8 @@ fn the_originals_save_reads_as_played() {
     assert_eq!(hundredths(player.time), 99_726);
 
     let progress = &player.progress;
-    assert_eq!((progress.status & FINISHED, progress.rank), (FINISHED, 1));
+    assert!(progress.finished());
+    assert_eq!(progress.rank, 1);
     assert_eq!(hundredths(progress.lap_start), 23_208);
 
     // Laps 1..=5 make the total; lap 0, the run up to the line, is outside it.

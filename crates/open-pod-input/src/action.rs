@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use open_pod_physics::Input;
+use open_pod_options::Input;
 
 /// A driving action: the six of the original's controls screen (`CC_ACCELERATE` … `CC_TURN_RIGHT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,7 +40,7 @@ impl Action {
 
     /// Its input flag.
     #[must_use]
-    pub const fn flag(self) -> u32 {
+    pub const fn flag(self) -> Input {
         match self {
             Self::Accelerate => Input::ACCELERATE,
             Self::Brake => Input::BRAKE,

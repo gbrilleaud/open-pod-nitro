@@ -2,19 +2,33 @@
 use open_pod_formats::car::{CarParams, CarPart, CarSettings};
 use open_pod_math::Fixed;
 
-use crate::RunKind;
+use crate::Difficulty;
 use crate::car::{Car, WHEELS};
-use crate::damage::DamageMode;
 
-/// The difficulty level of a race.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Difficulty {
-    /// `1`: the slowest cars.
-    Easy,
-    /// `2`.
-    Normal,
-    /// `4`: the fastest cars.
-    Hard,
+/// The settings every computer driver's car races with, whatever its file says. Network races
+/// use [`NETWORK_COMPUTER_SETTINGS`].
+#[must_use]
+pub const fn computer_settings(difficulty: Difficulty) -> CarSettings {
+    let (accelerate, speed) = match difficulty {
+        Difficulty::Hard => (100, 85),
+        Difficulty::Easy | Difficulty::Normal => (80, 80),
+    };
+    CarSettings {
+        accelerate,
+        brakes: 35,
+        grip: 75,
+        handling: 30,
+        speed,
+    }
+}
+
+/// `x = trunc(x · factor)`, with the integers of the game's 0.8 and 0.9.
+const fn top_speed(difficulty: Difficulty, value: i32) -> i32 {
+    match difficulty {
+        Difficulty::Easy => value * 8 / 10,
+        Difficulty::Normal => value * 9 / 10,
+        Difficulty::Hard => value,
+    }
 }
 
 /// A network race's computer drivers' settings, at every difficulty.
@@ -26,106 +40,13 @@ pub const NETWORK_COMPUTER_SETTINGS: CarSettings = CarSettings {
     speed: 120,
 };
 
-impl Difficulty {
-    /// Every difficulty, easiest first.
-    pub const ALL: [Self; 3] = [Self::Easy, Self::Normal, Self::Hard];
-
-    /// The damage a difficulty brings when chosen: off, global, sector.
-    #[must_use]
-    pub const fn default_damage(self) -> DamageMode {
-        match self {
-            Self::Easy => DamageMode::Off,
-            Self::Normal => DamageMode::Global,
-            Self::Hard => DamageMode::Local,
-        }
-    }
-
-    /// Whether the player may pick `damage` at this difficulty: easy any, normal not off,
-    /// hard none (its damage is fixed).
-    #[must_use]
-    pub fn lets_choose(self, damage: DamageMode) -> bool {
-        match self {
-            Self::Easy => true,
-            Self::Normal => damage != DamageMode::Off,
-            Self::Hard => false,
-        }
-    }
-
-    /// Its flag in the game's memory: 1, 2 or 4.
-    #[must_use]
-    pub const fn flag(self) -> u32 {
-        match self {
-            Self::Easy => 1,
-            Self::Normal => 2,
-            Self::Hard => 4,
-        }
-    }
-
-    /// The difficulty of a flag; `None` for none of them.
-    #[must_use]
-    pub const fn from_flag(flag: u32) -> Option<Self> {
-        match flag {
-            1 => Some(Self::Easy),
-            2 => Some(Self::Normal),
-            4 => Some(Self::Hard),
-            _ => None,
-        }
-    }
-
-    /// Its `Difficulty` block in the track file: `EASY`, `MEDIUM`, `HARD`.
-    #[must_use]
-    pub const fn track_level(self) -> usize {
-        match self {
-            Self::Easy => 0,
-            Self::Normal => 1,
-            Self::Hard => 2,
-        }
-    }
-
-    /// The settings every computer driver's car races with, whatever its file says. Network races
-    /// use [`NETWORK_COMPUTER_SETTINGS`].
-    #[must_use]
-    pub const fn computer_settings(self) -> CarSettings {
-        let (accelerate, speed) = match self {
-            Self::Hard => (100, 85),
-            Self::Easy | Self::Normal => (80, 80),
-        };
-        CarSettings {
-            accelerate,
-            brakes: 35,
-            grip: 75,
-            handling: 30,
-            speed,
-        }
-    }
-
-    /// The difficulty a run's top speed follows: Time Attack's is the full one, as on Hard. Its
-    /// driving lines keep the difficulty.
-    #[must_use]
-    pub const fn top_speed_for(self, kind: RunKind) -> Self {
-        match kind {
-            RunKind::Race => self,
-            RunKind::TimeAttack | RunKind::FreePractice => Self::Hard,
-        }
-    }
-
-    /// `x = trunc(x · factor)`, with the integers of the game's 0.8 and 0.9.
-    const fn top_speed(self, value: i32) -> i32 {
-        match self {
-            Self::Easy => value * 8 / 10,
-            Self::Normal => value * 9 / 10,
-            Self::Hard => value,
-        }
-    }
-}
-
 /// Entries of the motor curve.
 const CURVE_LEN: usize = 64;
 /// One over a percent, the factor the generators start from.
 const PERCENT: f64 = 0.01;
 /// Top speed base and its share of the speed setting, whole units.
 const SPEED_BASE: i32 = 150;
-/// Numerator of the highest gear's ratio per wheel radius (`0x8CA`).
+/// Numerator of the highest gear's ratio per wheel radius.
 const RATIO_NUMERATOR: i32 = 2250;
 /// The first gear is this many times the sixth.
 const GEAR_STEPS: i32 = 6;
@@ -144,10 +65,10 @@ const LOWEST_RPM: i32 = -5;
 const PEAK_BASE: i32 = 500;
 const PEAK_PER_PERCENT: i32 = 1500;
 /// Steps through a Bézier parameter from 0 to 1.
-const CURVE_STEP: usize = 0x40;
-/// Torque scale and divisor (`0x6666`).
+const CURVE_STEP: usize = 64;
+/// Torque scale and divisor.
 const TORQUE_FACTOR: i32 = 7;
-const TORQUE_DIVISOR: i64 = 0x6666;
+const TORQUE_DIVISOR: i64 = 26_214;
 /// Return rate of the steering: 7.0.
 const STEER_RECALL: Fixed = Fixed::from_int(7);
 
@@ -265,13 +186,13 @@ impl Setup {
 
 /// The gear ratios from the speed value and the difficulty.
 fn gear_ratios(radius: Fixed, speed: i32, difficulty: Difficulty) -> [Fixed; 6] {
-    let top = difficulty.top_speed(SPEED_BASE + speed / 2);
+    let top = top_speed(difficulty, SPEED_BASE + speed / 2);
     let sixth = radius.raw().wrapping_mul(RATIO_NUMERATOR) / top;
     let first = sixth * GEAR_STEPS;
     [first, first / 2, first / 3, first / 4, first / 5, sixth].map(Fixed::from_raw)
 }
 
-/// The motor curve's points as the game keeps them in the stored setup (+0x15C), RPM and
+/// The motor curve's points as the game keeps them in the stored setup, RPM and
 /// torque: the segments' ends and control points, in the game's order.
 #[must_use]
 pub fn curve_points(accelerate: i32) -> [(i32, i32); 7] {
@@ -311,8 +232,8 @@ fn motor_curve(accelerate: i32, sixth: Fixed, radius: Fixed) -> Vec<Fixed> {
     ];
     let mut curve = vec![Fixed::ZERO; CURVE_LEN];
     for segment in segments {
-        for t in (0..0x1_0000).step_by(CURVE_STEP) {
-            let u = 0x1_0000 - t;
+        for t in (0..65_536).step_by(CURVE_STEP) {
+            let u = 65_536 - t;
             let u2 = mul(u, u);
             let u3 = mul(u, u2);
             let t2 = mul(t, t);
@@ -367,16 +288,6 @@ impl Car {
 mod tests {
     use super::*;
 
-    #[test]
-    fn each_difficulty_brings_and_allows_its_damage() {
-        let brought = Difficulty::ALL.map(Difficulty::default_damage);
-        assert_eq!(brought, DamageMode::ALL);
-        let choosable = |d: Difficulty| DamageMode::ALL.map(|m| d.lets_choose(m));
-        assert_eq!(choosable(Difficulty::Easy), [true; 3]);
-        assert_eq!(choosable(Difficulty::Normal), [false, true, true]);
-        assert_eq!(choosable(Difficulty::Hard), [false; 3]);
-    }
-
     /// The points `POD0.NS` keeps for a setup with acceleration 100.
     #[test]
     fn curve_points_as_a_save_keeps_them() {
@@ -425,10 +336,10 @@ mod tests {
             handling: 30,
             speed: 80,
         };
-        assert_eq!(Difficulty::Easy.computer_settings(), normal);
-        assert_eq!(Difficulty::Normal.computer_settings(), normal);
+        assert_eq!(computer_settings(Difficulty::Easy), normal);
+        assert_eq!(computer_settings(Difficulty::Normal), normal);
         assert_eq!(
-            Difficulty::Hard.computer_settings(),
+            computer_settings(Difficulty::Hard),
             CarSettings {
                 accelerate: 100,
                 speed: 85,

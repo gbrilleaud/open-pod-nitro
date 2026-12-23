@@ -15,6 +15,9 @@ use crate::{GpuSky, convert, draw_flare, sun_on_screen};
 pub enum Occluders {
     /// The track's static geometry.
     Track,
+    /// What the game draws while the viewed car is in this route sector: it and those it sees.
+    /// PODX3DFX samples its depth buffer, so only the drawn geometry hides the sun.
+    SeenFrom(usize),
     /// Nothing: the road is not drawn.
     Nothing,
 }
@@ -60,8 +63,13 @@ impl LensFlare {
         let sun = scene.sky.sun_in_view(forward)?;
         let centre = sun_on_screen(rl, camera, view, eye, sun)?;
         let screen = Vec2::new(view.0 as f32, view.1 as f32);
-        let free =
-            |direction: Vec3| occluders == Occluders::Nothing || !scene.occludes(eye, direction);
+        let free = |direction: Vec3| match occluders {
+            Occluders::Nothing => true,
+            Occluders::Track => !scene.occludes(eye, direction, |_| true),
+            Occluders::SeenFrom(viewed) => {
+                !scene.occludes(eye, direction, |sector| scene.draws(viewed, sector))
+            }
+        };
 
         if profile == RenderProfile::Glide && gpu_sky.has_flare_page() {
             let (coverage, at) = glide_flare::coverage(centre, |offset| {

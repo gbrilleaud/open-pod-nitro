@@ -98,7 +98,7 @@ fn a_computer_driver_out_accelerates_a_human_in_the_same_car() {
             &script,
             &mut state,
         );
-        grid[human].tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        grid[human].tick(Input::ACCELERATE, &world, TICK_DT);
     }
 
     let speed = |car: &Car| car.vel.dot(car.rot[0]).to_f32();
@@ -141,7 +141,7 @@ fn a_driver_held_through_the_countdown_drives_off_forward() {
     );
     car.apply_setup(&Setup::generate(
         &loaded.params,
-        &difficulty.computer_settings(),
+        &open_pod_physics::computer_settings(difficulty),
         difficulty,
     ));
     car.place(slot.position, slot.forward, &world);
@@ -157,7 +157,7 @@ fn a_driver_held_through_the_countdown_drives_off_forward() {
     for tick in 0..COUNTDOWN + 2 * 60 {
         if tick == COUNTDOWN {
             grid[0].release();
-            driver.start();
+            driver.clear_stuck();
         }
         let race = RaceView {
             world: &world,
@@ -221,7 +221,7 @@ fn race_a_grid(track_id: &str, ticks: u32, laps: usize) {
             );
             car.apply_setup(&Setup::generate(
                 &loaded.params,
-                &difficulty.computer_settings(),
+                &open_pod_physics::computer_settings(difficulty),
                 difficulty,
             ));
             car.hull = Hull::of(&loaded.models);
@@ -263,7 +263,7 @@ fn race_a_grid(track_id: &str, ticks: u32, laps: usize) {
             laps: 3,
             shortcut_reveals: 0,
         };
-        grid[PLAYER].tick(Input(0), &world, TICK_DT);
+        grid[PLAYER].tick(Input::NONE, &world, TICK_DT);
         for (k, driver) in drivers.iter_mut().enumerate() {
             drive(
                 driver,

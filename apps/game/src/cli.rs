@@ -45,7 +45,7 @@ pub(crate) struct Cli {
     #[arg(long, value_enum)]
     pub(crate) difficulty: Option<Level>,
 
-    /// Language of the texts, pictures and films; English counts in mph, the others in km/h
+    /// Language of the texts, images and films; English counts in mph, the others in km/h
     /// [default: settings.toml's, else the system's, else en, else the first installed].
     #[arg(long, value_enum)]
     pub(crate) language: Option<HudLanguage>,
@@ -93,6 +93,10 @@ pub(crate) struct Cli {
     /// Testing: log where the frames' time goes (update, draw, present), once a second.
     #[arg(long, value_enum, default_value_t = crate::frame_stats::Timing::Off)]
     pub(crate) frame_stats: crate::frame_stats::Timing,
+
+    /// Testing: the attract cycle's demo race on --track, with this many views; any key ends it.
+    #[arg(long, value_name = "VIEWS", value_parser = clap::value_parser!(u8).range(1..=2))]
+    pub(crate) demo: Option<u8>,
 
     /// Testing: a computer driver drives the player's car along the driving line.
     #[arg(long)]

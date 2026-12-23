@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `.BP3` bitmap fonts, such as `HABILAGE.BP3`.
 //!
-//! Texture chapters hold the pictures; each font maps characters to rectangles on them. The HUD
-//! fonts are picture sets: a character can stand for a dial or a digit.
+//! Texture chapters hold the images; each font maps characters to rectangles on them. The HUD
+//! fonts are image sets: a character can stand for a dial or a digit.
 
 use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey, Reader};
 
 use crate::common::TextureChapter;
 use crate::{AssetVariant, FormatError, Result};
 
-const KEY: PbdfKey = PbdfKey(0x0FAE);
-const BLOCK_SIZE: usize = 0x4000;
+const KEY: PbdfKey = PbdfKey(4014);
+const BLOCK_SIZE: usize = 16_384;
 /// Pages are this many texels wide, palettised in every variant.
 const PAGE_SIZE: usize = 256;
 /// A glyph record: character, page, left, top, right, bottom.
 const GLYPH_SIZE: usize = 1 + 5 * 4;
 /// The RGB palette the menu fonts store before each chapter.
-const MENU_PALETTE_SIZE: usize = 0x300;
+const MENU_PALETTE_SIZE: usize = 768;
 
 /// Where a chapter's palette is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +36,7 @@ pub struct FontChapter {
     pub chapter: TextureChapter,
 }
 
-/// A character's picture: a rectangle on a page, edges inclusive.
+/// A character's image: a rectangle on a page, edges inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Glyph {
     /// The character, as stored (the game reads `@` as a space).
@@ -81,7 +81,7 @@ pub struct Font {
 /// A whole font file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FontFile {
-    /// The picture chapters.
+    /// The image chapters.
     pub chapters: Vec<FontChapter>,
     /// The fonts.
     pub fonts: Vec<Font>,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The lobby preview's change (PODX3DFX): the picture cut into 3×3 blocks; the old one's blocks
+//! The lobby preview's change (PODX3DFX): the image cut into 3×3 blocks; the old one's blocks
 //! fall to the floor, then the new one's rise home.
 //!
 //! ```text
@@ -19,18 +19,18 @@ use open_pod_frame::{Part, SpriteDraw, SpriteMirror};
 use open_pod_math::Rand;
 
 /// The preview: 288×167.
-const PICTURE: (i32, i32) = (0x120, 0xA7);
+const IMAGE: (i32, i32) = (288, 167);
 /// The blocks' side, and the grid: 97 columns (the last one empty) by 56 rows.
 const BLOCK: i32 = 3;
-const COLUMNS: i32 = 0x61;
-const ROWS: i32 = 0x38;
+const COLUMNS: i32 = 97;
+const ROWS: i32 = 56;
 /// The floor stands this far above the option's bottom.
 const FLOOR_GAP: i32 = 4;
 /// The speeds: `2·(rand % spread) + least`.
 const OUT_SPEEDS: (usize, i32) = (20, 10);
 const IN_SPEEDS: (usize, i32) = (30, 20);
 
-/// A previewed picture: the track's, flipped when mirrored.
+/// A previewed image: the track's, flipped when mirrored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Preview {
     pub(crate) track: usize,
@@ -52,9 +52,9 @@ pub(crate) enum Change {
 enum Phase {
     #[default]
     Still,
-    /// The old picture's blocks fall (1).
+    /// The old image's blocks fall (1).
     Out,
-    /// The new picture's blocks rise (−1).
+    /// The new image's blocks rise (−1).
     In,
 }
 
@@ -66,7 +66,7 @@ struct Block {
     speed: i32,
 }
 
-/// The blocks and the pictures.
+/// The blocks and the images.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Dissolve {
     /// The option's top-left and the floor.
@@ -77,11 +77,11 @@ pub(crate) struct Dissolve {
     /// The drawing order, the first on top.
     order: Vec<usize>,
     phase: Phase,
-    /// The picture the blocks show.
+    /// The image the blocks show.
     shown: Option<Preview>,
-    /// A new picture asked for.
+    /// A new image asked for.
     pending: Option<Preview>,
-    /// The picture the rising blocks will show.
+    /// The image the rising blocks will show.
     next: Option<Preview>,
     change: Change,
 }
@@ -97,8 +97,8 @@ impl Dissolve {
                     source: Part {
                         x,
                         y,
-                        width: BLOCK.min(PICTURE.0 - x),
-                        height: BLOCK.min(PICTURE.1 - y),
+                        width: BLOCK.min(IMAGE.0 - x),
+                        height: BLOCK.min(IMAGE.1 - y),
                     },
                     y: frame.top + y,
                     speed: 0,
@@ -115,7 +115,7 @@ impl Dissolve {
         }
     }
 
-    /// A new picture to show; the way stays for the next ones. At once it shows now *(the
+    /// A new image to show; the way stays for the next ones. At once it shows now *(the
     /// original's, at its next frame)*.
     pub(crate) fn show(&mut self, preview: Preview, change: Change) {
         self.change = change;
@@ -125,7 +125,7 @@ impl Dissolve {
         }
     }
 
-    /// The picture again, the way kept: REVERSE's turn.
+    /// The image again, the way kept: REVERSE's turn.
     pub(crate) fn show_again(&mut self, preview: Preview) {
         self.show(preview, self.change);
     }
@@ -207,13 +207,13 @@ impl Dissolve {
         }
     }
 
-    /// The picture's pieces: whole when still; else each block off the floor, the first in the
+    /// The image's pieces: whole when still; else each block off the floor, the first in the
     /// order on top.
-    pub(crate) fn sprites(&self, picture: impl Fn(usize) -> i32) -> Vec<SpriteDraw> {
+    pub(crate) fn sprites(&self, image: impl Fn(usize) -> i32) -> Vec<SpriteDraw> {
         let Some(Preview { track, direction }) = self.shown else {
             return Vec::new();
         };
-        let id = picture(track);
+        let id = image(track);
         let mirror = match direction {
             TrackDirection::Forward => SpriteMirror::None,
             TrackDirection::Mirrored => SpriteMirror::Horizontal,
@@ -234,10 +234,10 @@ impl Dissolve {
             .map(|&k| self.blocks[k])
             .filter(|b| b.y < self.floor && b.source.width > 0)
             .map(|b| {
-                // A flipped picture's block comes from the mirrored place.
+                // A flipped image's block comes from the mirrored place.
                 let x = match direction {
                     TrackDirection::Forward => b.source.x,
-                    TrackDirection::Mirrored => PICTURE.0 - b.source.x - b.source.width,
+                    TrackDirection::Mirrored => IMAGE.0 - b.source.x - b.source.width,
                 };
                 SpriteDraw {
                     id,
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn the_first_preview_comes_at_once() {
         let mut dissolve = Dissolve::new(FRAME);
-        assert_eq!(dissolve.blocks.len(), 0x1538);
+        assert_eq!(dissolve.blocks.len(), 5432);
         assert_eq!(dissolve.floor, 320);
         dissolve.show(preview(2), Change::AtOnce);
         let sprites = dissolve.sprites(|t| t as i32);
@@ -299,7 +299,7 @@ mod tests {
         );
     }
 
-    /// The old picture's blocks fall and go, then the new one's rise home; still again.
+    /// The old image's blocks fall and go, then the new one's rise home; still again.
     #[test]
     fn a_change_falls_out_then_rises_in() {
         let mut random = Rand::seeded(1);
@@ -310,7 +310,7 @@ mod tests {
         dissolve.step(&mut random);
         let first = dissolve.sprites(|t| t as i32);
         assert!(first.iter().all(|s| s.id == 1 && s.part.is_some()));
-        assert!(first.len() < 0x1538, "the fastest are gone");
+        assert!(first.len() < 5432, "the fastest are gone");
 
         let mut frames = 1;
         let mut saw_new = false;
@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(dissolve.sprites(|t| t as i32).len(), 1);
     }
 
-    /// A mirrored picture's block comes from the other side, flipped.
+    /// A mirrored image's block comes from the other side, flipped.
     #[test]
     fn a_mirrored_block_comes_from_the_other_side() {
         let mut random = Rand::seeded(1);
@@ -349,6 +349,6 @@ mod tests {
             .find(|s| s.x == 188)
             .expect("a block of the first column");
         assert_eq!(left.mirror, SpriteMirror::Horizontal);
-        assert_eq!(left.part.map(|p| p.x), Some(0x120 - BLOCK));
+        assert_eq!(left.part.map(|p| p.x), Some(288 - BLOCK));
     }
 }

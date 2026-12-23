@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use open_pod_formats::car::Transmission;
+use open_pod_formats::car::{Gear, Transmission};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::{Car, WHEELS};
-use crate::input::{Axis, Input};
+use crate::{Axis, Input};
 
 /// Delay of a queued shift, 0.229 s.
-const SHIFT_DELAY: Fixed = Fixed::from_raw(0x3A98);
+const SHIFT_DELAY: Fixed = Fixed::from_raw(15_000);
 /// A gear change waiting for its delay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shift {
     /// One gear up.
     Up,
@@ -16,24 +16,22 @@ pub enum Shift {
     Down,
 }
 
-/// Reverse gear.
-pub(crate) const REVERSE: u8 = 8;
 /// Hysteresis of the down-shift, 68000/65536.
-const DOWN_HYSTERESIS: Fixed = Fixed::from_raw(0x1_09A0);
+const DOWN_HYSTERESIS: Fixed = Fixed::from_raw(68_000);
 /// Neutral to first: the commanded speed above this folds back.
-const NEUTRAL_FOLD: Fixed = Fixed::from_raw(0x29A_AAAA);
+const NEUTRAL_FOLD: Fixed = Fixed::from_raw(43_690_666);
 /// Neutral to first: factor of the fold.
-const NEUTRAL_FOLD_FACTOR: Fixed = Fixed::from_raw(0xFFFD_0001_u32 as i32);
+const NEUTRAL_FOLD_FACTOR: Fixed = Fixed::from_raw(-196_607);
 /// Neutral to first: factor below the fold.
-const NEUTRAL_FACTOR: Fixed = Fixed::from_raw(0x1_2000);
+const NEUTRAL_FACTOR: Fixed = Fixed::from_raw(73_728);
 /// Neutral to first: added below the fold, 250 rad/s.
-const NEUTRAL_BASE: Fixed = Fixed::from_raw(0xFA_0000);
+const NEUTRAL_BASE: Fixed = Fixed::from_int(250);
 /// Share of the engine limit under which the lowest gears look the torque up there.
 const CURVE_FLOOR_NUMERATOR: i32 = 3;
-/// Saturation of the throttle and brake curves (`0x1CCCC`).
-const CURVE_LIMIT: Fixed = Fixed::from_raw(0x1_CCCC);
-/// Slope of those curves (`0x14000`).
-const CURVE_SLOPE: Fixed = Fixed::from_raw(0x1_4000);
+/// Saturation of the throttle and brake curves.
+const CURVE_LIMIT: Fixed = Fixed::from_raw(117_964);
+/// Slope of those curves.
+const CURVE_SLOPE: Fixed = Fixed::from_raw(81_920);
 /// Torque share of human drivers.
 const HUMAN_GAIN: Fixed = Fixed::from_raw(46000);
 
@@ -44,8 +42,8 @@ pub(crate) enum Driver {
     Human,
     Computer,
 }
-/// `60/2π`: rad/s to RPM (`0x98C9E`).
-const RAD_TO_RPM: Fixed = Fixed::from_raw(0x9_8C9E);
+/// `60/2π`: rad/s to RPM.
+const RAD_TO_RPM: Fixed = Fixed::from_raw(625_822);
 /// Wheel speed at which the brake curve saturates.
 const BRAKE_SPIN_LIMIT: Fixed = Fixed::from_raw(64 << 16);
 
@@ -61,42 +59,43 @@ fn ratio_scaled(value: Fixed, numerator: Fixed, denominator: Fixed) -> Fixed {
 impl Car {
     /// The automatic gearbox's decision, as flags in the input.
     pub(crate) fn auto_shift(&mut self, input: &mut Input) {
-        let gear = i32::from(self.gear);
-        if gear > 1 && gear < 8 {
-            input.0 &= !(Input::GEAR_UP | Input::GEAR_DOWN);
-        } else if gear <= 1 {
-            input.0 &= !Input::GEAR_UP;
-        } else {
-            input.0 &= !Input::GEAR_DOWN;
+        // The driver's shift keys: the gearbox keeps only the way into and out of reverse, down
+        // from neutral and first, up from reverse.
+        match self.gear {
+            Gear::Forward(n) if n > 1 => input.remove(Input::GEAR_UP | Input::GEAR_DOWN),
+            Gear::Neutral | Gear::Forward(_) => input.remove(Input::GEAR_UP),
+            Gear::Reverse => input.remove(Input::GEAR_DOWN),
         }
         if self.shift_timer != Fixed::ZERO || self.parts[0].skid_hard {
             return;
         }
 
-        if self.rpm > self.up_rpm && self.gear < self.gear_count && self.gear > 0 {
-            input.0 |= Input::GEAR_UP;
-            return;
-        }
-        if self.gear == 0 && (self.rpm > self.up_rpm_neutral || input.has(Input::ACCELERATE)) {
-            input.0 |= Input::GEAR_UP;
-            return;
-        }
-
-        let threshold = if gear == 1 || gear == 0 || self.gear == REVERSE {
-            self.down_rpm
-        } else {
-            let g = self.gear as usize;
-            ratio_scaled(
-                self.up_rpm,
-                self.ratio[g],
-                self.ratio[g - 1] * DOWN_HYSTERESIS,
-            )
+        let wants_up = match self.gear {
+            Gear::Neutral => self.rpm > self.up_rpm_neutral || input.has(Input::ACCELERATE),
+            Gear::Forward(n) => n < self.gear_count && self.rpm > self.up_rpm,
+            Gear::Reverse => false,
         };
-        let wants_down = (threshold > self.rpm && gear > 1 && gear < 8)
-            || (self.rpm < self.down_rpm_neutral && gear == 1 && !input.has(Input::ACCELERATE));
-        if wants_down {
-            input.0 |= Input::GEAR_DOWN;
+        let wants_down = match self.gear {
+            Gear::Forward(1) => self.rpm < self.down_rpm_neutral && !input.has(Input::ACCELERATE),
+            Gear::Forward(n) => self.rpm < self.down_shift_speed(n),
+            Gear::Neutral | Gear::Reverse => false,
+        };
+        if wants_up {
+            input.insert(Input::GEAR_UP);
+        } else if wants_down {
+            input.insert(Input::GEAR_DOWN);
         }
+    }
+
+    /// Below this engine speed forward gear `n` (2 and up) shifts down: the gear below then runs
+    /// under the up-shift speed, by a margin.
+    fn down_shift_speed(&self, n: u8) -> Fixed {
+        let g = usize::from(n);
+        ratio_scaled(
+            self.up_rpm,
+            self.ratio[g],
+            self.ratio[g - 1] * DOWN_HYSTERESIS,
+        )
     }
 
     /// Runs a due shift and queues a requested one.
@@ -106,7 +105,7 @@ impl Car {
             if self.shift_timer > Fixed::ZERO {
                 return;
             }
-            input.0 &= !(Input::GEAR_UP | Input::GEAR_DOWN);
+            input.remove(Input::GEAR_UP | Input::GEAR_DOWN);
         }
         self.shift_timer = Fixed::ZERO;
 
@@ -125,57 +124,53 @@ impl Car {
     }
 
     fn shift_up(&mut self, input: Input) {
-        if self.gear < self.gear_count {
-            if self.gear == 0 {
+        match self.gear {
+            Gear::Neutral if self.gear_count > 0 => {
                 self.rpm_cmd = if self.rpm_cmd > NEUTRAL_FOLD {
                     (self.rpm_cmd - NEUTRAL_FOLD) * NEUTRAL_FOLD_FACTOR + self.max_rpm
                 } else {
                     self.rpm_cmd * NEUTRAL_FACTOR + NEUTRAL_BASE
                 };
-            } else {
-                let g = self.gear as usize;
+                self.gear = Gear::Forward(1);
+            }
+            Gear::Forward(n) if n < self.gear_count => {
+                let g = usize::from(n);
                 self.rpm_cmd = ratio_scaled(self.rpm_cmd, self.ratio[g + 1], self.ratio[g]);
                 if input.has(Input::ACCELERATE) {
                     self.rpm_cmd += self.rpm_up_rate * SHIFT_DELAY;
                 }
+                self.gear = Gear::Forward(n + 1);
             }
-            self.gear += 1;
-        } else if self.gear == REVERSE {
-            self.gear = 0;
+            Gear::Reverse => self.gear = Gear::Neutral,
+            Gear::Neutral | Gear::Forward(_) => {}
         }
         self.shift = None;
     }
 
     /// One press can drop several gears, as long as the engine stays under the limit.
     fn shift_down(&mut self) {
-        if self.gear == 0 {
-            self.gear = REVERSE;
-            self.shift = None;
-            return;
-        }
-        let mut rpm = self.rpm;
-        let mut first = true;
-        while self.gear > 0 && self.gear <= self.gear_count {
-            let g = self.gear as usize;
-            if !first {
-                if g <= 1 {
-                    break;
-                }
-                let limit = ratio_scaled(
-                    self.up_rpm,
-                    self.ratio[g],
-                    self.ratio[g - 1] * DOWN_HYSTERESIS,
-                );
-                if rpm >= limit {
-                    break;
-                }
+        self.shift = None;
+        let mut n = match self.gear {
+            Gear::Neutral => {
+                self.gear = Gear::Reverse;
+                return;
             }
+            Gear::Forward(n) if n <= self.gear_count => n,
+            Gear::Forward(_) | Gear::Reverse => return,
+        };
+
+        // The first gear down at once, more while the engine stays below their down-shift speed.
+        let mut rpm = self.rpm;
+        loop {
+            let g = usize::from(n);
             self.rpm_cmd = ratio_scaled(self.rpm_cmd, self.ratio[g - 1], self.ratio[g]);
             rpm = ratio_scaled(rpm, self.ratio[g - 1], self.ratio[g]);
-            first = false;
-            self.gear -= 1;
+            self.gear = Gear::below(n);
+            n -= 1;
+            if n <= 1 || rpm >= self.down_shift_speed(n) {
+                break;
+            }
         }
-        self.shift = None;
     }
 
     /// Commanded engine speed from the throttle: a digital pedal ramps it; an analog one in neutral
@@ -195,7 +190,7 @@ impl Car {
             self.sound_throttle_released();
         }
 
-        if self.gear == 0
+        if self.gear == Gear::Neutral
             && input.has(Input::ACCELERATE)
             && let Axis::Analog(amount) = pedal
         {
@@ -223,7 +218,7 @@ impl Car {
 
     /// Drive torque and the engine speed; an analog throttle pressed scales the torque.
     pub(crate) fn engine_torque(&mut self, input: Input, pedal: Axis, driver: Driver) -> Fixed {
-        if self.gear == 0 {
+        if self.gear == Gear::Neutral {
             self.rpm = self.rpm_cmd;
             self.end_deceleration();
             return Fixed::ZERO;
@@ -235,10 +230,13 @@ impl Car {
             }
             Transmission::Unknown(_) => Fixed::ZERO,
         };
+        // The wheels turning against the gear's way.
         let fights = accelerate
-            && ((self.gear < REVERSE && w < Fixed::ZERO)
-                || (self.gear == REVERSE && w > Fixed::ZERO));
-        let ratio = self.ratio[self.gear as usize];
+            && match self.gear {
+                Gear::Reverse => w > Fixed::ZERO,
+                Gear::Neutral | Gear::Forward(_) => w < Fixed::ZERO,
+            };
+        let ratio = self.ratio[self.gear.slot()];
         let unclamped = w * ratio;
         self.rpm = unclamped
             .max(Fixed::ZERO)
@@ -248,7 +246,8 @@ impl Car {
         }
 
         let floor = Fixed::from_raw(self.max_rpm.raw() / 4 * CURVE_FLOOR_NUMERATOR);
-        let lookup = if (accelerate && self.gear != 1 && self.gear != REVERSE) || self.rpm > floor {
+        let pulling_off = matches!(self.gear, Gear::Forward(1) | Gear::Reverse);
+        let lookup = if (accelerate && !pulling_off) || self.rpm > floor {
             self.rpm
         } else {
             floor
@@ -346,11 +345,10 @@ impl Car {
         dt: Fixed,
     ) {
         let dt8 = dt.shl(8);
-        let ratio = self.ratio[self.gear as usize];
-        let upper = self
-            .max_rpm
-            .div_or_zero(self.ratio[self.gear_count as usize]);
-        let lower = self.max_rpm.div_or_zero(self.ratio[REVERSE as usize]);
+        let ratio = self.ratio[self.gear.slot()];
+        let top_gear = Gear::Forward(self.gear_count);
+        let upper = self.max_rpm.div_or_zero(self.ratio[top_gear.slot()]);
+        let lower = self.max_rpm.div_or_zero(self.ratio[Gear::Reverse.slot()]);
         let z = self.rot[2];
         let rpm_cmd = self.rpm_cmd;
 

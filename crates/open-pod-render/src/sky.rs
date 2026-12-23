@@ -11,7 +11,7 @@ use open_pod_mesh::{RgbaImage, TriMesh};
 use raylib::prelude::*;
 
 use crate::track::filtering;
-use crate::{Fill, Filtering, GpuModel, GpuTexture, RenderError, convert};
+use crate::{FillMode, Filtering, GpuModel, GpuTexture, RenderError, convert};
 
 /// Vertex shader of sky and panorama: passes the world position on.
 pub(crate) const SKY_VS: &str = r"#version 330
@@ -53,10 +53,10 @@ out vec4 finalColor;
 const float RIM = 126.0;
 const float RIM_BLUR = 2.0;
 const float AVERAGE_LOD = 16.0;
-// Tinted rows 0xC0 + k, k = (light >> 7) − 0xC0, factor 0x80 ± 4k
+// Tinted rows 192 + k, k = (light >> 7) − 192, factor 128 ± 4k
 // (open_pod_mesh::sky::SkyShading::shade).
-const float BASE_LIGHT = 24704.0; // 0x6080
-const float FIRST_ROW = 192.0;    // 0xC0
+const float BASE_LIGHT = 24704.0;
+const float FIRST_ROW = 192.0;
 const float TINT_PER_STEP = 4.0 / 128.0;
 // Glide: 8 per step, added or taken from the alpha.
 const float GLIDE_PER_STEP = 8.0 / 255.0;
@@ -124,7 +124,7 @@ void main() {
 }
 ";
 
-/// The background panorama (`open_pod_mesh::sky::Panorama::texel`), in its own colours (light 0xE000).
+/// The background panorama (`open_pod_mesh::sky::Panorama::texel`), in its own colours (light 57344).
 /// Open-Pod Nitro: `smoothBand` filters it and redraws its skyline where the filtered alpha crosses
 /// one half, a pixel wide, so the edge of the colour-0 holes runs smooth rather than in blocks;
 /// without, it is drawn exactly as before.
@@ -140,7 +140,7 @@ uniform int smoothBand;
 out vec4 finalColor;
 const float PI = 3.14159265;
 const float LAST_ROW = 63.0;
-// Extended: band rows over which the picture's edges fade into the sky.
+// Extended: band rows over which the image's edges fade into the sky.
 const float EDGE_FADE = 6.0;
 // Page texel of position p along the horizon and height h, wrapped along the horizon.
 // BL3: row p / 4, column p % 4, height along x from the lower edge.
@@ -396,7 +396,7 @@ impl GpuSky {
         if let Some(pass) = &mut self.picture {
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));
-            pass.model.draw(d, Fill::Solid);
+            pass.model.draw(d, FillMode::Solid);
         }
         if let Some((pass, plane)) = &mut self.plane
             && plane.is_visible_from(eye)
@@ -406,12 +406,12 @@ impl GpuSky {
                 .set_shader_value(scroll_loc, seconds * plane.scroll_per_second);
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));
-            pass.model.draw(d, Fill::Solid);
+            pass.model.draw(d, FillMode::Solid);
         }
         if let Some(pass) = &mut self.panorama {
             pass.shader.set_shader_value(pass.eye, convert::vec3(eye));
             pass.model.set_transform(Mat4::from_translation(eye));
-            pass.model.draw(d, Fill::Solid);
+            pass.model.draw(d, FillMode::Solid);
         }
         d.rl_enable_backface_culling();
         d.rl_enable_depth_test();

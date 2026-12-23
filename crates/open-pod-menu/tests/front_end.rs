@@ -17,25 +17,26 @@ use open_pod_input::{
 };
 use open_pod_menu::{
     Action, AttackResult, BestLap, CarChoice, CarLists, Catalog, Columns, ControlTexts, Dolby,
-    EditKey, Finish, FrontEnd, GhostChoice, GhostLine, GhostTimes, GhostTransfer, Intro, MenuInput,
-    MusicPlayer, Outcome, OwnGhost, RaceResults, RaceTrack, ResultRow, ResultTexts, SecondResult,
-    Settings, Showing, SoundSettings, Start, Stereo, TrackChoice, TrackInfoTexts, Transport,
+    EditKey, Finish, FrontEnd, GhostChoice, GhostLine, GhostTimes, GhostTransfer, Intro, MenuId,
+    MenuInput, MusicPlayer, Outcome, OwnGhost, RaceResults, RaceTrack, ResultRow, ResultTexts,
+    SecondResult, Settings, Showing, SoundSettings, Start, Stereo, TrackChoice, TrackInfoTexts,
+    Transport,
 };
-use open_pod_physics::{DamageMode, Difficulty, Gearbox, RunKind};
+use open_pod_options::{DamageMode, Difficulty, Gearbox, RunKind};
 
-const MAIN: i32 = 0;
-const EXIT: i32 = 1;
-const OPTIONS: i32 = 10;
-const RACE_MODE: i32 = 16;
-const TRACKS: i32 = 17;
-const TIME_ATTACK: i32 = 18;
-const CARS: i32 = 24;
-const SETUP: i32 = 26;
-const CAR_SWAP: i32 = 25;
+const MAIN: MenuId = MenuId::Main;
+const EXIT: MenuId = MenuId::Exit;
+const OPTIONS: MenuId = MenuId::Options;
+const RACE_MODE: MenuId = MenuId::RaceMode;
+const TRACKS: MenuId = MenuId::Tracks;
+const TIME_ATTACK: MenuId = MenuId::TimeAttack;
+const CARS: MenuId = MenuId::Cars;
+const SETUP: MenuId = MenuId::Setup;
+const CAR_SWAP: MenuId = MenuId::CarSwap;
 /// The Multi Player screen's connection choice.
-const CONNECTION: i32 = 53;
+const CONNECTION: MenuId = MenuId::Connection;
 /// Its session list.
-const SESSIONS: i32 = 54;
+const SESSIONS: MenuId = MenuId::Sessions;
 /// The connection screen's SPLIT, NETWORK and INTERNET: centred on the screen, 50 apart, inset
 /// from the left as OK from the right (the port's layout, not the file's).
 const SPLIT_AT: (i32, i32) = (152, 189);
@@ -45,7 +46,7 @@ const INTERNET_AT: (i32, i32) = (152, 289);
 const DEFAULT_LAN_PORT: u16 = 1616;
 /// The previews' sprite ids: the race cars' as the game's, the bonus cars' clear of all.
 const CAR_PREVIEWS: i32 = 600;
-const BONUS_PREVIEWS: i32 = 0x800;
+const BONUS_PREVIEWS: i32 = 2048;
 const PREVIEW_STRIDE: usize = 3;
 const FAST: CarSettings = CarSettings {
     accelerate: 60,
@@ -128,12 +129,13 @@ fn front_end_with(sound: SoundSettings) -> Option<(FrontEnd, MenuFile)> {
         language: open_pod_data::Language::English,
         track: None,
         car: None,
-        camera: open_pod_physics::CameraMode::ChaseFar,
+        camera: open_pod_options::CameraMode::ChaseFar,
         split: open_pod_menu::Split::Horizontal,
-        split_cameras: [open_pod_physics::CameraMode::SplitNear; 2],
+        split_cameras: [open_pod_options::CameraMode::SplitNear; 2],
         graphics: open_pod_menu::GraphicsSettings::default(),
         mirrors: all_mirrors(),
         lan_port: DEFAULT_LAN_PORT,
+        championship_saves: open_pod_menu::ChampionshipSaves::EveryFourthRace,
         data: None,
     };
     let texts = result_texts(&dictionary);
@@ -184,7 +186,7 @@ fn result_texts(dictionary: &Dictionary) -> ResultTexts {
 
 /// Points at an option and clicks it.
 fn click(front_end: &mut FrontEnd, menus: &MenuFile, option: usize) -> Option<Outcome> {
-    let frame = menus.menu(front_end.menu_id()).unwrap().options[option].frame;
+    let frame = menus.menu(front_end.menu_id().id()).unwrap().options[option].frame;
     let centre = (
         i32::midpoint(frame.left, frame.right),
         i32::midpoint(frame.top, frame.bottom),
@@ -211,7 +213,7 @@ fn press(front_end: &mut FrontEnd, action: Action) -> Option<Outcome> {
 #[test]
 fn one_player_single_race_reaches_the_start() {
     let Some((mut fe, menus)) = front_end() else {
-        eprintln!("POD data not found; skipping");
+        eprintln!("no game data: skipped");
         return;
     };
     assert_eq!(fe.menu_id(), MAIN);
@@ -332,14 +334,14 @@ fn split_screen_single_race_reaches_the_start() {
     /// The race modes' Single Race.
     const SINGLE: usize = 0;
     /// The lobby's first track box, ADD and Continue.
-    const LOBBY: i32 = 51;
+    const LOBBY: MenuId = MenuId::Lobby;
     const LOBBY_BOX: usize = 21;
     const ADD: usize = 17;
     const CONTINUE: usize = 19;
     const NEXT_CAR: usize = 4;
     const GO: usize = 0;
     let Some((mut fe, menus)) = front_end() else {
-        eprintln!("POD data not found; skipping");
+        eprintln!("no game data: skipped");
         return;
     };
     click(&mut fe, &menus, 1);
@@ -585,7 +587,7 @@ fn options_set_the_music_volume() {
     assert_eq!(volumes(&fe), (100, 100));
 }
 
-/// Stereo and the intro toggle by their pictures; Dolby's boxes check one or the other.
+/// Stereo and the intro toggle by their images; Dolby's boxes check one or the other.
 #[test]
 fn options_toggle_stereo_dolby_and_intro() {
     const INTRO: usize = 6;
@@ -640,7 +642,7 @@ fn keys_walk_the_links() {
 }
 
 #[test]
-fn the_main_menu_shows_its_pictures() {
+fn the_main_menu_shows_its_images() {
     let Some((mut fe, _)) = front_end() else {
         return;
     };
@@ -654,7 +656,7 @@ fn the_main_menu_shows_its_pictures() {
     assert!(ids.contains(&361));
 }
 
-/// F1 shows the help screen, `61.IMG`'s one picture, while a menu key stays down; let go, the menu
+/// F1 shows the help screen, `61.IMG`'s one image, while a menu key stays down; let go, the menu
 /// is back as it was.
 #[test]
 fn f1_shows_the_help_while_held() {
@@ -680,7 +682,7 @@ fn f1_shows_the_help_while_held() {
 
     fe.update(&MenuInput::default());
     assert_eq!(fe.menu_id(), MAIN);
-    assert_eq!(fe.frame().menu, MAIN);
+    assert_eq!(fe.frame().menu, MAIN.id());
     assert_eq!(fe.frame().spans.len(), focus.len());
 }
 
@@ -711,7 +713,7 @@ fn focus_frame_and_glove() {
     assert_eq!((glove.x, glove.y, glove.text.as_str()), (300, 340, "#"));
 }
 
-/// The pressed picture shows only while the button is held, never on hover; the option runs when it
+/// The pressed image shows only while the button is held, never on hover; the option runs when it
 /// is let go.
 #[test]
 fn buttons_press_while_held_and_run_on_release() {
@@ -896,7 +898,7 @@ fn results_show_two_pages_then_the_main_menu() {
     };
     fe.after_race(Some(results));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 4);
+    assert_eq!(fe.menu_id(), MenuId::Results);
     let frame = fe.frame();
     let shown: Vec<&str> = frame.texts.iter().map(|t| t.text.as_str()).collect();
     for text in [
@@ -933,7 +935,7 @@ fn results_show_two_pages_then_the_main_menu() {
     assert_eq!(fe.menu_id(), MAIN);
 }
 
-const PAUSE: i32 = 32;
+const PAUSE: MenuId = MenuId::Pause;
 
 /// The pause menu: Escape or Resume back to the race; the quits ask first, NO goes back to the
 /// panel, YES ends the race or the game. Split screen: both players' rows banded; each player's
@@ -1085,6 +1087,26 @@ fn a_setup_is_saved_under_a_name() {
     assert_eq!(slots.slots[1].settings.accelerate, defaults.accelerate - 1);
     assert!(texts(&mut fe).contains(&"Mine".to_owned()));
     assert_eq!(fe.take_saves(), Vec::new());
+}
+
+/// An empty slot's placeholder goes once typing starts, and comes back on Escape.
+#[test]
+fn an_empty_slot_is_typed_without_the_placeholder() {
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    setup_screen(&mut fe, &menus);
+    click(&mut fe, &menus, 2);
+    click(&mut fe, &menus, 24);
+    type_keys(&mut fe, &[EditKey::Escape]);
+    assert_eq!(texts(&mut fe).iter().filter(|t| *t == "...").count(), 4);
+
+    click(&mut fe, &menus, 2);
+    click(&mut fe, &menus, 24);
+    let mut keys: Vec<EditKey> = "Mine".chars().map(EditKey::Char).collect();
+    keys.push(EditKey::Enter);
+    type_keys(&mut fe, &keys);
+    assert_eq!(fe.take_saves()[0].1.slots[1].name, "Mine");
 }
 
 /// Test drives the car alone and undamaged, then comes back to the setup (`AS_TEST_TRACK`).
@@ -1270,7 +1292,7 @@ fn three_laps_show_their_pages_then_time_attack() {
     click(&mut fe, &menus, 8);
     fe.after_race(Some(attack_results(RunKind::TimeAttack)));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 7);
+    assert_eq!(fe.menu_id(), MenuId::ThreeLapsResults);
     let texts = shown(&mut fe);
     // Minutes blanked, ranks after the times.
     for text in [
@@ -1287,7 +1309,7 @@ fn three_laps_show_their_pages_then_time_attack() {
     assert!(fe.frame().tints.len() >= 3);
 
     click(&mut fe, &menus, OK);
-    assert_eq!(fe.menu_id(), 3);
+    assert_eq!(fe.menu_id(), MenuId::ThreeLapsMore);
     let texts = shown(&mut fe);
     let hall = fe.result_texts().hall_of_fame.clone();
     assert!(texts.contains(&hall), "{texts:?}");
@@ -1323,13 +1345,13 @@ fn free_practice_shows_its_pages_then_the_main_menu() {
     click(&mut fe, &menus, 8);
     fe.after_race(Some(attack_results(RunKind::FreePractice)));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 6);
+    assert_eq!(fe.menu_id(), MenuId::FreeResults);
     let texts = shown(&mut fe);
     // The best lap's split of sector 1, the best sector 1 and its lap.
     for text in ["14\"00", "L2", "00'59\"00"] {
         assert!(texts.iter().any(|t| t == text), "{text} not in {texts:?}");
     }
-    // Page 0 on the grid, picture 0; pages 10 and 100 on the statistics, picture 3.
+    // Page 0 on the grid, image 0; pages 10 and 100 on the statistics, image 3.
     let background = |fe: &mut FrontEnd| fe.frame().sprites[0].id;
     assert_eq!(background(&mut fe), 0);
     click(&mut fe, &menus, OK);
@@ -1344,8 +1366,8 @@ fn free_practice_shows_its_pages_then_the_main_menu() {
     assert_eq!(fe.menu_id(), MAIN);
 }
 
-/// Three laps' pause: option 2 quits to Time Attack's menu, pictures 14/15; asked with its warning
-/// (option 10, picture 13); YES ends the race there, without results (loop mode 7).
+/// Three laps' pause: option 2 quits to Time Attack's menu, images 14/15; asked with its warning
+/// (option 10, image 13); YES ends the race there, without results (loop mode 7).
 #[test]
 fn three_laps_pause_quits_to_time_attack() {
     const QUIT_MODE: usize = 2;
@@ -1529,14 +1551,14 @@ fn three_laps_race_no_ghosts() {
 }
 
 /// A ghost run's results, menu 5: page 0 the laps beside the ghost's and their differences, then
-/// pages 10 and 100 on the statistics picture (10), then Time Attack's menu; Continue races again.
+/// pages 10 and 100 on the statistics image (10), then Time Attack's menu; Continue races again.
 #[test]
 fn a_ghost_run_shows_its_pages_then_time_attack() {
     use ghost_options::*;
     const OK: usize = 0;
     const LAP_2: usize = 2;
     const CONTINUE: usize = 4;
-    const FIRST_ROW: i32 = 0x5C;
+    const FIRST_ROW: i32 = 92;
     let Some((mut fe, menus)) = front_end() else {
         return;
     };
@@ -1553,7 +1575,7 @@ fn a_ghost_run_shows_its_pages_then_time_attack() {
     }
     fe.after_race(Some(results.clone()));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 5);
+    assert_eq!(fe.menu_id(), MenuId::GhostResults);
     let frame = fe.frame();
     assert_eq!(frame.sprites[0].id, 0);
     let texts: Vec<String> = frame.texts.iter().map(|t| t.text.clone()).collect();
@@ -1600,11 +1622,11 @@ fn a_ghost_run_shows_its_pages_then_time_attack() {
 }
 
 /// The ghost page's fastest lap of the run, not a record, stands on a green band
-/// (`keep 0xEEFFEE`, `add 0x7700`); a record's band would be red.
+/// (keep RGB 238, 255, 238; add 0, 119, 0); a record's band would be red.
 #[test]
 fn the_ghost_page_marks_the_fastest_lap_green() {
     use ghost_options::*;
-    const GREEN: [u8; 3] = [0, 0x77, 0];
+    const GREEN: [u8; 3] = [0, 119, 0];
     let Some((mut fe, menus)) = front_end() else {
         return;
     };
@@ -1645,7 +1667,7 @@ fn the_next_run_races_the_kept_own_ghost() {
     fe.own_ghost_kept();
     fe.after_race(Some(attack_results(RunKind::TimeAttack)));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 5);
+    assert_eq!(fe.menu_id(), MenuId::GhostResults);
     let Some(Outcome::Race(choice)) = click(&mut fe, &menus, 4) else {
         panic!("no race");
     };
@@ -1672,7 +1694,7 @@ fn the_records_screen_pages_through_the_tracks() {
     const MAIN_RECORDS: usize = 5;
     const QUIT: usize = 0;
     const NEXT: usize = 1;
-    const RECORDS_SCREEN: i32 = 35;
+    const RECORDS_SCREEN: MenuId = MenuId::Records;
     let Some((mut fe, menus)) = front_end() else {
         return;
     };
@@ -1699,11 +1721,11 @@ fn the_records_screen_pages_through_the_tracks() {
     ]]);
     let texts = fe.frame().texts;
     let at = |text: &str| texts.iter().find(|t| t.text == text).map(|t| (t.x, t.y));
-    assert_eq!(at(&catalog[0].name), Some((0x2D, 0x73)));
-    // Right-aligned at 0x10D, 7 pixels a character; the time below.
-    assert_eq!(at("Luigi"), Some((0x10D - 5 * 7, 0x6A)));
-    assert_eq!(at("02'38\"00"), Some((0x10D - 8 * 7, 0x7C)));
-    assert_eq!(at("Jos"), Some((0x10D + 0x94 - 3 * 7, 0x6A)));
+    assert_eq!(at(&catalog[0].name), Some((45, 115)));
+    // Right-aligned at 269, 7 pixels a character; the time below.
+    assert_eq!(at("Luigi"), Some((269 - 5 * 7, 106)));
+    assert_eq!(at("02'38\"00"), Some((269 - 8 * 7, 124)));
+    assert_eq!(at("Jos"), Some((269 + 148 - 3 * 7, 106)));
 
     let pages = tracks.len().div_ceil(TRACKS_PER_PAGE);
     for page in 1..=pages {
@@ -1715,7 +1737,7 @@ fn the_records_screen_pages_through_the_tracks() {
         );
     }
     click(&mut fe, &menus, QUIT);
-    assert_eq!(fe.menu_id(), 0);
+    assert_eq!(fe.menu_id(), MenuId::Main);
 
     // From Time Attack: its three best laps, and back to its menu.
     time_attack_menu(&mut fe, &menus);
@@ -1873,9 +1895,12 @@ fn two_players_take_turns() {
     let named = |fe: &mut FrontEnd, name: &str| fe.frame().texts.iter().any(|t| t.text == name);
     time_attack_menu(&mut fe, &menus);
     click(&mut fe, &menus, THREE_LAPS);
-    // A box shows when its picture is drawn at its place.
+    // A box shows when its image is drawn at its place.
     let shown = |fe: &mut FrontEnd, option: usize| {
-        let menu = menus.menus.iter().find(|m| i32::from(m.id) == TIME_ATTACK);
+        let menu = menus
+            .menus
+            .iter()
+            .find(|m| i32::from(m.id) == TIME_ATTACK.id());
         let frame = &menu.expect("menu 18").options[option].frame;
         let at = (frame.left, frame.top);
         fe.frame().sprites.iter().any(|s| (s.x, s.y) == at)
@@ -2006,11 +2031,11 @@ fn a_championship_runs_every_track_in_turn() {
     };
     click(&mut fe, &menus, 0);
     click(&mut fe, &menus, CHAMPIONSHIP);
-    assert_eq!(fe.menu_id(), 40);
+    assert_eq!(fe.menu_id(), MenuId::ChampionshipStart);
     click(&mut fe, &menus, NEW);
     assert_eq!(fe.menu_id(), CARS);
     assert_eq!(click(&mut fe, &menus, CAR_GO), None);
-    assert_eq!(fe.menu_id(), 21);
+    assert_eq!(fe.menu_id(), MenuId::FirstTrack);
     assert!(shown(&mut fe).contains(&tracks[0].name));
 
     let race = |fe: &mut FrontEnd, option: usize| match click(fe, &menus, option) {
@@ -2033,7 +2058,7 @@ fn a_championship_runs_every_track_in_turn() {
 
     fe.after_race(Some(championship_results()));
     dropped_frame(&mut fe);
-    assert_eq!(fe.menu_id(), 60);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
     click(&mut fe, &menus, THIS_RACE);
     let texts = shown(&mut fe);
     for text in [
@@ -2068,13 +2093,13 @@ fn a_championship_runs_every_track_in_turn() {
     // Quit asks; No goes back to the buttons.
     click(&mut fe, &menus, QUIT);
     click(&mut fe, &menus, NO);
-    assert_eq!(fe.menu_id(), 60);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
 
     // Every listed track, 16 at most.
     let races = tracks.len().min(16);
     for (k, track) in tracks.iter().enumerate().take(races).skip(1) {
         click(&mut fe, &menus, CONTINUE);
-        assert_eq!(fe.menu_id(), 20);
+        assert_eq!(fe.menu_id(), MenuId::NextTrack);
         // Its edit box, "100" top left, is not seen in the original.
         assert!(!shown(&mut fe).contains(&"100".to_owned()));
         let next = race(&mut fe, TRACK_OK);
@@ -2104,7 +2129,108 @@ fn a_championship_runs_every_track_in_turn() {
     assert!(shown(&mut fe).contains(&(3 * races).to_string()));
     click(&mut fe, &menus, OK);
     click(&mut fe, &menus, CONTINUE);
-    assert_eq!(fe.menu_id(), 0);
+    assert_eq!(fe.menu_id(), MenuId::Main);
+}
+
+/// Back from the next track (menu 20) undoes Continue's count (`MENU_PREC`): the standings still
+/// rank after the races run, and Continue goes on to the same next track.
+#[test]
+fn back_from_the_next_track_keeps_the_race_count() {
+    const CHAMPIONSHIP: usize = 1;
+    const NEW: usize = 16;
+    const CAR_GO: usize = 0;
+    const TRACK_OK: usize = 0;
+    const OVERALL: usize = 3;
+    const PAGE_OK: usize = 11;
+    const CONTINUE: usize = 7;
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    if fe.catalog().tracks.len() < 3 {
+        return;
+    }
+    click(&mut fe, &menus, 0);
+    click(&mut fe, &menus, CHAMPIONSHIP);
+    click(&mut fe, &menus, NEW);
+    click(&mut fe, &menus, CAR_GO);
+    assert!(matches!(
+        click(&mut fe, &menus, TRACK_OK),
+        Some(Outcome::Race(_))
+    ));
+    fe.after_race(Some(championship_results()));
+    dropped_frame(&mut fe);
+
+    click(&mut fe, &menus, CONTINUE);
+    assert_eq!(fe.menu_id(), MenuId::NextTrack);
+    press(&mut fe, Action::Escape);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
+    click(&mut fe, &menus, OVERALL);
+    let ranking = |t: &String| t.starts_with("Ranking after");
+    let shown: Vec<String> = texts(&mut fe).into_iter().filter(ranking).collect();
+    assert_eq!(shown, ["Ranking after 1 track"]);
+
+    click(&mut fe, &menus, PAGE_OK);
+    click(&mut fe, &menus, CONTINUE);
+    let Some(Outcome::Race(next)) = click(&mut fe, &menus, TRACK_OK) else {
+        panic!("no race");
+    };
+    assert_eq!(next.track, RaceTrack::Listed(1));
+}
+
+/// A championship race quit from the pause goes back to its track (menu 20); back from there,
+/// the standings rank after the races finished, and Continue offers the quit race again.
+#[test]
+fn back_from_a_quit_race_keeps_the_race_count() {
+    const CHAMPIONSHIP: usize = 1;
+    const NEW: usize = 16;
+    const CAR_GO: usize = 0;
+    const TRACK_OK: usize = 0;
+    const OVERALL: usize = 3;
+    const PAGE_OK: usize = 11;
+    const CONTINUE: usize = 7;
+    const QUIT_MODE: usize = 2;
+    const YES: usize = 6;
+    let Some((mut fe, menus)) = front_end() else {
+        return;
+    };
+    if fe.catalog().tracks.len() < 3 {
+        return;
+    }
+    click(&mut fe, &menus, 0);
+    click(&mut fe, &menus, CHAMPIONSHIP);
+    click(&mut fe, &menus, NEW);
+    click(&mut fe, &menus, CAR_GO);
+    click(&mut fe, &menus, TRACK_OK);
+    fe.after_race(Some(championship_results()));
+    dropped_frame(&mut fe);
+    click(&mut fe, &menus, CONTINUE);
+    assert!(matches!(
+        click(&mut fe, &menus, TRACK_OK),
+        Some(Outcome::Race(_))
+    ));
+
+    // Race 2 given up.
+    fe.pause();
+    dropped_frame(&mut fe);
+    click(&mut fe, &menus, QUIT_MODE);
+    assert_eq!(click(&mut fe, &menus, YES), Some(Outcome::EndRace));
+    fe.after_race(None);
+    dropped_frame(&mut fe);
+    assert_eq!(fe.menu_id(), MenuId::NextTrack);
+
+    press(&mut fe, Action::Escape);
+    assert_eq!(fe.menu_id(), MenuId::Standings);
+    click(&mut fe, &menus, OVERALL);
+    let ranking = |t: &String| t.starts_with("Ranking after");
+    let shown: Vec<String> = texts(&mut fe).into_iter().filter(ranking).collect();
+    assert_eq!(shown, ["Ranking after 1 track"]);
+
+    click(&mut fe, &menus, PAGE_OK);
+    click(&mut fe, &menus, CONTINUE);
+    let Some(Outcome::Race(again)) = click(&mut fe, &menus, TRACK_OK) else {
+        panic!("no race");
+    };
+    assert_eq!(again.track, RaceTrack::Listed(1));
 }
 
 /// A championship saved after its fourth race (menu 60's Save, menu 45), then loaded from menu 40:
@@ -2120,8 +2246,8 @@ fn a_championship_saves_after_four_races_and_loads_back() {
     const SAVE: usize = 9;
     const SLOT: usize = 2;
     const LOAD: usize = 17;
-    const SAVE_MENU: i32 = 45;
-    const STANDINGS: i32 = 60;
+    const SAVE_MENU: MenuId = MenuId::ChampionshipSave;
+    const STANDINGS: MenuId = MenuId::Standings;
     let Some((mut fe, menus)) = front_end() else {
         return;
     };
@@ -2174,7 +2300,7 @@ fn a_championship_saves_after_four_races_and_loads_back() {
     };
     click(&mut fe, &menus, 0);
     click(&mut fe, &menus, CHAMPIONSHIP);
-    assert_eq!(fe.menu_id(), 40);
+    assert_eq!(fe.menu_id(), MenuId::ChampionshipStart);
     assert!(matches!(
         fe.take_championship_request(),
         Some(ChampionshipRequest::Slots(_))
@@ -2200,16 +2326,16 @@ fn a_championship_saves_after_four_races_and_loads_back() {
     assert_eq!(next.track, RaceTrack::Listed(4));
 }
 
-const CONTROLS: i32 = 13;
+const CONTROLS: MenuId = MenuId::Controls;
 
-/// Menu 13's rows of the six actions' sources, and its device pictures: pad, keyboard.
+/// Menu 13's rows of the six actions' sources, and its device images: pad, keyboard.
 mod controls {
     pub(super) const OPTIONS_BUTTON: usize = 5;
     pub(super) const ACCELERATE: usize = 0;
     pub(super) const BACK: usize = 6;
     pub(super) const OK: usize = 7;
-    pub(super) const PAD_PICTURE: i32 = 51;
-    pub(super) const KEYBOARD_PICTURE: i32 = 53;
+    pub(super) const PAD_IMAGE: i32 = 51;
+    pub(super) const KEYBOARD_IMAGE: i32 = 53;
 }
 
 /// The options' Controls button, on the controls screen.
@@ -2220,12 +2346,12 @@ fn controls_screen() -> Option<(FrontEnd, MenuFile)> {
     Some((fe, menus))
 }
 
-fn shows_picture(fe: &mut FrontEnd, id: i32) -> bool {
+fn shows_image(fe: &mut FrontEnd, id: i32) -> bool {
     fe.frame().sprites.iter().any(|s| s.id == id)
 }
 
 /// Options → Controls opens the controls screen at once (menu 11's device choice is left
-/// out): player 1's six sources, the keyboard's picture.
+/// out): player 1's six sources, the keyboard's image.
 #[test]
 fn the_controls_screen_shows_player_1() {
     let Some((mut fe, _)) = controls_screen() else {
@@ -2236,8 +2362,8 @@ fn the_controls_screen_shows_player_1() {
     for name in ["Up", "Down", "A", "Z", "Left", "Right"] {
         assert!(shown.iter().any(|t| t == name), "{name} in {shown:?}");
     }
-    assert!(shows_picture(&mut fe, controls::KEYBOARD_PICTURE));
-    assert!(!shows_picture(&mut fe, controls::PAD_PICTURE));
+    assert!(shows_image(&mut fe, controls::KEYBOARD_IMAGE));
+    assert!(!shows_image(&mut fe, controls::PAD_IMAGE));
 }
 
 /// An action waits for its source, `?` in its row; the game hands it in. OK keeps the
@@ -2315,7 +2441,7 @@ fn reserved_keys_are_refused() {
     assert!(!fe.capturing());
 }
 
-/// The player button, above Accelerate, shows player 2's sources; a pad's picture for a pad.
+/// The player button, above Accelerate, shows player 2's sources; a pad's image for a pad.
 #[test]
 fn the_player_button_switches_players() {
     let Some((mut fe, menus)) = controls_screen() else {
@@ -2337,7 +2463,7 @@ fn the_player_button_switches_players() {
         button: PadButton::RightTrigger,
     });
     assert!(texts(&mut fe).iter().any(|t| t == "Pad RT"));
-    assert!(shows_picture(&mut fe, controls::PAD_PICTURE));
+    assert!(shows_image(&mut fe, controls::PAD_IMAGE));
 }
 
 /// The screen names sources in the game's language: the original's key names, directions
@@ -2411,22 +2537,22 @@ fn the_car_swap_replaces_a_slot() {
     };
     car_swap(&mut fe, &menus);
     let (race, bonus) = (fe.catalog().cars.clone(), fe.catalog().bonus_cars.clone());
-    let bonus_picture = |fe: &mut FrontEnd| {
+    let bonus_image = |fe: &mut FrontEnd| {
         fe.frame()
             .sprites
             .iter()
             .find(|sprite| (sprite.x, sprite.y) == (260, 330))
             .map(|sprite| sprite.id)
     };
-    assert_eq!(bonus_picture(&mut fe), Some(bonus[0].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(bonus[0].preview + 2));
 
     click(&mut fe, &menus, swap::FIRST_SLOT + 2);
     click(&mut fe, &menus, swap::NEXT);
-    assert_eq!(bonus_picture(&mut fe), Some(bonus[1].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(bonus[1].preview + 2));
     click(&mut fe, &menus, swap::REPLACE);
     assert_eq!(fe.catalog().cars[2], bonus[1]);
     assert_eq!(fe.catalog().bonus_cars[1], race[2]);
-    assert_eq!(bonus_picture(&mut fe), Some(race[2].preview + 2));
+    assert_eq!(bonus_image(&mut fe), Some(race[2].preview + 2));
 
     click(&mut fe, &menus, swap::QUIT);
     assert_eq!(fe.menu_id(), CARS);

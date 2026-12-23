@@ -8,8 +8,7 @@ use open_pod_hud::{
 };
 use open_pod_math::Fixed;
 
-/// 1/60 s.
-const FRAME: Fixed = Fixed::from_raw(0x444);
+const FRAME: Fixed = open_pod_physics::TICK_DT;
 /// A digit of the panel's font, `typo027`.
 const W: i32 = 14;
 const H: i32 = 20;
@@ -97,7 +96,7 @@ fn free_practice() -> HudState {
     }
 }
 
-/// Free practice (`0x2C9`): the splits of the lap, the session's best, the lap record and the
+/// Free practice: the splits of the lap, the session's best, the lap record and the
 /// sector records; no total and no lap list.
 #[test]
 fn free_practice_shows_splits_bests_and_sector_records() {
@@ -176,8 +175,8 @@ fn the_lap_done_blinks_its_splits() {
     assert!(seen.iter().rposition(|&s| s).expect("shown") < 5 * 60 + 1);
 }
 
-/// `HABI.BIN` leaves elements out by the game-mode word of the race loaded: free practice, `0xA214`
-/// (GO sets the own-ghost bits), has no lap counter or position.
+/// `HABI.BIN` leaves elements out by the game-mode word of the race loaded: free practice
+/// has no lap counter or position.
 #[test]
 fn free_practice_has_no_lap_counter_or_position() {
     let mut state = free_practice();
@@ -206,7 +205,7 @@ fn shown_texts(hud: &mut Hud, state: &HudState) -> Vec<String> {
     shown(hud, state).into_iter().map(|t| t.0).collect()
 }
 
-/// Time Attack over laps (`0x187`): total, laps, lap record, and the total record, laid out for
+/// Time Attack over laps: total, laps, lap record, and the total record, laid out for
 /// Time Attack.
 #[test]
 fn time_attack_shows_the_total_record() {

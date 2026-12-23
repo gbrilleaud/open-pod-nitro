@@ -129,7 +129,7 @@ impl Hud {
                 let (font, size) = self.panel_fonts[0];
                 let (width, _) = self.fonts.get(font).measure(&message.text, size);
                 // A quarter of the width, twice.
-                let x = LAYOUT_WIDTH / 2 - (width >> 2) * 2;
+                let x = LAYOUT_WIDTH / 2 - width / 4 * 2;
                 let y = self.seat.layout_height() * 3 / 4;
                 out.push(centred_draw(font, x, y, message.text.clone(), size));
             }
@@ -147,7 +147,7 @@ impl Hud {
             Tick::Shown => {
                 let (font, size) = self.panel_fonts[0];
                 let (width, _) = self.fonts.get(font).measure(&message.text, size);
-                let x = LAYOUT_WIDTH / 2 - (width >> 2) * 2;
+                let x = LAYOUT_WIDTH / 2 - width / 4 * 2;
                 let y = self.seat.layout_height() - 2;
                 out.push(centred_draw(font, x, y, message.text.clone(), size));
             }
@@ -168,9 +168,9 @@ impl Hud {
         out.push(centred_draw(font, LAYOUT_WIDTH / 2 - w, y, digits, size));
     }
 
-    /// The blocks of the run: a race's total, lap list and lap record (`0x87`); Time Attack's also
-    /// the total record (`0x187`); free practice's the splits, the session's best, the lap and
-    /// sector records (`0x2C9`).
+    /// The blocks of the run: a race's total, lap list and lap record; Time Attack's also
+    /// the total record; free practice's the splits, the session's best, the lap and
+    /// sector records.
     pub(super) fn time_panel(&mut self, state: &HudState, dt: Fixed, out: &mut Vec<TextDraw>) {
         let race = &state.race;
         self.network_end(race, out);
@@ -181,7 +181,7 @@ impl Hud {
                 self.session_best(race, dt, out);
             }
         }
-        // The records are the single view's (blocks 0x40 … 0x200).
+        // The records are the single view's.
         if self.seat.split() {
             return;
         }
@@ -193,12 +193,12 @@ impl Hud {
         }
     }
 
-    /// The total and the lap list (blocks `0x02`, `0x04`), and the gap messages.
+    /// The total and the lap list, and the gap messages.
     pub(super) fn total_and_laps(&mut self, state: &HudState, dt: Fixed, out: &mut Vec<TextDraw>) {
         let race = &state.race;
         let (font, size) = self.panel_fonts[0];
         let p = &self.panel;
-        // The total, view 0 only: in split screen the running time (block 0x02).
+        // The total, view 0 only: in split screen the running time.
         let total = match (self.seat, race.finished) {
             (Seat::SplitSecond, _) => None,
             (Seat::Alone, true) => Some(time::finished(race.lap_start)),
@@ -210,7 +210,7 @@ impl Hud {
         }
 
         let mut put = |(x, y): (i32, i32), text: Vec<u8>| out.push(draw(font, x, y, text, size));
-        // Split screen lists only the last lap, once finished (block 0x04).
+        // Split screen lists only the last lap, once finished.
         let listed = !self.seat.split() || race.finished;
         if race.lap >= 1 && listed {
             put(p.laps_heading, latin1(&self.texts.laps));
@@ -231,7 +231,7 @@ impl Hud {
         self.gap_messages(race, dt, out);
     }
 
-    /// The lap record (block `0x80`): its label, then its time or its new holder.
+    /// The lap record: its label, then its time or its new holder.
     pub(super) fn lap_record(
         &mut self,
         race: &crate::state::RaceState,
@@ -262,7 +262,7 @@ impl Hud {
         }
     }
 
-    /// The panel's blocks `0x20` and `0x10`: a requested message starts with the gap at that moment
+    /// The gap messages: a requested message starts with the gap at that moment
     /// and blinks 4 s centred at its line. In a race the one to the car behind is signed `-`; Time
     /// Attack's gaps carry their own sign. Without a gap the message does not start.
     pub(super) fn gap_messages(
@@ -306,7 +306,7 @@ impl Hud {
                 Tick::Hidden => {}
                 Tick::Shown => {
                     let (width, _) = self.fonts.get(font).measure(&message.text, size);
-                    let x = LAYOUT_WIDTH / 2 - (width >> 2) * 2;
+                    let x = LAYOUT_WIDTH / 2 - width / 4 * 2;
                     out.push(centred_draw(font, x, y, message.text.clone(), size));
                 }
             }

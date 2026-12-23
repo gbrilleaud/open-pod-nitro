@@ -9,15 +9,12 @@ use common::{SLOW_TYRE, snapshot};
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_formats::track::Track;
-use open_pod_math::{Fixed, FixedVec3};
+use open_pod_math::FixedVec3;
 use open_pod_physics::{
-    Car, CollisionWorld, DamageMode, Difficulty, Hull, Input, NormalRef, TrackObject, TrackObjects,
-    box_extents, collide_all,
+    Car, CollisionWorld, DamageMode, Difficulty, Hull, Input, NormalRef, TICK_DT, TrackObject,
+    TrackObjects, box_extents, collide_all,
 };
 
-const TICK_DT: Fixed = Fixed::from_raw(0x444);
-/// A sphere's wall flag.
-const ON_WALL: u8 = 2;
 /// Words of `make_object_vectors.object_state`.
 const OBJECT_COLUMNS: usize = 33;
 /// The car's last word, a skid flag the port does not keep.
@@ -128,15 +125,14 @@ fn replay(trace: &[u8]) -> Option<Coverage> {
             .map(|p| p.vel.length() <= SLOW_TYRE)
             .collect();
         if row > 0 {
-            cars[0].tick(Input(u32::from(input)), &world, TICK_DT);
+            cars[0].tick(Input::from_bits(u32::from(input)), &world, TICK_DT);
             collide_all(&mut cars, &world, TICK_DT);
             let before = objects.objects.len();
             objects.update(&mut cars, &world, TICK_DT);
             coverage.deleted += before - objects.objects.len();
             coverage.car_hits += usize::from(cars[0].ext_force != FixedVec3::ZERO);
             let all = || objects.objects.iter();
-            coverage.walls +=
-                usize::from(all().any(|o| o.spheres.iter().any(|s| s.flags & ON_WALL != 0)));
+            coverage.walls += usize::from(all().any(|o| o.spheres.iter().any(|s| s.on_wall)));
             coverage.stored_supports += usize::from(all().any(|o| {
                 o.support
                     .is_some_and(|s| matches!(s.normal, NormalRef::Slot(_)))

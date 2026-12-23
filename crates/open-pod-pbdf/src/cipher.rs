@@ -3,18 +3,18 @@
 //!
 //! Reader side: every payload dword of every block is combined by XOR with the key and the
 //! decrypted dwords must sum to the block's trailing checksum. The writer
-//!  uses a rolling cipher for key `0x5CA8` from block 1 on. PODMMX
+//!  uses a rolling cipher for key `23_720` from block 1 on. PODMMX
 //! never reads such files, but the cipher is implemented for completeness and round trips.
 
 use crate::PbdfError;
 
-/// Key of a PBDF file. Each file type has its own key (e.g. `0x0F2E` for `.BV3`).
+/// Key of a PBDF file. Each file type has its own key (e.g. `3886` for `.BV3`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PbdfKey(pub u32);
 
 impl PbdfKey {
     /// The only key for which the game's writer uses the rolling cipher.
-    pub const ROLLING: Self = Self(0x5CA8);
+    pub const ROLLING: Self = Self(23_720);
 
     fn uses_rolling_cipher(self, block_index: usize) -> bool {
         self == Self::ROLLING && block_index > 0
@@ -58,11 +58,11 @@ impl BlockSize {
 
 /// Derives the rolling-cipher key from the previous *encrypted* dword.
 fn rolling_key(prev: u32) -> u32 {
-    match prev & 0x3_0000 {
-        0x0_0000 => prev.wrapping_add(0xAF5B_5763), // prev - 0x50A4A89D
-        0x1_0000 => 0x3AF7_0BC4_u32.wrapping_sub(prev),
-        0x2_0000 => prev.wrapping_add(0x0709_1971) << 1,
-        _ => 0x11E6_7319_u32.wrapping_sub(prev) << 1,
+    match (prev >> 16) & 3 {
+        0 => prev.wrapping_add(2_941_998_947), // prev - 1_352_968_349
+        1 => 989_268_932_u32.wrapping_sub(prev),
+        2 => prev.wrapping_add(118_036_849) << 1,
+        _ => 300_315_417_u32.wrapping_sub(prev) << 1,
     }
 }
 
@@ -169,9 +169,9 @@ mod tests {
 
     #[test]
     fn rolling_combine_is_an_involution() {
-        for prev in [0u32, 1, 2, 3, 0x1_0002, 0xDEAD_BEEF] {
+        for prev in [0u32, 1, 2, 3, 65_538, 3_735_928_559] {
             let key = rolling_key(prev);
-            let value = 0x1234_5678;
+            let value = 305_419_896;
             assert_eq!(
                 rolling_combine(rolling_combine(value, key, prev), key, prev),
                 value
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn block_round_trip_plain_and_rolling() {
         let payload: Vec<u8> = (0u8..28).collect();
-        for (key, index) in [(PbdfKey(0x0F7E), 0), (PbdfKey::ROLLING, 3)] {
+        for (key, index) in [(PbdfKey(3966), 0), (PbdfKey::ROLLING, 3)] {
             let mut enc = Vec::new();
             encrypt_block(&payload, &mut enc, key, index);
             assert_eq!(enc.len(), 32);
@@ -203,16 +203,16 @@ mod tests {
 
     #[test]
     fn offset_mapping_skips_checksums() {
-        let bs = BlockSize::new(0x10).unwrap();
-        assert_eq!(bs.file_to_plain(0x14), 0x10);
-        assert_eq!(bs.plain_to_file(0x10), 0x14);
-        assert_eq!(bs.plain_to_file(bs.file_to_plain(0x33)), 0x33);
+        let bs = BlockSize::new(16).unwrap();
+        assert_eq!(bs.file_to_plain(20), 16);
+        assert_eq!(bs.plain_to_file(16), 20);
+        assert_eq!(bs.plain_to_file(bs.file_to_plain(51)), 51);
     }
 
     #[test]
     fn invalid_block_sizes_are_rejected() {
         assert!(BlockSize::new(6).is_err());
         assert!(BlockSize::new(4).is_err());
-        assert!(BlockSize::new(0x4000).is_ok());
+        assert!(BlockSize::new(16_384).is_ok());
     }
 }

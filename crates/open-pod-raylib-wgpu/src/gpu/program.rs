@@ -44,11 +44,19 @@ pub(crate) enum Primitive {
     Wires,
 }
 
+/// The faces left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Cull {
+    None,
+    Back,
+    Front,
+}
+
 /// The GL state a pipeline is made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct State {
     pub(crate) blend: Blend,
-    pub(crate) cull: bool,
+    pub(crate) cull: Cull,
     /// Nothing is written without the test either, as in OpenGL.
     pub(crate) depth_test: bool,
     pub(crate) depth_write: bool,
@@ -302,7 +310,7 @@ impl Compiled {
     fn make_pipeline(&self, device: &wgpu::Device, state: State) -> wgpu::RenderPipeline {
         use wgpu::VertexFormat::{Float32x2, Float32x3, Unorm8x4};
         const FORMATS: [wgpu::VertexFormat; ATTRIBUTES.len()] =
-            [Float32x3, Float32x2, Float32x3, Unorm8x4];
+            [Float32x3, Float32x2, Float32x3, Unorm8x4, Float32x2];
 
         let attribute = |location: usize, offset| {
             [wgpu::VertexAttribute {
@@ -359,8 +367,12 @@ impl Compiled {
                 },
                 // Counter-clockwise in OpenGL's picture, which is upside down here.
                 front_face: wgpu::FrontFace::Cw,
-                cull_mode: (state.cull && state.primitive != Primitive::Lines)
-                    .then_some(wgpu::Face::Back),
+                cull_mode: match state.cull {
+                    _ if state.primitive == Primitive::Lines => None,
+                    Cull::None => None,
+                    Cull::Back => Some(wgpu::Face::Back),
+                    Cull::Front => Some(wgpu::Face::Front),
+                },
                 polygon_mode: match state.primitive {
                     Primitive::Wires => wgpu::PolygonMode::Line,
                     _ => wgpu::PolygonMode::Fill,

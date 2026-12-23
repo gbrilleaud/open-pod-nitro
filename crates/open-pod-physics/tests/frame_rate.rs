@@ -35,7 +35,7 @@ fn tick_count(hz: u64) -> u64 {
 #[test]
 fn ticks_per_second_do_not_depend_on_the_frame_rate() {
     let reference = tick_count(60);
-    // The game's clock: 65 units per ms, a tick is 0x444 units, so 59.5 ticks per second.
+    // The game's clock: 65 units per ms, a tick is 1092 units, so 59.5 ticks per second.
     assert!((reference as i64 - 1190).abs() <= 1, "{reference}");
     for hz in [24, 30, 144, 240, 1000] {
         let count = tick_count(hz);
@@ -66,9 +66,9 @@ fn a_very_long_frame_slows_the_game_instead_of_stalling_it() {
 fn a_gear_press_reaches_exactly_one_tick() {
     // Frames much shorter than ticks: the press is seen once, by the next tick.
     let mut latch = InputLatch::default();
-    latch.poll(0, Input::GEAR_UP);
-    latch.poll(0, 0);
-    latch.poll(0, 0);
+    latch.poll(Input::NONE, Input::GEAR_UP);
+    latch.poll(Input::NONE, Input::NONE);
+    latch.poll(Input::NONE, Input::NONE);
     assert!(latch.take().has(Input::GEAR_UP));
     assert!(!latch.take().has(Input::GEAR_UP));
 }
@@ -76,10 +76,10 @@ fn a_gear_press_reaches_exactly_one_tick() {
 #[test]
 fn held_controls_stay_for_every_tick_of_a_long_frame() {
     let mut latch = InputLatch::default();
-    latch.poll(Input::ACCELERATE, 0);
+    latch.poll(Input::ACCELERATE, Input::NONE);
     assert!(latch.take().has(Input::ACCELERATE));
     assert!(latch.take().has(Input::ACCELERATE));
-    latch.poll(0, 0);
+    latch.poll(Input::NONE, Input::NONE);
     assert!(!latch.take().has(Input::ACCELERATE));
 }
 
@@ -128,7 +128,7 @@ fn the_car_state_only_depends_on_the_ticks() {
         let mut car = Car::new(
             &params,
             &[Fixed::from_int(40); 64],
-            FixedVec3::from_raw(0x2_0000, 0x1_0000, 0x8000),
+            FixedVec3::from_raw(131_072, 65_536, 32_768),
         );
         car.place(
             FixedVec3::new(Fixed::ZERO, Fixed::ZERO, Fixed::ONE),
@@ -145,7 +145,7 @@ fn the_car_state_only_depends_on_the_ticks() {
                     } else {
                         Input::RIGHT
                     };
-                    car.tick(Input(Input::ACCELERATE | turn), &world, TICK_DT);
+                    car.tick(Input::ACCELERATE | turn, &world, TICK_DT);
                     done += 1;
                 }
             }
@@ -161,8 +161,8 @@ fn the_car_state_only_depends_on_the_ticks() {
 
 fn test_params() -> open_pod_formats::car::CarParams {
     let mut raw = [0u8; open_pod_formats::car::CAR_PARAMS_SIZE];
-    raw[0x44B] = 1; // one forward gear
-    raw[0x54C] = 1; // four-wheel drive
+    raw[1099] = 1; // one forward gear
+    raw[1356] = 1; // four-wheel drive
     let mut put = |offset: usize, value: i32| {
         raw[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     };
@@ -171,27 +171,27 @@ fn test_params() -> open_pod_formats::car::CarParams {
         .into_iter()
         .enumerate()
     {
-        let base = part * 0xD8;
-        put(base + 0x40, 100 << 16);
-        put(base + 0x48, x << 16);
-        put(base + 0x4C, y << 16);
-        put(base + 0x54, 0x8000);
-        put(base + 0x94, 3 << 16);
-        put(base + 0x98, 3 << 16);
-        put(base + 0xAC, 0xE000);
-        put(base + 0xB0, 0x1000);
-        put(base + 0xB8, 0x8000);
-        put(base + 0xBC, -0x8000);
+        let base = part * 216;
+        put(base + 64, 100 << 16);
+        put(base + 72, x << 16);
+        put(base + 76, y << 16);
+        put(base + 84, 32_768);
+        put(base + 148, 3 << 16);
+        put(base + 152, 3 << 16);
+        put(base + 172, 57_344);
+        put(base + 176, 4096);
+        put(base + 184, 32_768);
+        put(base + 188, -32_768);
     }
-    put(0x44C + 4, 10 << 16);
-    put(0x44C + 8 * 4, -(10 << 16));
-    put(0x484, 0x8000);
-    put(0x488, 0x4000);
-    put(0x48C, 2 << 16);
-    put(0x518, 600 << 16);
-    put(0x51C, 600 << 16);
-    put(0x520, 1500 << 16);
-    put(0x528, 0x4_5D2F);
-    put(0x53C, 0x1_3200);
+    put(1100 + 4, 10 << 16);
+    put(1100 + 8 * 4, -(10 << 16));
+    put(1156, 32_768);
+    put(1160, 16_384);
+    put(1164, 2 << 16);
+    put(1304, 600 << 16);
+    put(1308, 600 << 16);
+    put(1312, 1500 << 16);
+    put(1320, 285_999);
+    put(1340, 78_336);
     open_pod_formats::car::CarParams::from_bytes(raw)
 }

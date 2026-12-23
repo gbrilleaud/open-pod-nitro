@@ -20,29 +20,32 @@ use std::fmt::Write as _;
 use naga::{Expression, TypeInner};
 
 /// raylib's vertex attributes, by their place in a vertex.
-pub(crate) const ATTRIBUTES: [&str; 4] = [
+pub(crate) const ATTRIBUTES: [&str; 5] = [
     "vertexPosition",
     "vertexTexCoord",
     "vertexNormal",
     "vertexColor",
+    "vertexTexCoord2",
 ];
 
 /// The uniforms raylib sets at every draw, in the `Draw` block's order ([`DrawUniforms`]).
-const DRAW_UNIFORMS: [(&str, &str); 4] = [
+const DRAW_UNIFORMS: [(&str, &str); 5] = [
     ("mat4", "mvp"),
+    ("mat4", "matProjection"),
     ("mat4", "matView"),
     ("mat4", "matModel"),
     ("vec4", "colDiffuse"),
 ];
 
 /// The uniforms raylib would set at every draw that no shader of Open-Pod reads.
-const UNSUPPORTED: [&str; 3] = ["matProjection", "matNormal", "viewPos"];
+const UNSUPPORTED: [&str; 2] = ["matNormal", "viewPos"];
 
 /// The `Draw` block.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct DrawUniforms {
     pub(crate) mvp: [[f32; 4]; 4],
+    pub(crate) projection: [[f32; 4]; 4],
     pub(crate) view: [[f32; 4]; 4],
     pub(crate) model: [[f32; 4]; 4],
     pub(crate) diffuse: [f32; 4],
@@ -420,8 +423,8 @@ fn lay_out(declared: &[Declared]) -> Result<(Vec<Uniform>, usize), String> {
     for Declared { kind, name, array } in declared {
         let (size, align) = match kind.as_str() {
             "float" | "int" => (4, 4),
-            "vec2" => (8, 8),
-            "vec3" => (12, VEC4),
+            "vec2" | "ivec2" => (8, 8),
+            "vec3" | "ivec3" => (12, VEC4),
             "vec4" => (VEC4, VEC4),
             "mat4" => (4 * VEC4, VEC4),
             _ => return Err(format!("uniform {name}: type {kind} not supported")),

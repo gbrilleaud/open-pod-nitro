@@ -39,7 +39,7 @@ const MILLISECONDS: u32 = 1000;
 /// Sound decoded ahead of the clock, so the device never runs dry.
 const SOUND_LEAD_MS: u32 = 250;
 /// How long the ended intro's picture stays *(port: the original's lasts until the menu loop
-/// closes it, `0x429`; about 0.85 s in a recording of PODX3DFX)*.
+/// closes it; about 0.85 s in a recording of PODX3DFX)*.
 const HELD: Duration = Duration::from_secs(1);
 
 /// What a film leaves when it ends.

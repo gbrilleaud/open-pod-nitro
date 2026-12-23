@@ -285,7 +285,7 @@ mod tests {
             .find(|dir| dir.is_dir())
             .and_then(|dir| GameData::new(DirSource::new(dir)).music_path());
         if found.is_none() {
-            eprintln!("GOG data not found; skipping real-data test");
+            eprintln!("no game data: skipped");
         }
         found
     }

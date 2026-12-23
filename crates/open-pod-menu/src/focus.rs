@@ -13,6 +13,7 @@
 use open_pod_formats::menu::{Frame, SCREEN_HEIGHT, SCREEN_WIDTH};
 use open_pod_hud::{FontId, HudFonts, TextSize};
 
+use crate::menu_id::MenuId;
 use open_pod_frame::{Span, TextDraw};
 
 /// The game redraws once a frame; the port steps the animations at 60 Hz *(inferred: the
@@ -21,12 +22,12 @@ pub(crate) const STEP_MS: u32 = 1000 / 60;
 
 /// Style 0's colours: black to green.
 const RUN_FROM: [u8; 3] = [0, 0, 0];
-const RUN_TO: [u8; 3] = [0, 0xFF, 0];
+const RUN_TO: [u8; 3] = [0, 255, 0];
 /// Style 4's run starts blue and ends black.
-const BLUE_FROM: [u8; 3] = [0x46, 0x96, 0xF9];
+const BLUE_FROM: [u8; 3] = [70, 150, 249];
 /// Style 3's colours: red to yellow.
-const PULSE_FROM: [u8; 3] = [0xFF, 0, 0];
-const PULSE_TO: [u8; 3] = [0xFF, 0xFF, 0];
+const PULSE_FROM: [u8; 3] = [255, 0, 0];
+const PULSE_TO: [u8; 3] = [255, 255, 0];
 /// Style 3's blend steps.
 const PULSE_STEPS: i32 = 16;
 
@@ -66,69 +67,79 @@ impl Border {
 }
 
 /// The border of an option, by menu and option: the port's screens' own, else the original's.
-pub(crate) fn border(menu: i32, option: usize) -> Border {
+pub(crate) fn border(menu: MenuId, option: usize) -> Border {
     crate::graphics::border(menu, option)
         .or_else(|| crate::multi_player::border(menu, option))
         .unwrap_or_else(|| original_border(menu, option))
 }
 
 /// The original's border of an option (run for every option of the shipped menus the port opens).
-fn original_border(menu: i32, option: usize) -> Border {
+fn original_border(menu: MenuId, option: usize) -> Border {
     use Style::{None, Pulse, Run, RunBlue};
     match (menu, option) {
-        (4 | 7, 1) | (5, 4) => Border::new(Run, [0; 4]),
-        (5, 1) => Border::new(Run, [5, 5, 0, 0]),
-        (5, 2) => Border::new(Run, [4, 4, 2, 0]),
-        (5, 3) => Border::new(Run, [5, 4, 2, 0]),
-        (10, 1) => Border::new(Pulse, [8, 5, 0, 2]),
-        (10, 8) => Border::new(Pulse, [0, 1, 3, 5]),
-        (10, 19..=20) => Border::new(None, [0; 4]),
-        (10, 22) => Border::new(Pulse, [1, 3, 2, 5]),
-        (13, 6 | 7) => Border::new(Run, [7, 8, 15, 14]),
-        (17, 28) => Border::new(Run, [7, 4, 13, 10]),
-        (17, 29..=40 | 47..=50) => Border::new(Run, [0, -2, 0, 1]),
-        (17, 43) => Border::new(Run, [9, 4, 17, 9]),
-        (17, 59) => Border::new(Run, [8, 5, 17, 10]),
-        (18, 11) => Border::new(Pulse, [4, 5, 7, 8]),
-        (18, 13) => Border::new(Pulse, [5, 5, 8, 9]),
-        (18, 15 | 17) => Border::new(Pulse, [5, 5, 7, 8]),
-        (18, 19) => Border::new(Pulse, [5, 5, 7, 9]),
-        (20 | 21, 0) => Border::new(Run, [8, 5, 0, 0]),
-        (26, 0) => Border::new(Run, [0, 0, -1, 0]),
-        (26, 2) => Border::new(Run, [0, 0, -4, 0]),
-        (26, 3) => Border::new(Run, [0, 0, -3, 0]),
-        (32, 1..=2) => Border::new(Run, [0, 0, 2, 1]),
-        (32, 3) => Border::new(Run, [0, 0, 1, 1]),
-        (32, 4) => Border::new(Run, [0, 0, 1, 2]),
-        (35, 1) => Border::new(Run, [0, 0, 5, 2]),
-        (40, 16) => Border::new(RunBlue, [8, 8, 20, 18]),
-        (40, 17) => Border::new(RunBlue, [8, 5, 19, 19]),
-        (40, 18) => Border::new(RunBlue, [0, 0, 10, 8]),
-        (51, 7 | 8) => Border::new(None, [3, 4, 0, 0]),
-        (51, 16) => Border::new(Pulse, [3, 0, 3, 0]),
-        (51, 17) => Border::new(Pulse, [0, 2, 0, 2]),
-        (51, 87) => Border::new(Pulse, [8, 5, 17, 10]),
-        (51, 88) => Border::new(Pulse, [8, 9, 16, 16]),
-        (53, 5) => Border::new(Pulse, [9, 7, 16, 10]),
-        (53, 6 | 8) => Border::new(Pulse, [2, 0, 2, 0]),
-        (53, 27) => Border::new(Pulse, [7, 4, 11, 9]),
-        (60, 1 | 7) => Border::new(Run, [1, 1, 2, 3]),
-        (60, 2) => Border::new(Run, [2, 0, 3, 2]),
-        (60, 3) => Border::new(Run, [0, 1, 4, 3]),
-        (60, 4) => Border::new(Run, [1, 2, 2, 3]),
-        (60, 5) => Border::new(Run, [2, 2, 4, 4]),
-        (60, 9) => Border::new(Run, [3, 3, 6, 4]),
-        (60, 10) => Border::new(Run, [3, 2, 6, 4]),
-        (60, 11) => Border::new(Run, [8, 5, 28, 13]),
-        (60, 12) => Border::new(Run, [6, 7, 13, 12]),
-        (3, _) => Border::new(Run, [7, 5, 12, 12]),
-        (4, _) => Border::new(Run, [5, 6, 5, 3]),
-        (5, _) => Border::new(Run, [6, 6, 13, 10]),
-        (6, _) => Border::new(Run, [6, 6, 14, 10]),
-        (7, _) => Border::new(Run, [7, 4, 12, 11]),
-        (10 | 16 | 18 | 24 | 51 | 53, _) => Border::new(Pulse, [0; 4]),
-        (35, _) => Border::new(Run, [0, 0, 3, 3]),
-        (40 | 45, _) => Border::new(RunBlue, [0; 4]),
+        (MenuId::Results | MenuId::ThreeLapsResults, 1) | (MenuId::GhostResults, 4) => {
+            Border::new(Run, [0; 4])
+        }
+        (MenuId::GhostResults, 1) => Border::new(Run, [5, 5, 0, 0]),
+        (MenuId::GhostResults, 2) => Border::new(Run, [4, 4, 2, 0]),
+        (MenuId::GhostResults, 3) => Border::new(Run, [5, 4, 2, 0]),
+        (MenuId::Options, 1) => Border::new(Pulse, [8, 5, 0, 2]),
+        (MenuId::Options, 8) => Border::new(Pulse, [0, 1, 3, 5]),
+        (MenuId::Options, 19..=20) => Border::new(None, [0; 4]),
+        (MenuId::Options, 22) => Border::new(Pulse, [1, 3, 2, 5]),
+        (MenuId::Controls, 6 | 7) => Border::new(Run, [7, 8, 15, 14]),
+        (MenuId::Tracks, 28) => Border::new(Run, [7, 4, 13, 10]),
+        (MenuId::Tracks, 29..=40 | 47..=50) => Border::new(Run, [0, -2, 0, 1]),
+        (MenuId::Tracks, 43) => Border::new(Run, [9, 4, 17, 9]),
+        (MenuId::Tracks, 59) => Border::new(Run, [8, 5, 17, 10]),
+        (MenuId::TimeAttack, 11) => Border::new(Pulse, [4, 5, 7, 8]),
+        (MenuId::TimeAttack, 13) => Border::new(Pulse, [5, 5, 8, 9]),
+        (MenuId::TimeAttack, 15 | 17) => Border::new(Pulse, [5, 5, 7, 8]),
+        (MenuId::TimeAttack, 19) => Border::new(Pulse, [5, 5, 7, 9]),
+        (MenuId::NextTrack | MenuId::FirstTrack, 0) => Border::new(Run, [8, 5, 0, 0]),
+        (MenuId::Setup, 0) => Border::new(Run, [0, 0, -1, 0]),
+        (MenuId::Setup, 2) => Border::new(Run, [0, 0, -4, 0]),
+        (MenuId::Setup, 3) => Border::new(Run, [0, 0, -3, 0]),
+        (MenuId::Pause, 1..=2) => Border::new(Run, [0, 0, 2, 1]),
+        (MenuId::Pause, 3) => Border::new(Run, [0, 0, 1, 1]),
+        (MenuId::Pause, 4) => Border::new(Run, [0, 0, 1, 2]),
+        (MenuId::Records, 1) => Border::new(Run, [0, 0, 5, 2]),
+        (MenuId::ChampionshipStart, 16) => Border::new(RunBlue, [8, 8, 20, 18]),
+        (MenuId::ChampionshipStart, 17) => Border::new(RunBlue, [8, 5, 19, 19]),
+        (MenuId::ChampionshipStart, 18) => Border::new(RunBlue, [0, 0, 10, 8]),
+        (MenuId::Lobby, 7 | 8) => Border::new(None, [3, 4, 0, 0]),
+        (MenuId::Lobby, 16) => Border::new(Pulse, [3, 0, 3, 0]),
+        (MenuId::Lobby, 17) => Border::new(Pulse, [0, 2, 0, 2]),
+        (MenuId::Lobby, 87) => Border::new(Pulse, [8, 5, 17, 10]),
+        (MenuId::Lobby, 88) => Border::new(Pulse, [8, 9, 16, 16]),
+        (MenuId::Connection, 5) => Border::new(Pulse, [9, 7, 16, 10]),
+        (MenuId::Connection, 6 | 8) => Border::new(Pulse, [2, 0, 2, 0]),
+        (MenuId::Connection, 27) => Border::new(Pulse, [7, 4, 11, 9]),
+        (MenuId::Standings, 1 | 7) => Border::new(Run, [1, 1, 2, 3]),
+        (MenuId::Standings, 2) => Border::new(Run, [2, 0, 3, 2]),
+        (MenuId::Standings, 3) => Border::new(Run, [0, 1, 4, 3]),
+        (MenuId::Standings, 4) => Border::new(Run, [1, 2, 2, 3]),
+        (MenuId::Standings, 5) => Border::new(Run, [2, 2, 4, 4]),
+        (MenuId::Standings, 9) => Border::new(Run, [3, 3, 6, 4]),
+        (MenuId::Standings, 10) => Border::new(Run, [3, 2, 6, 4]),
+        (MenuId::Standings, 11) => Border::new(Run, [8, 5, 28, 13]),
+        (MenuId::Standings, 12) => Border::new(Run, [6, 7, 13, 12]),
+        (MenuId::ThreeLapsMore, _) => Border::new(Run, [7, 5, 12, 12]),
+        (MenuId::Results, _) => Border::new(Run, [5, 6, 5, 3]),
+        (MenuId::GhostResults, _) => Border::new(Run, [6, 6, 13, 10]),
+        (MenuId::FreeResults, _) => Border::new(Run, [6, 6, 14, 10]),
+        (MenuId::ThreeLapsResults, _) => Border::new(Run, [7, 4, 12, 11]),
+        (
+            MenuId::Options
+            | MenuId::RaceMode
+            | MenuId::TimeAttack
+            | MenuId::Cars
+            | MenuId::Lobby
+            | MenuId::Connection,
+            _,
+        ) => Border::new(Pulse, [0; 4]),
+        (MenuId::Records, _) => Border::new(Run, [0, 0, 3, 3]),
+        (MenuId::ChampionshipStart | MenuId::ChampionshipSave, _) => Border::new(RunBlue, [0; 4]),
         _ => Border::new(Run, [0; 4]),
     }
 }
@@ -319,56 +330,86 @@ mod tests {
     /// theirs; the championship's New runs blue to black (style 4).
     #[test]
     fn borders_are_the_originals_on_every_menu() {
-        assert_eq!(border(21, 0), Border::new(Style::Run, [8, 5, 0, 0]));
-        assert_eq!(border(20, 0), Border::new(Style::Run, [8, 5, 0, 0]));
-        assert_eq!(border(18, 11), Border::new(Style::Pulse, [4, 5, 7, 8]));
-        assert_eq!(border(60, 11), Border::new(Style::Run, [8, 5, 28, 13]));
-        assert_eq!(border(40, 16), Border::new(Style::RunBlue, [8, 8, 20, 18]));
-        assert_eq!(border(4, 0), Border::new(Style::Run, [5, 6, 5, 3]));
+        assert_eq!(
+            border(MenuId::from(21), 0),
+            Border::new(Style::Run, [8, 5, 0, 0])
+        );
+        assert_eq!(
+            border(MenuId::from(20), 0),
+            Border::new(Style::Run, [8, 5, 0, 0])
+        );
+        assert_eq!(
+            border(MenuId::from(18), 11),
+            Border::new(Style::Pulse, [4, 5, 7, 8])
+        );
+        assert_eq!(
+            border(MenuId::from(60), 11),
+            Border::new(Style::Run, [8, 5, 28, 13])
+        );
+        assert_eq!(
+            border(MenuId::from(40), 16),
+            Border::new(Style::RunBlue, [8, 8, 20, 18])
+        );
+        assert_eq!(
+            border(MenuId::from(4), 0),
+            Border::new(Style::Run, [5, 6, 5, 3])
+        );
     }
 
     /// Controls run green, the save menu blue, the lobby and the connection screen pulse, with
     /// their insets.
     #[test]
     fn controls_saves_lobby_and_connection_are_the_originals() {
-        assert_eq!(original_border(13, 0), Border::new(Style::Run, [0; 4]));
         assert_eq!(
-            original_border(13, 6),
+            original_border(MenuId::from(13), 0),
+            Border::new(Style::Run, [0; 4])
+        );
+        assert_eq!(
+            original_border(MenuId::from(13), 6),
             Border::new(Style::Run, [7, 8, 15, 14])
         );
-        assert_eq!(original_border(45, 3), Border::new(Style::RunBlue, [0; 4]));
-        assert_eq!(original_border(51, 0), Border::new(Style::Pulse, [0; 4]));
         assert_eq!(
-            original_border(51, 7),
+            original_border(MenuId::from(45), 3),
+            Border::new(Style::RunBlue, [0; 4])
+        );
+        assert_eq!(
+            original_border(MenuId::from(51), 0),
+            Border::new(Style::Pulse, [0; 4])
+        );
+        assert_eq!(
+            original_border(MenuId::from(51), 7),
             Border::new(Style::None, [3, 4, 0, 0])
         );
         assert_eq!(
-            original_border(51, 16),
+            original_border(MenuId::from(51), 16),
             Border::new(Style::Pulse, [3, 0, 3, 0])
         );
         assert_eq!(
-            original_border(51, 17),
+            original_border(MenuId::from(51), 17),
             Border::new(Style::Pulse, [0, 2, 0, 2])
         );
         assert_eq!(
-            original_border(51, 87),
+            original_border(MenuId::from(51), 87),
             Border::new(Style::Pulse, [8, 5, 17, 10])
         );
         assert_eq!(
-            original_border(51, 88),
+            original_border(MenuId::from(51), 88),
             Border::new(Style::Pulse, [8, 9, 16, 16])
         );
-        assert_eq!(original_border(53, 1), Border::new(Style::Pulse, [0; 4]));
         assert_eq!(
-            original_border(53, 5),
+            original_border(MenuId::from(53), 1),
+            Border::new(Style::Pulse, [0; 4])
+        );
+        assert_eq!(
+            original_border(MenuId::from(53), 5),
             Border::new(Style::Pulse, [9, 7, 16, 10])
         );
         assert_eq!(
-            original_border(53, 8),
+            original_border(MenuId::from(53), 8),
             Border::new(Style::Pulse, [2, 0, 2, 0])
         );
         assert_eq!(
-            original_border(53, 27),
+            original_border(MenuId::from(53), 27),
             Border::new(Style::Pulse, [7, 4, 11, 9])
         );
     }

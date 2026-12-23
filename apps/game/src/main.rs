@@ -12,6 +12,8 @@ mod correction;
 mod countdown;
 mod cross_fade;
 mod data_picker;
+mod demo;
+mod demo_director;
 mod display;
 #[cfg(test)]
 mod fixtures;
@@ -34,7 +36,7 @@ mod net_entrants;
 mod net_meet;
 mod net_race;
 mod net_start;
-mod net_watch;
+mod net_stats;
 mod nitro;
 mod nitro_background;
 mod nitro_sounds;
@@ -48,6 +50,8 @@ mod rivals;
 mod session;
 mod speakers;
 mod track_audio;
+mod trails;
+mod viewer;
 
 use std::path::{Path, PathBuf};
 
@@ -364,6 +368,17 @@ fn main() -> Result<()> {
     let mut display = display::Display::new(&cli, open_pod_menu::Resolution::new(WIDTH, HEIGHT));
     display.apply(&mut rl, &settings.graphics);
     speakers.output_settings().set(settings.sound);
+    if let Some(views) = cli.demo {
+        let race = RaceSetup::from_cli(&cli, &settings);
+        let screen = match views {
+            1 => open_pod_physics::Views::Single,
+            _ => open_pod_physics::Views::Split,
+        };
+        let setup = demo::DemoSetup::from_race(&race, screen);
+        let end = demo::run_demo(&mut rl, &thread, &data, &cli, &setup, &mut peripherals)?;
+        log::info!("demo: {end:?}");
+        return Ok(());
+    }
     if cli.race || cli.drive_ticks.is_some() {
         let setup = RaceSetup::from_cli(&cli, &settings);
         run_race(
@@ -386,18 +401,33 @@ fn main() -> Result<()> {
         .with_display(display);
     // Open-Pod Nitro: the HD textures the menus make meanwhile.
     nitro_background::set_data(&data);
-    while let Some(Outcome::Race(choice)) = menus.run(&mut rl, &thread, &data, peripherals.pads)? {
+    play(&mut rl, &thread, &data, &cli, &mut menus, &mut peripherals)
+}
+
+/// The menus and what they start, until the game quits or the window closes.
+fn play(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    data: &GameData<DirSource>,
+    cli: &Cli,
+    menus: &mut Menus,
+    peripherals: &mut Peripherals<'_>,
+) -> Result<()> {
+    loop {
+        let choice = match menus.run(rl, thread, data, peripherals.pads)? {
+            Some(Outcome::Race(choice)) => choice,
+            Some(Outcome::Demo(choice)) => {
+                let shown = demo::from_menus(rl, thread, data, cli, menus, choice, peripherals);
+                if shown == demo::DemoEnd::Closed {
+                    break;
+                }
+                continue;
+            }
+            _ => break,
+        };
         let mut setup = menus.race_setup(&choice);
         menus.seat_network(&mut setup);
-        match run_race(
-            &mut rl,
-            &thread,
-            &data,
-            &cli,
-            &setup,
-            &mut peripherals,
-            Some(&mut menus),
-        )? {
+        match run_race(rl, thread, data, cli, &setup, peripherals, Some(menus))? {
             RaceEnd::Finished(mut results) => {
                 if setup.network.is_some() && setup.championship.is_some() {
                     menus.renumber(&mut results);

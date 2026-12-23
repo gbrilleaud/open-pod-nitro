@@ -3,16 +3,16 @@ use open_pod_formats::common::{FaceIndices, Mesh};
 use open_pod_formats::track::{RepairZone, Track};
 use open_pod_math::{Fixed, FixedVec3};
 
+use crate::Difficulty;
 use crate::beacons::{ScriptedBeacon, scripted_beacons};
 use crate::graph::Graph;
-use crate::setup::Difficulty;
 
 /// Distance tested beyond the radius before the exact test.
-pub(crate) const BOUNDS_MARGIN: Fixed = Fixed::from_raw(0x2_49F0);
+pub(crate) const BOUNDS_MARGIN: Fixed = Fixed::from_raw(150_000);
 /// A sphere this far behind a face no longer touches it.
-const BEHIND_LIMIT: Fixed = Fixed::from_raw(-0x2_49F0);
+const BEHIND_LIMIT: Fixed = Fixed::from_raw(-150_000);
 /// The zero-normal threshold of a generated normal.
-const SMALL_NORMAL: i32 = 0x2D5;
+const SMALL_NORMAL: i32 = 725;
 /// The loader widens every sector's box below the file's, and above.
 const BOX_BELOW: Fixed = Fixed::from_int(2);
 const BOX_ABOVE: Fixed = Fixed::from_int(10);
@@ -186,7 +186,7 @@ impl Sector {
     }
 
     /// Whether a sphere can reach the face: no X or Y side has all corners beyond it.
-    pub(crate) fn may_touch(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> bool {
+    pub(crate) fn bounds_overlap(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> bool {
         let corners: &[usize] = match &face.shape {
             FaceShape::Triangle(c) => c,
             FaceShape::Quad(c, _) => c,
@@ -203,7 +203,7 @@ impl Sector {
     /// Penetration of a sphere into a face, or 0. 0 also means "no contact" in the game, so a
     /// sphere exactly at the radius is a miss. Of a quad, only the two outer edges of the chosen
     /// triangle are tested.
-    pub(crate) fn sphere_depth(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> Fixed {
+    pub(crate) fn penetration_depth(&self, face: &Face, centre: FixedVec3, radius: Fixed) -> Fixed {
         let at = |i: usize| self.vertices[i];
         let (normal, origin, edges): (FixedVec3, FixedVec3, &[(FixedVec3, FixedVec3)]) =
             match &face.shape {

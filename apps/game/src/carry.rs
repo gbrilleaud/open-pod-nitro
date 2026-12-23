@@ -72,7 +72,7 @@ impl CarriedDamage {
 
 #[cfg(test)]
 mod tests {
-    use open_pod_physics::damage::{Mark, Piece};
+    use open_pod_physics::damage::{Mark, Piece, Zone};
 
     use super::*;
 
@@ -82,7 +82,10 @@ mod tests {
             state: 1,
             hit_points: 5,
         };
-        damage.marks.push(Mark { zone: 1, level: 1 });
+        damage.marks.push(Mark {
+            zone: Zone::RearRight,
+            level: 1,
+        });
         damage
     }
 

@@ -15,7 +15,7 @@ use crate::ffi::Texture2D;
 use crate::font;
 use crate::glsl::DrawUniforms;
 use crate::gpu::frame::{BatchVertex, Setup};
-use crate::gpu::program::{Blend, Geometry, Primitive, State};
+use crate::gpu::program::{Blend, Cull, Geometry, Primitive, State};
 use crate::gpu::{Gpu, WHITE, WINDOW};
 use crate::types::{Color, Rectangle, ortho};
 use crate::window::Window;
@@ -112,6 +112,10 @@ pub(crate) struct Rl {
     custom: Blend,
     custom_changed: bool,
     pub(crate) cull: bool,
+    /// The front faces are culled, not the back ones.
+    pub(crate) cull_front: bool,
+    /// The program `rlEnableShader` took, for the uniforms set past it.
+    pub(crate) enabled: u32,
     pub(crate) depth_test: bool,
     pub(crate) depth_write: bool,
     pub(crate) wires: bool,
@@ -155,6 +159,8 @@ impl Rl {
             custom: ALPHA,
             custom_changed: false,
             cull: true,
+            cull_front: false,
+            enabled: 0,
             depth_test: false,
             depth_write: true,
             wires: false,
@@ -321,7 +327,7 @@ impl Core {
         &self,
         program: u32,
         maps: [u32; 3],
-        uniforms: DrawUniforms,
+        uniforms: &DrawUniforms,
         primitive: Primitive,
     ) -> Setup {
         let rl = &self.rl;
@@ -329,10 +335,14 @@ impl Core {
             target: rl.target,
             program,
             maps,
-            uniforms,
+            uniforms: *uniforms,
             state: State {
                 blend: rl.blend,
-                cull: rl.cull,
+                cull: match (rl.cull, rl.cull_front) {
+                    (false, _) => Cull::None,
+                    (true, false) => Cull::Back,
+                    (true, true) => Cull::Front,
+                },
                 depth_test: rl.depth_test,
                 depth_write: rl.depth_write,
                 geometry: Geometry::Batch,
@@ -351,6 +361,7 @@ impl Core {
         let runs = std::mem::take(&mut self.rl.runs);
         let uniforms = DrawUniforms {
             mvp: (CLIP * self.rl.projection * self.rl.modelview).to_cols_array_2d(),
+            projection: (CLIP * self.rl.projection).to_cols_array_2d(),
             view: self.rl.modelview.to_cols_array_2d(),
             model: Mat4::IDENTITY.to_cols_array_2d(),
             diffuse: [1.0; 4],
@@ -362,7 +373,7 @@ impl Core {
                 DrawMode::Triangles | DrawMode::Quads => Primitive::Triangles,
             };
             let maps = [run.texture, 0, 0];
-            let setup = self.setup(self.rl.program, maps, uniforms, primitive);
+            let setup = self.setup(self.rl.program, maps, &uniforms, primitive);
             let quads = run.mode == DrawMode::Quads;
             self.gpu.draw_batch(&setup, &batch[run.start..end], quads);
         }
@@ -392,6 +403,7 @@ impl Core {
         let rl = &self.rl;
         let uniforms = DrawUniforms {
             mvp: (CLIP * rl.projection * (rl.modelview * model)).to_cols_array_2d(),
+            projection: (CLIP * rl.projection).to_cols_array_2d(),
             view: rl.modelview.to_cols_array_2d(),
             model: model.to_cols_array_2d(),
             diffuse: diffuse.bytes().map(|c| f32::from(c) / 255.0),
@@ -401,7 +413,7 @@ impl Core {
         } else {
             Primitive::Triangles
         };
-        let setup = self.setup(program, maps, uniforms, primitive);
+        let setup = self.setup(program, maps, &uniforms, primitive);
         self.gpu.draw_mesh(&setup, mesh);
     }
 

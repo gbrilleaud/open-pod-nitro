@@ -16,7 +16,7 @@ pub struct TrackLighting {
     pub object_tunnel: i32,
     /// Light sources of the global list; the object light code does not read it.
     pub global: Vec<Light>,
-    /// Light sources per sector (sector record +0x30).
+    /// Light sources per sector (sector record +48).
     pub sectors: Vec<Vec<Light>>,
 }
 

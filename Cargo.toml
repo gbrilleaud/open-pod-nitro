@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-version = "1.2.6"
+version = "1.3.0"
 edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-or-later"
@@ -19,7 +19,9 @@ open-pod-formats = { path = "crates/open-pod-formats" }
 open-pod-data = { path = "crates/open-pod-data" }
 open-pod-mesh = { path = "crates/open-pod-mesh" }
 open-pod-render = { path = "crates/open-pod-render" }
+open-pod-device = { path = "crates/open-pod-device" }
 open-pod-physics = { path = "crates/open-pod-physics" }
+open-pod-options = { path = "crates/open-pod-options" }
 open-pod-audio = { path = "crates/open-pod-audio" }
 open-pod-hud = { path = "crates/open-pod-hud" }
 open-pod-input = { path = "crates/open-pod-input" }

@@ -31,12 +31,12 @@ use crate::menus::Loading;
 use crate::menus::Menus;
 use crate::net_race::{Certainty, NetRace};
 use crate::pads::Pads;
-use crate::race_render::{Cars, Graphics, chrome_variant};
+use crate::race_render::{Cars, RaceRenderer, chrome_variant};
 use crate::race_start::{
     Play, Player, RaceAssets, Run, load_audio, load_rivals, simulation_style, start_session_on,
 };
 use crate::rear_view::RearView;
-use crate::session::{PLAYER, Session, ViewSwitch};
+use crate::session::{PLAYER, RecordsLock, Session, ViewSwitch};
 use crate::speakers::{RaceSound, Speakers};
 use crate::track_audio::TrackSounds;
 use crate::{
@@ -94,7 +94,7 @@ fn cheat(
         return;
     }
     let racers = session.cars.len();
-    let alone = session.views.len() == 1;
+    let alone = session.viewers.len() == 1;
     for code in codes {
         match code {
             Code::Race(racer) if racer < racers => session.win_race(racer),
@@ -160,7 +160,7 @@ fn pause(
     let outcome = menus.pause(rl, thread, data, peripherals.pads)?;
     speakers.set_race(RaceSound::Playing);
     Ok(match outcome {
-        Some(Outcome::Resume | Outcome::Race(_)) => None,
+        Some(Outcome::Resume | Outcome::Race(_) | Outcome::Demo(_)) => None,
         Some(Outcome::EndRace) => Some(RaceEnd::Left),
         Some(Outcome::Quit) => Some(RaceEnd::Quit),
         None => Some(RaceEnd::Closed),
@@ -184,7 +184,7 @@ pub(crate) fn numbered_shot(path: &Path, tick: u32) -> PathBuf {
 }
 
 /// The test drive (`--drive-ticks`) is over: logs its pace and saves the screenshot.
-fn test_drive_over(
+pub(crate) fn test_drive_over(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     cli: &Cli,
@@ -308,7 +308,7 @@ pub(crate) fn run_race(
     } = RaceAssets::load(data, setup, setup.style)?;
     // `DURAL` welded the chromed car's normals, for its light as for its chrome.
     if setup.finish == CarFinish::Chrome {
-        open_pod_mesh::chrome::melt_normals(&mut human_data[PLAYER].models);
+        open_pod_mesh::chrome::weld_normals(&mut human_data[PLAYER].models);
     }
     let difficulty = setup.difficulty;
     let racers = setup.racers();
@@ -345,10 +345,17 @@ pub(crate) fn run_race(
     };
     // Open-Pod Nitro: `nitro.toml`'s texture pack and the HD textures the game makes.
     let hd = crate::nitro::race_hd_pack(rl, thread, data, &track, &cars, &mut menus, &loading);
-    let mut graphics = Graphics::upload(rl, thread, &track, cars, setup, &hd)?;
+    let mut renderer = RaceRenderer::upload(
+        rl,
+        thread,
+        &track,
+        cars,
+        (&setup.track, setup.split, setup.style),
+        &hd,
+    )?;
     let lamps = crate::nitro::placed_lamps(data, &hd, &track, &track_entry.id);
-    graphics.set_placed_lamps(lamps);
-    graphics.set_bloom(rl, thread, crate::nitro::bloom_look(data));
+    renderer.set_placed_lamps(lamps);
+    renderer.set_bloom(rl, thread, crate::nitro::bloom_look(data));
     let lineup = Lineup {
         track: &track,
         sim_track,
@@ -375,27 +382,33 @@ pub(crate) fn run_race(
         peripherals,
         menus,
     };
+    race_to_the_end(&mut host, &lineup, &mut renderer, loading.as_ref())
+}
+
+/// The race run, and run again on each restart, until it ends: then its records and results
+/// are kept.
+fn race_to_the_end(
+    host: &mut RaceHost<'_, '_>,
+    lineup: &Lineup<'_>,
+    renderer: &mut RaceRenderer,
+    loading: Option<&Loading>,
+) -> Result<RaceEnd> {
     let mut restart_held = false;
     loop {
-        let mut race = RaceLoop::start(&mut host, &lineup, loading.as_ref())?;
-        match race.run(
-            &mut host,
-            &mut graphics,
-            loading.as_ref(),
-            &mut restart_held,
-        )? {
+        let mut race = RaceLoop::start(host, lineup, loading)?;
+        match race.run(host, renderer, loading, &mut restart_held)? {
             Stop::Restart => {}
             Stop::End(end) => {
                 let speakers = host.peripherals.speakers;
                 let (session, hud) = (&mut race.session, &race.hud);
                 end_race(
-                    data,
+                    host.data,
                     lineup.course,
-                    setup,
+                    host.setup,
                     speakers,
                     session,
                     hud,
-                    host.menus,
+                    host.menus.as_deref_mut(),
                 )?;
                 return Ok(end);
             }
@@ -473,7 +486,7 @@ impl RaceLoop {
     fn run(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        renderer: &mut RaceRenderer,
         loading: Option<&Loading>,
         restart_held: &mut bool,
     ) -> Result<Stop> {
@@ -485,13 +498,13 @@ impl RaceLoop {
             let frame_micros = (now - self.last).as_micros() as u64;
             self.last = now;
 
-            let Some(driving) = self.handle_input(host, graphics, restart_held) else {
+            let Some(driving) = self.handle_input(host, renderer, restart_held) else {
                 return Ok(Stop::Restart);
             };
-            if let Some(stop) = self.step(host, graphics, &driving, frame_micros, *restart_held) {
+            if let Some(stop) = self.step(host, renderer, &driving, frame_micros, *restart_held) {
                 return Ok(stop);
             }
-            self.present(host, graphics, loading);
+            self.present(host, renderer, loading);
             if self.capture(host)? {
                 break;
             }
@@ -531,19 +544,19 @@ impl RaceLoop {
     fn handle_input(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        renderer: &mut RaceRenderer,
         restart_held: &mut bool,
     ) -> Option<Vec<Driving>> {
         let (rl, setup, session) = (&mut *host.rl, host.setup, &mut self.session);
         let pads = &mut *host.peripherals.pads;
         pads.poll();
         let nitro = (session.nitros.first()).and_then(crate::nitro::PlayerNitro::pad_button);
-        let controls = input::poll(rl, pads, &self.bindings, session.views.len(), nitro);
-        let viewed = session.views.clone();
+        let locals = session.locals();
+        let controls = input::poll(rl, pads, &self.bindings, locals.len(), nitro);
         let alone = self.net_race.is_none();
-        for (controls, human) in controls.iter().zip(viewed) {
+        for (view, (controls, human)) in controls.iter().zip(locals).enumerate() {
             if controls.next_camera {
-                session.next_camera(human, self.camera_views);
+                session.next_camera(view, self.camera_views);
             }
             // A session's race respawns through the lockstep, below.
             if controls.respawn && alone {
@@ -575,8 +588,8 @@ impl RaceLoop {
             setup,
             session,
             hud: &mut self.hud,
-            rear: &mut graphics.rear,
-            headlights: &mut graphics.headlights,
+            rear: &mut renderer.rear,
+            headlights: &mut renderer.headlights,
         };
         let session_codes = if alone {
             SessionCodes::All
@@ -607,7 +620,7 @@ impl RaceLoop {
     fn step(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        renderer: &mut RaceRenderer,
         driving: &[Driving],
         frame_micros: u64,
         restart_held: bool,
@@ -637,9 +650,9 @@ impl RaceLoop {
                 speakers.music(music);
             }
         }
-        graphics.update_trails(&self.session);
+        renderer.update_trails(&self.session);
         self.hud.update(&mut self.session, frame_micros);
-        graphics.rear.step(frame_micros as f32 / MICROS_PER_SECOND);
+        renderer.rear.step(frame_micros as f32 / MICROS_PER_SECOND);
         None
     }
 
@@ -648,7 +661,7 @@ impl RaceLoop {
     fn present(
         &mut self,
         host: &mut RaceHost<'_, '_>,
-        graphics: &mut Graphics<'_>,
+        renderer: &mut RaceRenderer,
         loading: Option<&Loading>,
     ) {
         let seconds = self.started.elapsed().as_micros() as f32 / MICROS_PER_SECOND;
@@ -662,7 +675,7 @@ impl RaceLoop {
                     labels: host.peripherals.cheats.labels,
                 };
                 let session = &self.session;
-                graphics.draw(
+                renderer.draw(
                     host.rl,
                     host.thread,
                     session,
@@ -758,7 +771,7 @@ fn new_session(
     let humans = lineup.humans.len();
     session.nitros = crate::nitro::PlayerNitro::for_race(data, setup, &session.cars[..humans]);
     if !session.nitros.is_empty() {
-        session.records_locked = true;
+        session.records_lock = RecordsLock::Locked;
     }
     // Open-Pod Nitro: sparks and debris, every race (drawn only: records stand).
     session.impacts = crate::impacts::RaceImpacts::for_race(data);
@@ -802,10 +815,10 @@ fn end_race(
     mut menus: Option<&mut Menus>,
 ) -> Result<()> {
     speakers.new_race();
-    log::info!("audio: {} blocks late", speakers.late_blocks());
+    log::info!("audio: {} underruns", speakers.underruns());
     if let Some(menus) = menus.as_deref_mut() {
-        let cameras: Vec<_> = (session.views.iter())
-            .map(|&human| session.camera(human).mode)
+        let cameras: Vec<_> = (0..session.viewers.len())
+            .map(|view| session.camera(view).mode)
             .collect();
         menus.keep_cameras(data, &cameras);
     }
@@ -817,7 +830,7 @@ fn end_race(
     // The records, with the race's times entered, saved whole, unless a cheat locked them; the test
     // drive has no race. Without a save folder nothing is saved, as the game without its
     // configuration.
-    if session.race().is_some() && !session.records_locked {
+    if session.race().is_some() && session.records_lock == RecordsLock::Open {
         let table = hud::record_table(setup.kind, setup.difficulty);
         if let Err(error) = data.save_records(&track.records_stem(), table, &session.records) {
             log::warn!("records of {} not saved: {error}", track.name);

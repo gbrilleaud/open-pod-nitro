@@ -108,6 +108,7 @@ impl Browser {
 mod tests {
     use super::*;
     use crate::Link;
+    use crate::link::tests::LOOPBACK;
     use std::thread::sleep;
 
     /// The port is the player's (menu 53): announcements go to it, a host takes the next.
@@ -123,9 +124,9 @@ mod tests {
     /// A host's announcement lists it, at its link's address; again, it is listed once.
     #[test]
     fn an_announced_session_is_listed() {
-        let mut browser = Browser::bind("127.0.0.1:0").expect("bind");
+        let mut browser = Browser::bind(LOOPBACK).expect("bind");
         let to = browser.local_addr().expect("addr");
-        let host = Link::bind("127.0.0.1:0").expect("bind");
+        let host = Link::bind(LOOPBACK).expect("bind");
         let announce = Message::Announce {
             name: "POD".into(),
             players: 2,

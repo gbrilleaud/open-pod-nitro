@@ -11,7 +11,7 @@ use open_pod_frame::Split;
 use open_pod_hud::Players;
 use open_pod_input::Player;
 use open_pod_math::Fixed;
-use open_pod_physics::{CameraMode, DamageMode, Difficulty, Gearbox, RunKind};
+use open_pod_options::{CameraMode, DamageMode, Difficulty, Gearbox, RunKind};
 
 /// A track of the menus (`CIRCUITS.BIN`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub struct CarChoice {
     pub name: String,
     /// Its file stem: `AV1`.
     pub file: String,
-    /// The sprite id its preview's pictures count from: the big picture, then the small dim
+    /// The sprite id its preview's images count from: the big image, then the small dim
     /// and bright ones (`MIMG\<car>.IMG`). It goes where the car goes.
     pub preview: i32,
     /// The settings of its file: what Default restores (`AS_MODELE_DEFAUT`).
@@ -81,7 +81,7 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// The intro at start (`PlayIntroAtStart`).
     pub intro: Intro,
-    /// The texts', pictures' and films' language (`Language`, set by the installer).
+    /// The texts', images' and films' language (`Language`, set by the installer).
     pub language: Language,
     /// The track last taken by the track menu's OK, by file stem (`Player1DefaultCircuit`).
     pub track: Option<String>,
@@ -100,6 +100,8 @@ pub struct Settings {
     pub mirrors: MirrorUnlocks,
     /// Where LAN sessions are found; a host takes the next port (menu 53's socket box).
     pub lan_port: u16,
+    /// After which championship races Save is offered; only in the file.
+    pub championship_saves: ChampionshipSaves,
     /// The game's `DATA` folder, chosen when it wasn't found.
     pub data: Option<PathBuf>,
 }
@@ -198,6 +200,26 @@ pub enum Dolby {
     On,
 }
 
+/// After which championship races Save is offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChampionshipSaves {
+    /// After races 4, 8 and 12, as the original.
+    #[default]
+    EveryFourthRace,
+    /// After every race.
+    EveryRace,
+}
+
+impl ChampionshipSaves {
+    /// The races between two saves.
+    pub(crate) fn interval(self) -> usize {
+        match self {
+            Self::EveryFourthRace => 4,
+            Self::EveryRace => 1,
+        }
+    }
+}
+
 /// Whether the start plays the intro.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Intro {
@@ -228,7 +250,7 @@ pub enum RaceTrack {
     Test,
 }
 
-/// The session's own ghost (`0x2000`): none yet, so the run makes one, or kept from a run
+/// The session's own ghost: none yet, so the run makes one, or kept from a run
 /// before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnGhost {
@@ -372,4 +394,15 @@ pub enum Outcome {
     /// The race given up from the pause: the front end is on the main menu
     /// (`BACK_TO_MAIN_MENU`).
     EndRace,
+    /// The attract cycle's demo race.
+    Demo(DemoChoice),
+}
+
+/// The attract cycle's demo race: computer drivers only, the menus' settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DemoChoice {
+    /// The track, by its place in the catalog.
+    pub track: usize,
+    /// One view, or split screen's two.
+    pub views: open_pod_options::Views,
 }

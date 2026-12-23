@@ -3,9 +3,9 @@
 //!
 //! ```text
 //! int32 count                 plain
-//! record[count]               0x80 bytes each, every byte XOR 0x68:
-//!   0x00 char[64] name        GAMMA
-//!   0x40 char[20] file        gamma → GAMMA.BV4
+//! record[count]               128 bytes each, every byte XOR 104:
+//!     0 char[64] name         GAMMA
+//!    64 char[20] file         gamma → GAMMA.BV4
 //! ```
 //!
 //! A car's place in `VOITURES.BIN` is its slot: the number a competitor's entry names. The car-swap
@@ -16,9 +16,9 @@ use open_pod_pbdf::{c_string, put_c_string};
 use crate::{Result, xor_records};
 
 const XOR: u8 = 0x68;
-const RECORD_SIZE: usize = 0x80;
-const NAME: std::ops::Range<usize> = 0x00..0x40;
-const FILE: std::ops::Range<usize> = 0x40..0x54;
+const RECORD_SIZE: usize = 128;
+const NAME: std::ops::Range<usize> = 0..64;
+const FILE: std::ops::Range<usize> = 64..84;
 
 /// A car of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,7 +104,7 @@ mod tests {
             bytes.extend(record(name, file));
         }
         // A byte the parser does not read is kept.
-        bytes[4 + 0x60] ^= 0x55;
+        bytes[4 + 96] ^= 0x55;
 
         assert_eq!(to_bytes(&parse(&bytes).unwrap()), bytes);
     }

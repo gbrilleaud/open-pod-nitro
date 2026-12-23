@@ -2,13 +2,13 @@
 /// Reference to a sound resource (`u16`).
 ///
 /// Bit 15 selects the bank (0 = fixed bank `FIX.MEG`, 1 = per-track/car "patch" bank);
-/// `0xFFFF` means "no sound".
+/// `65_535` means "no sound".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SoundId(pub u16);
 
 impl SoundId {
     /// The "no sound" value.
-    pub const NONE: Self = Self(0xFFFF);
+    pub const NONE: Self = Self(65_535);
 
     /// Returns `true` for the "no sound" value.
     pub const fn is_none(self) -> bool {
@@ -33,8 +33,8 @@ mod tests {
     #[test]
     fn bank_and_index() {
         assert!(SoundId::NONE.is_none());
-        assert!(SoundId(0x8005).is_patch());
-        assert_eq!(SoundId(0x8005).index(), 5);
+        assert!(SoundId(32_773).is_patch());
+        assert_eq!(SoundId(32_773).index(), 5);
         assert!(!SoundId(3).is_patch());
     }
 }

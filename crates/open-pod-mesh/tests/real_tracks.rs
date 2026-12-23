@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Builds the scene of every shipped track (skipped when the game data is absent).
 
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_formats::track::TrackDirection;
@@ -11,7 +11,7 @@ use open_pod_mesh::{LayerKind, MarkerKind, SignTiming, TrackMarkers, TrackScene}
 #[test]
 fn every_track_builds_a_plausible_scene() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -115,7 +115,7 @@ fn every_track_builds_a_plausible_scene() {
 #[test]
 fn animations_and_sky_match_the_data() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -213,7 +213,7 @@ const REEDITED_IN_BL4: [&str; 5] = ["LOON", "PLANT21", "SEWER", "SKYRACE", "SPIN
 #[test]
 fn bl3_and_bl4_differ_only_in_textures() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -254,7 +254,7 @@ fn bl3_and_bl4_differ_only_in_textures() {
 #[test]
 fn mirror_faces_leave_the_road_only_in_the_glide_profile() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -278,13 +278,42 @@ fn mirror_faces_leave_the_road_only_in_the_glide_profile() {
     );
 }
 
+/// The 3dfx build's mirror planes: every mirror face of a track lies in the plane of its group.
+#[test]
+fn the_mirror_tracks_have_their_planes() {
+    const PLANES: [(&str, usize); 4] = [("LOON", 7), ("PLANT21", 1), ("SEWER", 3), ("SPIN", 1)];
+
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    for entry in data.tracks(AssetVariant::Voodoo).unwrap() {
+        let track = data.load_track(&entry).unwrap();
+        let planes = |profile| {
+            TrackScene::from_track(&track, profile)
+                .mirrors
+                .plane_count()
+        };
+        let expected = (PLANES.iter()).find(|(id, _)| entry.id.eq_ignore_ascii_case(id));
+
+        assert_eq!(
+            planes(RenderProfile::Glide),
+            expected.map_or(0, |(_, count)| *count),
+            "{}",
+            entry.id
+        );
+        assert_eq!(planes(RenderProfile::Software), 0, "{}", entry.id);
+    }
+}
+
 /// ROAD70's propeller (`Helice.ani`) names the chapter `SEWER`, which ROAD70 lacks: the 3dfx build
 /// draws it flat white. Its restart lies past its last frame, so it plays once and vanishes. Every
 /// other animation of every track loops.
 #[test]
 fn road70_propeller_is_white() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -348,7 +377,7 @@ fn road70_propeller_is_white() {
 #[test]
 fn layers_belong_to_the_sector_the_game_draws_them_with() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -396,7 +425,7 @@ fn layers_belong_to_the_sector_the_game_draws_them_with() {
 #[test]
 fn every_track_has_the_wrong_way_sign() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -423,11 +452,12 @@ fn every_track_has_the_wrong_way_sign() {
     }
 }
 
-/// Every object's corners line up with its vertices, so it can be relit as the view moves.
+/// Every object's corners line up with its vertices, so the shader can light it as the view
+/// moves.
 #[test]
 fn every_object_can_be_relit() {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return;
     };
     let data = GameData::new(DirSource::new(root));
@@ -435,9 +465,8 @@ fn every_object_can_be_relit() {
         let id = &entry.id;
         let track = data.load_track(&entry).unwrap();
         let scene = TrackScene::from_track(&track, RenderProfile::Glide);
-        let relit = |lit: &open_pod_mesh::ViewLit, mesh: &open_pod_mesh::TriMesh| {
-            let colors = lit.colors(mesh, glam::Mat4::IDENTITY, scene.object_light, Vec3::X);
-            assert_eq!(colors.len(), mesh.vertex_count(), "{id}");
+        let relit = |lit: &open_pod_mesh::DynamicLighting, mesh: &open_pod_mesh::TriMesh| {
+            assert_eq!(lit.lit_vertices().len(), mesh.vertex_count(), "{id}");
         };
         for layer in &scene.layers {
             if let Some(lit) = &layer.lit {
@@ -449,6 +478,41 @@ fn every_object_can_be_relit() {
         }
         for object in &scene.animated_objects {
             relit(&object.lit, &object.mesh);
+        }
+    }
+}
+
+/// The 3dfx styles cut nothing off that the game draws: from anywhere in a sector, every sector it
+/// lists as visible ends within the draw distance.
+#[test]
+fn the_3dfx_draw_distance_reaches_every_visible_sector() {
+    let Some(root) = locate_data_dir(None) else {
+        eprintln!("no game data: skipped");
+        return;
+    };
+    let data = GameData::new(DirSource::new(root));
+    for entry in data.tracks(AssetVariant::Voodoo).unwrap() {
+        let track = data.load_track(&entry).unwrap();
+        let scene = TrackScene::from_track(&track, RenderProfile::Glide);
+        let boxes: Vec<_> = (scene.layers.iter())
+            .filter_map(|l| Some((l.sector, l.mesh.bounds(Mat4::IDENTITY)?)))
+            .collect();
+
+        for (viewed, (lo, hi)) in &boxes {
+            for (_, (other_lo, other_hi)) in boxes.iter().filter(|(s, _)| scene.draws(*viewed, *s))
+            {
+                // The furthest two corners of the boxes.
+                let furthest = (*hi - *other_lo)
+                    .abs()
+                    .max((*other_hi - *lo).abs())
+                    .length();
+                assert!(
+                    furthest <= scene.draw_distance,
+                    "{}: sector {viewed} sees {furthest} far, drawn to {}",
+                    entry.id,
+                    scene.draw_distance
+                );
+            }
         }
     }
 }

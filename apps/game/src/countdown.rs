@@ -60,12 +60,12 @@ impl Countdown {
 /// The FIX.MEG events of the countdown: "Depart 5" to "Depart 1", then "Depart GO".
 pub(crate) fn sound_event(beat: Beat) -> Option<u16> {
     match beat {
-        Beat::Number(5) => Some(0x1F),
-        Beat::Number(4) => Some(0x1E),
-        Beat::Number(3) => Some(0x1D),
-        Beat::Number(2) => Some(0x1C),
-        Beat::Number(1) => Some(0x04),
-        Beat::Go => Some(0x20),
+        Beat::Number(5) => Some(31),
+        Beat::Number(4) => Some(30),
+        Beat::Number(3) => Some(29),
+        Beat::Number(2) => Some(28),
+        Beat::Number(1) => Some(4),
+        Beat::Go => Some(32),
         Beat::Number(_) => None,
     }
 }

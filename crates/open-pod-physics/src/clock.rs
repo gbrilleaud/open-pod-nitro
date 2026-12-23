@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use open_pod_math::Fixed;
 
-use crate::input::{AnalogControls, Input};
+use crate::{AnalogControls, Input};
 
 /// The simulation step, the game's own 1/60 s. The game ties a tick to a rendered frame and its
 /// smallest time step is 10.7 ms, so above 93 FPS it runs too fast. Here ticks are independent of
 /// rendering.
-pub const TICK_DT: Fixed = Fixed::from_raw(0x444);
+pub const TICK_DT: Fixed = Fixed::from_raw(1092);
 /// The game's clock: 65 time units per millisecond.
 const UNITS_PER_MS: u64 = 65;
 /// Microseconds in a millisecond.
 const MICROS_PER_MS: u64 = 1000;
-/// Longest time step the game accepts (`0x7530`); a longer frame slows the game down.
-const MAX_FRAME_UNITS: u64 = 0x7530;
+/// Longest time step the game accepts; a longer frame slows the game down.
+const MAX_FRAME_UNITS: u64 = 30_000;
 
 /// Turns frame times into simulation ticks, in integers so nothing drifts.
 #[derive(Clone, Debug, Default)]
@@ -34,7 +34,7 @@ impl FrameClock {
 
     /// How far rendering is between the last two ticks, 0 to 1.
     #[must_use]
-    pub fn blend(&self) -> f32 {
+    pub fn interpolation_alpha(&self) -> f32 {
         let tick = u64::from(TICK_DT.raw() as u32) * MICROS_PER_MS;
         self.pending as f32 / tick as f32
     }
@@ -46,14 +46,14 @@ impl FrameClock {
 /// exactly once, whether frames are much shorter or much longer than ticks.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InputLatch {
-    held: u32,
-    presses: u32,
+    held: Input,
+    presses: Input,
     analog: AnalogControls,
 }
 
 impl InputLatch {
     /// Records this frame's held controls and new gear presses.
-    pub fn poll(&mut self, held: u32, presses: u32) {
+    pub fn poll(&mut self, held: Input, presses: Input) {
         self.held = held;
         self.presses |= presses;
     }
@@ -71,8 +71,8 @@ impl InputLatch {
 
     /// The input of the next tick.
     pub fn take(&mut self) -> Input {
-        let input = Input(self.held | self.presses);
-        self.presses = 0;
+        let input = self.held | self.presses;
+        self.presses = Input::NONE;
         input
     }
 }

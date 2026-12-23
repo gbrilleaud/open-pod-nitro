@@ -3,16 +3,19 @@ use std::collections::{BTreeSet, HashSet};
 
 use glam::{Mat4, Vec3};
 use open_pod_formats::common::{FaceFill, FaceIndices, Mesh, Shading};
-use open_pod_formats::track::{AnimationFile, Animations, Track};
+use open_pod_formats::track::{AnimationFile, Animations, Environment, Track};
 use open_pod_math::{FixedMat3, FixedVec3};
 
 use crate::animation::{AnimatedFaces, AnimatedObject, variant_of_key};
 use crate::light::{self, ObjectLight, RenderProfile};
 use crate::light_source::{self, LightSource};
+use crate::mirror::Mirrors;
 use crate::sky::SkyView;
+use crate::trimesh::ray_intersects_aabb;
 use crate::wrong_way::{SignLight, SignPart, SignTiming, WrongWaySign};
 use crate::{
-    TextureAtlas, TriMesh, ViewLit, build_lit_mesh, build_mirror_mesh, build_view_lit_mesh, coords,
+    DynamicLighting, TextureAtlas, TriMesh, build_lit_mesh, build_mirror_mesh, build_view_lit_mesh,
+    coords,
 };
 
 /// What a [`TrackLayer`] contains, for toggling.
@@ -37,12 +40,34 @@ pub struct TrackLayer {
     pub sector: usize,
     /// The triangles, with the game's light baked into the vertex colours.
     pub mesh: TriMesh,
-    /// Decorations: their corners, relit as the view moves.
-    pub lit: Option<ViewLit>,
+    /// Decorations: their vertices, relit as the view moves.
+    pub lit: Option<DynamicLighting>,
+    /// The bounds of [`Self::mesh`], for ray tests; `None` when empty.
+    pub bounds: Option<(Vec3, Vec3)>,
+}
+
+impl TrackLayer {
+    /// A layer of `mesh`, its bounds taken.
+    pub fn new(
+        kind: LayerKind,
+        atlas: usize,
+        sector: usize,
+        mesh: TriMesh,
+        lit: Option<DynamicLighting>,
+    ) -> Self {
+        Self {
+            kind,
+            atlas,
+            sector,
+            bounds: mesh.local_bounds(),
+            mesh,
+            lit,
+        }
+    }
 }
 
 /// Raw colour of the 3dfx build's flat stand-in faces.
-const WHITE: u32 = 0xFF_FFFF;
+const WHITE: u32 = 16_777_215;
 /// The route's atlas.
 const ROUTE_ATLAS: usize = 0;
 /// The animations' global list.
@@ -60,8 +85,8 @@ pub struct MovableObject {
     pub atlas: usize,
     /// The model in its own frame.
     pub mesh: TriMesh,
-    /// Its corners, relit as the view moves.
-    pub lit: ViewLit,
+    /// Its vertices, relit as the view moves.
+    pub lit: DynamicLighting,
     /// Where the track places it.
     pub placed: Mat4,
 }
@@ -84,13 +109,15 @@ pub struct TrackScene {
     pub animated_objects: Vec<AnimatedObject>,
     /// Route faces with animated texture mapping.
     pub animated_faces: Vec<AnimatedFaces>,
+    /// The planes that reflect the cars.
+    pub mirrors: Mirrors,
     /// The wrong-way sign, played per view (not in [`Self::animated_objects`]).
     pub wrong_way: Option<WrongWaySign>,
     /// Sky plane, panorama and sun.
     pub sky: SkyView,
     /// The race's far plane ([`crate::light::draw_distance`]).
     pub draw_distance: f32,
-    /// The light of the objects ([`ViewLit::colors`]).
+    /// The light of the objects (the object shader, [`DynamicLighting::lit_vertices`]).
     pub object_light: ObjectLight,
     /// Per sector, the sectors visible from it.
     visibility: Vec<Vec<usize>>,
@@ -110,64 +137,18 @@ impl TrackScene {
         let mut movable_objects = Vec::new();
         if let Some(env) = &track.environment {
             let first_atlas = atlases.len();
+            let light = DecorLight {
+                object_light,
+                sector_lights: &sector_lights,
+                profile,
+            };
             for (d, descriptor) in env.descriptors.iter().enumerate() {
                 let atlas = TextureAtlas::from_chapter(Some(&descriptor.textures));
-                // The global list moves when hit; list `1 + s` stays in sector `s`.
-                for (list, placements) in env.placements.iter().enumerate().skip(MOVABLE_LIST + 1) {
-                    let lights = sector_lights.for_list(list);
-                    let mut mesh = TriMesh::default();
-                    let mut lit = ViewLit::new(profile);
-                    for placement in placements.iter().filter(|p| p.descriptor == d) {
-                        let transform = coords::decoration(placement.position, placement.rotation);
-                        let (instance, instance_lit) = build_object_mesh(
-                            &descriptor.decor.mesh,
-                            &atlas,
-                            transform,
-                            object_light,
-                            &lights,
-                            profile,
-                        );
-                        mesh.append(&instance, transform);
-                        lit.append(&instance_lit);
-                    }
-                    if !mesh.is_empty() {
-                        layers.push(TrackLayer {
-                            kind: LayerKind::Decoration,
-                            atlas: atlases.len(),
-                            sector: list - 1,
-                            mesh,
-                            lit: Some(lit),
-                        });
-                    }
-                }
+                layers.extend(decoration_layers(env, d, &atlas, atlases.len(), &light));
                 chapters.push((descriptor.texture_name.clone(), atlases.len()));
                 atlases.push(atlas);
             }
-            let global = env
-                .placements
-                .get(MOVABLE_LIST)
-                .map_or(&[][..], Vec::as_slice);
-            movable_objects = global
-                .iter()
-                .map(|placement| {
-                    let atlas = first_atlas + placement.descriptor;
-                    let placed = coords::decoration(placement.position, placement.rotation);
-                    let (mesh, lit) = build_object_mesh(
-                        &env.descriptors[placement.descriptor].decor.mesh,
-                        &atlases[atlas],
-                        placed,
-                        object_light,
-                        &sector_lights.for_list(MOVABLE_LIST),
-                        profile,
-                    );
-                    MovableObject {
-                        atlas,
-                        mesh,
-                        lit,
-                        placed,
-                    }
-                })
-                .collect();
+            movable_objects = build_movable_objects(env, &atlases, first_atlas, &light);
         }
 
         let animated_objects = track.animations.as_ref().map_or_else(Vec::new, |anims| {
@@ -190,6 +171,7 @@ impl TrackScene {
             build_wrong_way_sign(anims, &chapters, &light)
         });
         let animated_faces = build_animated_faces(track, &atlases[0], profile);
+        let size = bounds(&layers).map_or(0.0, |(lo, hi)| lo.distance(hi));
 
         Self {
             atlases,
@@ -197,9 +179,10 @@ impl TrackScene {
             movable_objects,
             animated_objects,
             animated_faces,
+            mirrors: Mirrors::new(track, profile),
             wrong_way,
             sky: SkyView::from_track(track),
-            draw_distance: crate::light::draw_distance(profile, &track.world),
+            draw_distance: light::draw_distance(profile, size),
             object_light,
             visibility: track.visibility.clone(),
         }
@@ -217,10 +200,7 @@ impl TrackScene {
 
     /// Axis-aligned bounds of all layers.
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
-        self.layers
-            .iter()
-            .filter_map(|l| l.mesh.bounds(Mat4::IDENTITY))
-            .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
+        bounds(&self.layers)
     }
 
     /// Total triangle count of the layers of one kind.
@@ -232,12 +212,27 @@ impl TrackScene {
             .sum()
     }
 
-    /// Returns `true` if a ray from `origin` along `direction` hits static geometry.
-    pub fn occludes(&self, origin: Vec3, direction: Vec3) -> bool {
-        self.layers
-            .iter()
-            .any(|l| l.mesh.ray_hits(origin, direction))
+    /// Whether a ray from `origin` along `direction` hits the static geometry of the route
+    /// sectors `sectors` accepts.
+    pub fn occludes(&self, origin: Vec3, direction: Vec3, sectors: impl Fn(usize) -> bool) -> bool {
+        occluded(&self.layers, origin, direction, sectors)
     }
+}
+
+/// [`TrackScene::occludes`] over `layers`: a layer's box first, then its triangles.
+fn occluded(
+    layers: &[TrackLayer],
+    origin: Vec3,
+    direction: Vec3,
+    sectors: impl Fn(usize) -> bool,
+) -> bool {
+    layers.iter().any(|layer| {
+        sectors(layer.sector)
+            && layer
+                .bounds
+                .is_some_and(|bounds| ray_intersects_aabb(origin, direction, bounds))
+            && layer.mesh.ray_hits(origin, direction)
+    })
 }
 
 /// The drawn route sectors, a road layer each, and in the Glide profile a mirror layer for
@@ -279,25 +274,14 @@ fn build_route_layers(
                 ..mesh.clone()
             };
             if !mirror.faces.is_empty() {
-                mirrors.push(TrackLayer {
-                    kind: LayerKind::Mirror,
-                    atlas: 0,
-                    sector: s,
-                    mesh: build_mirror_sector_mesh(track, s, &mirror, atlas),
-                    lit: None,
-                });
+                let mesh = build_mirror_sector_mesh(track, s, &mirror, atlas);
+                mirrors.push(TrackLayer::new(LayerKind::Mirror, 0, s, mesh, None));
             }
             mesh.faces.retain(|f| !f.is_mirror());
         }
         let road = build_sector_mesh(track, s, &mesh, atlas, profile);
         if !road.is_empty() {
-            layers.push(TrackLayer {
-                kind: LayerKind::Road,
-                atlas: 0,
-                sector: s,
-                mesh: road,
-                lit: None,
-            });
+            layers.push(TrackLayer::new(LayerKind::Road, 0, s, road, None));
         }
     }
     layers.extend(mirrors);
@@ -313,8 +297,8 @@ fn build_sector_mesh(
     profile: RenderProfile,
 ) -> TriMesh {
     let baked = &track.route.sectors[sector].vertex_light;
-    build_lit_mesh(mesh, atlas, profile, |corner| {
-        let value = baked.get(corner.vertex).copied().unwrap_or(0);
+    build_lit_mesh(mesh, atlas, profile, |vertex| {
+        let value = baked.get(vertex.index).copied().unwrap_or(0);
         light::sector_vertex(value)
     })
 }
@@ -327,15 +311,15 @@ fn build_mirror_sector_mesh(
     atlas: &TextureAtlas,
 ) -> TriMesh {
     let baked = &track.route.sectors[sector].vertex_light;
-    build_mirror_mesh(mesh, atlas, |corner| {
-        let value = baked.get(corner.vertex).copied().unwrap_or(0);
+    build_mirror_mesh(mesh, atlas, |vertex| {
+        let value = baked.get(vertex.index).copied().unwrap_or(0);
         light::sector_vertex(value)
     })
 }
 
 /// An object placed with `transform`: ambient + highlight + light sources, per vertex in its
 /// placed position and orientation. The light sources stay; the highlight follows the view
-/// ([`ViewLit`]).
+/// ([`DynamicLighting`]).
 fn build_object_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
@@ -343,10 +327,88 @@ fn build_object_mesh(
     object_light: ObjectLight,
     lights: &[LightSource],
     profile: RenderProfile,
-) -> (TriMesh, ViewLit) {
-    build_view_lit_mesh(mesh, atlas, profile, object_light, transform, |corner| {
-        light_source::sum_at(lights, transform.transform_point3(corner.position))
+) -> (TriMesh, DynamicLighting) {
+    build_view_lit_mesh(mesh, atlas, profile, object_light, transform, |vertex| {
+        light_source::sum_at(lights, transform.transform_point3(vertex.position))
     })
+}
+
+/// How decorations are lit.
+struct DecorLight<'a> {
+    object_light: ObjectLight,
+    sector_lights: &'a SectorLights,
+    profile: RenderProfile,
+}
+
+/// A descriptor's placed decorations that stay where they are, one layer per sector: the global
+/// list moves when hit; list `1 + s` stays in sector `s`.
+fn decoration_layers(
+    env: &Environment,
+    d: usize,
+    atlas: &TextureAtlas,
+    atlas_index: usize,
+    light: &DecorLight<'_>,
+) -> Vec<TrackLayer> {
+    let descriptor = &env.descriptors[d];
+    let mut layers = Vec::new();
+    for (list, placements) in env.placements.iter().enumerate().skip(MOVABLE_LIST + 1) {
+        let lights = light.sector_lights.for_list(list);
+        let mut mesh = TriMesh::default();
+        let mut lit = DynamicLighting::new(light.profile);
+        for placement in placements.iter().filter(|p| p.descriptor == d) {
+            let transform = coords::decoration(placement.position, placement.rotation);
+            let (instance, instance_lit) = build_object_mesh(
+                &descriptor.decor.mesh,
+                atlas,
+                transform,
+                light.object_light,
+                &lights,
+                light.profile,
+            );
+            mesh.append(&instance, transform);
+            lit.append(&instance_lit);
+        }
+        if !mesh.is_empty() {
+            let sector = list - 1;
+            let kind = LayerKind::Decoration;
+            layers.push(TrackLayer::new(kind, atlas_index, sector, mesh, Some(lit)));
+        }
+    }
+    layers
+}
+
+/// The decorations that move when hit: the global list's, each its own mesh.
+fn build_movable_objects(
+    env: &Environment,
+    atlases: &[TextureAtlas],
+    first_atlas: usize,
+    light: &DecorLight<'_>,
+) -> Vec<MovableObject> {
+    let global = env
+        .placements
+        .get(MOVABLE_LIST)
+        .map_or(&[][..], Vec::as_slice);
+    global
+        .iter()
+        .map(|placement| {
+            let atlas = first_atlas + placement.descriptor;
+            let placed = coords::decoration(placement.position, placement.rotation);
+            let (mesh, lit) = build_object_mesh(
+                &env.descriptors[placement.descriptor].decor.mesh,
+                &atlases[atlas],
+                placed,
+                light.object_light,
+                &light.sector_lights.for_list(MOVABLE_LIST),
+                light.profile,
+            );
+            MovableObject {
+                atlas,
+                mesh,
+                lit,
+                placed,
+            }
+        })
+        .collect()
 }
 
 /// The light sources an object in each placement list sees.
@@ -439,7 +501,7 @@ fn file_parts(
     base: (FixedVec3, FixedMat3),
     frames: usize,
     light: &PartLight<'_>,
-) -> Vec<(SignPart, ViewLit)> {
+) -> Vec<(SignPart, DynamicLighting)> {
     let mut out = Vec::new();
     for track in &file.tracks {
         // A part naming a chapter the track lacks gets flat white faces, as in the 3dfx build. Only
@@ -535,7 +597,15 @@ fn triangles_first(file: &AnimationFile) -> AnimationFile {
     file
 }
 
-/// The 3dfx build's stand-in for a part without its chapter: flat faces of colour `0xFFFFFF`.
+/// Axis-aligned bounds of all layers.
+fn bounds(layers: &[TrackLayer]) -> Option<(Vec3, Vec3)> {
+    layers
+        .iter()
+        .filter_map(|l| l.mesh.bounds(Mat4::IDENTITY))
+        .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
+}
+
+/// The 3dfx build's stand-in for a part without its chapter: flat white faces.
 fn flat_white(object: &Mesh) -> Mesh {
     let mut white = object.clone();
     for face in &mut white.faces {
@@ -606,7 +676,7 @@ fn build_animated_faces(
     groups
 }
 
-/// Sectors the game can draw. It draws the viewed car's sector (`car+0x438`) and that sector's
+/// Sectors the game can draw. It draws the viewed car's sector and that sector's
 /// visibility list. A sector no list contains and without a list of its own is no car sector
 /// either, so it is never drawn: hidden helper geometry, e.g. CANYON's flat green walls. A track of
 /// one sector is always drawn.
@@ -626,6 +696,29 @@ fn drawn_sectors(visibility: &[Vec<usize>]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A layer of sector `sector`: the unit square at height 0, `x` along.
+    fn floor(sector: usize, x: f32) -> TrackLayer {
+        let mesh = TriMesh {
+            positions: [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(dx, z)| Vec3::new(x + dx, 0.0, z))
+                .to_vec(),
+            normals: vec![Vec3::Y; 4],
+            uvs: vec![glam::Vec2::ZERO; 4],
+            colors: vec![[255; 4]; 4],
+            indices: vec![0, 2, 1, 0, 3, 2],
+        };
+        TrackLayer::new(LayerKind::Road, 0, sector, mesh, None)
+    }
+
+    #[test]
+    fn only_the_sectors_asked_for_hide_the_sun() {
+        let layers = [floor(0, 0.0), floor(1, 5.0)];
+        let over_second = Vec3::new(5.5, 1.0, 0.5);
+        assert!(occluded(&layers, over_second, Vec3::NEG_Y, |_| true));
+        assert!(!occluded(&layers, over_second, Vec3::NEG_Y, |s| s == 0));
+        assert!(!occluded(&layers, over_second, Vec3::Y, |_| true));
+    }
 
     #[test]
     fn sectors_no_view_reaches_are_not_drawn() {

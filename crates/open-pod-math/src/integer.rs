@@ -6,9 +6,9 @@ use crate::x87::{Root, table_root};
 use crate::{Fixed, FixedVec3};
 
 /// `hypot` takes the coarse branch from 100 on.
-const HYPOT_LIMIT: i32 = 0x64_0000;
+const HYPOT_LIMIT: i32 = 6_553_600;
 /// The square table covers `(−64, 64)`.
-const SQUARES_LIMIT: i32 = 0x40_0000;
+const SQUARES_LIMIT: i32 = 4_194_304;
 /// Index steps of the square table: `x / 256` near, `x / 16384` far.
 const NEAR_SHIFT: u32 = 8;
 const FAR_SHIFT: u32 = 14;
@@ -101,7 +101,7 @@ mod tests {
         assert!((v.y.to_f32() - 0.6).abs() < 1e-3 && (v.z.to_f32() - 0.8).abs() < 1e-3);
 
         // Too short for the table: an axis.
-        let mut tiny = FixedVec3::from_raw(0, 0xFF, 0x80);
+        let mut tiny = FixedVec3::from_raw(0, 255, 128);
         assert_eq!(tiny.normalize_len_by_squares(), Fixed::ZERO);
         assert_eq!(tiny, FixedVec3::new(fx(1), fx(0), fx(0)));
     }

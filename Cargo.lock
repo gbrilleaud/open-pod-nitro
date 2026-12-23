@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "car-viewer"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "nitro-pack"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3465,7 +3465,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "open-pod"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3475,6 +3475,7 @@ dependencies = [
  "log",
  "open-pod-audio",
  "open-pod-data",
+ "open-pod-device",
  "open-pod-formats",
  "open-pod-frame",
  "open-pod-hud",
@@ -3496,7 +3497,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-audio"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-formats",
  "open-pod-math",
@@ -3504,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-data"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "dirs",
  "log",
@@ -3515,8 +3516,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pod-device"
+version = "1.3.0"
+dependencies = [
+ "log",
+ "raylib",
+]
+
+[[package]]
+name = "open-pod-device-wgpu"
+version = "1.3.0"
+dependencies = [
+ "log",
+ "open-pod-raylib-wgpu",
+]
+
+[[package]]
 name = "open-pod-formats"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-math",
  "open-pod-pbdf",
@@ -3525,26 +3542,27 @@ dependencies = [
 
 [[package]]
 name = "open-pod-frame"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-hud",
 ]
 
 [[package]]
 name = "open-pod-hud"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-data",
  "open-pod-formats",
  "open-pod-math",
+ "open-pod-physics",
 ]
 
 [[package]]
 name = "open-pod-input"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-math",
- "open-pod-physics",
+ "open-pod-options",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -3552,7 +3570,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-iroh"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "iroh",
  "iroh-tickets",
@@ -3563,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-math"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "glam",
  "open-pod-data",
@@ -3571,7 +3589,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-menu"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-data",
  "open-pod-formats",
@@ -3579,7 +3597,7 @@ dependencies = [
  "open-pod-hud",
  "open-pod-input",
  "open-pod-math",
- "open-pod-physics",
+ "open-pod-options",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -3587,7 +3605,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-mesh"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "glam",
  "open-pod-data",
@@ -3597,7 +3615,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-net"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "log",
  "postcard",
@@ -3607,7 +3625,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-nitro"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "ab_glyph",
  "glam",
@@ -3625,8 +3643,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pod-options"
+version = "1.3.0"
+dependencies = [
+ "open-pod-math",
+]
+
+[[package]]
 name = "open-pod-pbdf"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-math",
  "thiserror 2.0.21",
@@ -3634,16 +3659,17 @@ dependencies = [
 
 [[package]]
 name = "open-pod-physics"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "open-pod-data",
  "open-pod-formats",
  "open-pod-math",
+ "open-pod-options",
 ]
 
 [[package]]
 name = "open-pod-raylib-wgpu"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -3660,7 +3686,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-render"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "glam",
  "log",
@@ -3675,7 +3701,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-render-wgpu"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "glam",
  "log",
@@ -3690,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-video"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "ffmpeg-next",
  "open-pod-data",
@@ -3699,7 +3725,7 @@ dependencies = [
 
 [[package]]
 name = "open-pod-vulkan"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3709,6 +3735,7 @@ dependencies = [
  "log",
  "open-pod-audio",
  "open-pod-data",
+ "open-pod-device-wgpu",
  "open-pod-formats",
  "open-pod-frame",
  "open-pod-hud",
@@ -5308,7 +5335,7 @@ dependencies = [
 
 [[package]]
 name = "track-viewer"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5898,7 +5925,7 @@ dependencies = [
 
 [[package]]
 name = "wgpu-viewer"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -6535,6 +6562,6 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"

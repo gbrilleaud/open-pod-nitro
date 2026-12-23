@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Open-Pod Nitro: the tracks' placed lights (`lights/<TRACK>.toml`, `docs/nitro/raytracing-study.md`),
 //! drawn per pixel by the track's shader (`placed_lamps_glsl` in `track.rs`) and per vertex on
-//! the cars ([`PlacedLamp::light_at`]). Kept apart from `track.rs` so that upstream merges meet
+//! the cars (`placedAt` in `LIT_VS`). Kept apart from `track.rs` so that upstream merges meet
 //! only the shader block and [`crate::GpuTrack::set_placed_lamps`].
 
 use glam::Vec3;
@@ -116,6 +116,27 @@ impl PlacedLocations {
         shader.set_shader_value_v(self.color, &colors);
         shader.set_shader_value_v(self.axis, &axes);
         shader.set_shader_value_v(self.radius, &radii);
+    }
+}
+
+/// Where the light shader (`LIT_VS`) takes the placed lights that shine on a car, which it adds
+/// per vertex as [`PlacedLamp::light_at`] does, their colour taken as grey: a car's corner has one
+/// light index.
+pub(crate) struct VertexPlacedLocations(PlacedLocations);
+
+impl VertexPlacedLocations {
+    pub(crate) fn of(shader: &Shader) -> Self {
+        Self(PlacedLocations {
+            count: shader.get_shader_location("vertexPlacedCount"),
+            position: shader.get_shader_location("vertexPlacedPosition"),
+            color: shader.get_shader_location("vertexPlacedColor"),
+            axis: shader.get_shader_location("vertexPlacedAxis"),
+            radius: shader.get_shader_location("vertexPlacedRadius"),
+        })
+    }
+
+    pub(crate) fn set(&self, shader: &mut Shader, lamps: &[PlacedLamp]) {
+        self.0.set(shader, lamps);
     }
 }
 

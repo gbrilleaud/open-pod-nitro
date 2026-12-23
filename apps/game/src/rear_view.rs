@@ -15,7 +15,7 @@ use open_pod_render::Viewport;
 
 /// The original's screen, which the box is laid out on.
 const SCREEN: (f32, f32) = (640.0, 480.0);
-/// The box's centre line (`0x41`).
+/// The box's centre line.
 const CENTRE_Y: f32 = 65.0;
 /// Closed and open sizes, and how fast they change per second.
 const SMALL: f32 = 20.0;

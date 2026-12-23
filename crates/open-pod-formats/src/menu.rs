@@ -3,11 +3,11 @@
 //! ```text
 //! int32 pauseMenu, exitMenu, size
 //! menu[]                      until `size` bytes are read
-//!   0x000 char[64] name
-//!   0x044 i16 id, i16 init function
-//!   0x048 int32 previous, background, option count
-//!   0x054 runtime option pointers
-//!   0x374 option[count]       0xFC bytes each; 0x1BC in the first release
+//!     0 char[64] name
+//!    68 i16 id, i16 init function
+//!    72 int32 previous, background, option count
+//!    84 runtime option pointers
+//!   884 option[count]         252 bytes each; 444 in the first release
 //! ```
 
 use open_pod_pbdf::{Reader, c_string};
@@ -15,15 +15,15 @@ use open_pod_pbdf::{Reader, c_string};
 use crate::{FormatError, Result};
 
 /// Where the option count ends; the runtime bytes follow.
-const MENU_FIELDS: usize = 0x54;
+const MENU_FIELDS: usize = 84;
 /// The option count.
 const COUNT_FIELD: usize = MENU_FIELDS - 4;
 /// One option.
-const OPTION_SIZE: usize = 0xFC;
+const OPTION_SIZE: usize = 252;
 /// The label's characters.
 const LABEL_SIZE: usize = 65;
 /// Per-type data words.
-const TYPE_WORDS: usize = 0x84 / 4;
+const TYPE_WORDS: usize = 132 / 4;
 /// An edit box's text starts at this word of the type data.
 const EDIT_TEXT_WORD: usize = 4;
 /// An edit box's text buffer.
@@ -67,7 +67,7 @@ pub struct Menu {
     pub options: Vec<MenuOption>,
 }
 
-/// A picture id that shows nothing.
+/// An image id that shows nothing.
 pub const NO_IMAGE: i32 = -1;
 
 /// The menus' screen width, in pixels.
@@ -140,10 +140,46 @@ pub struct MenuOption {
     pub activate: u16,
     /// Held down, it repeats.
     pub repeats: bool,
-    /// −1 hidden, −2 shown only, 0 disabled, ≥ 1 selectable.
-    pub state: i32,
+    /// Whether it shows and can be chosen.
+    pub state: OptionState,
     /// What it is.
     pub kind: OptionKind,
+}
+
+/// Whether an option shows and can be chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionState {
+    /// Not drawn.
+    Hidden,
+    /// Drawn only: no focus, no hover.
+    Shown,
+    /// Drawn, not chosen.
+    Disabled,
+    /// Can be chosen.
+    Selectable,
+    /// Can be chosen, and checked or pressed.
+    Checked,
+}
+
+impl OptionState {
+    /// The state of a stored value: −2 shown, other negatives hidden, 0 disabled, 1 selectable,
+    /// more checked.
+    #[must_use]
+    pub const fn from_code(code: i32) -> Self {
+        match code {
+            -2 => Self::Shown,
+            ..0 => Self::Hidden,
+            0 => Self::Disabled,
+            1 => Self::Selectable,
+            _ => Self::Checked,
+        }
+    }
+
+    /// Whether it can be chosen.
+    #[must_use]
+    pub const fn is_selectable(self) -> bool {
+        matches!(self, Self::Selectable | Self::Checked)
+    }
 }
 
 /// The option types.
@@ -156,36 +192,36 @@ pub enum OptionKind {
         /// The menu.
         menu: i32,
     },
-    /// 4: a picture that is checked or not.
+    /// 4: an image that is checked or not.
     CheckBox {
         /// Checked.
         checked: bool,
-        /// The pictures.
+        /// The images.
         images: [i32; 2],
     },
     /// 7: a text box.
     EditBox(EditText),
-    /// 9: a picture: off, on, pushed.
+    /// 9: an image: off, on, pushed.
     Image {
-        /// The pictures; [`NO_IMAGE`] for none.
+        /// The images; [`NO_IMAGE`] for none.
         images: [i32; 3],
     },
-    /// 10: the picture of a variable's value.
+    /// 10: the image of a variable's value.
     Poly(Poly),
-    /// 11: a picture that opens a menu.
+    /// 11: an image that opens a menu.
     SubMenuImage {
-        /// Unlit and lit pictures.
+        /// Unlit and lit images.
         images: [i32; 2],
         /// The menu.
         menu: i32,
     },
-    /// 12: a text box on a picture.
+    /// 12: a text box on an image.
     ImageEditBox {
         /// The text.
         text: EditText,
-        /// The pictures.
+        /// The images.
         images: [i32; 2],
-        /// Set: the second picture shows.
+        /// Set: the second image shows.
         set: bool,
     },
     /// 13: a text box of several lines.
@@ -203,14 +239,14 @@ pub struct EditText {
     pub text: String,
 }
 
-/// A poly button: a picture and a function for each value of a variable.
+/// A poly button: an image and a function for each value of a variable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Poly {
     /// The variable (Syroot's `PolyVarId`).
     pub variable: i32,
-    /// The values, the picture and the function of each.
+    /// The values, the image and the function of each.
     pub values: Vec<PolyValue>,
-    /// The picture until a value matches.
+    /// The image until a value matches.
     pub default_image: i32,
 }
 
@@ -219,7 +255,7 @@ pub struct Poly {
 pub struct PolyValue {
     /// The value.
     pub value: i32,
-    /// Its picture.
+    /// Its image.
     pub image: i32,
     /// The function activating runs at this value.
     pub function: u16,
@@ -240,8 +276,8 @@ impl Release {
     /// The menu header, runtime part included.
     const fn header(self) -> usize {
         match self {
-            Self::First => 0x1BC,
-            Self::Gold => 0x374,
+            Self::First => 444,
+            Self::Gold => 884,
         }
     }
 
@@ -291,7 +327,7 @@ pub fn parse(bytes: &[u8]) -> Result<MenuFile> {
 
 fn menu(r: &mut Reader<'_>, header: usize) -> Result<Menu> {
     let start = r.position();
-    let name = r.fixed_string(0x40)?;
+    let name = r.fixed_string(64)?;
     r.skip(4)?;
     let id = r.i16()?;
     let init = u16::try_from(r.i16()?).ok();
@@ -344,7 +380,7 @@ fn option(r: &mut Reader<'_>) -> Result<MenuOption> {
     let activate = r.u16()?;
     r.skip(2)?;
     let repeats = r.i32()? != 0;
-    let state = r.i32()?;
+    let state = OptionState::from_code(r.i32()?);
     let kind_number = r.i32()?;
 
     let data = r.take(TYPE_WORDS * 4)?;
@@ -431,7 +467,7 @@ mod tests {
     fn file(header: usize) -> Vec<u8> {
         let mut menu = Writer::new();
         let mut name = b"Menu racine".to_vec();
-        name.resize(0x40, 0);
+        name.resize(64, 0);
         menu.bytes(&name).i32(0).u16(0).u16(43).i32(0).i32(6).i32(2);
         menu.bytes(&vec![0; header - MENU_FIELDS]);
         option(&mut menu, 11, &[281, 42, 0, 16]);
@@ -450,7 +486,7 @@ mod tests {
 
     #[test]
     fn reads_menus_and_options() {
-        let file = parse(&file(0x374)).unwrap();
+        let file = parse(&file(884)).unwrap();
         assert_eq!((file.pause_menu, file.exit_menu), (32, 1));
         let menu = file.menu(0).unwrap();
         assert_eq!(
@@ -488,6 +524,6 @@ mod tests {
     /// The first release, without the Gold edition's tracks: a shorter menu header.
     #[test]
     fn reads_the_first_release() {
-        assert_eq!(parse(&file(0x1BC)).unwrap(), parse(&file(0x374)).unwrap());
+        assert_eq!(parse(&file(444)).unwrap(), parse(&file(884)).unwrap());
     }
 }

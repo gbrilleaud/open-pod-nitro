@@ -6,19 +6,19 @@ use std::sync::LazyLock;
 use crate::Fixed;
 
 /// Number of quarter-wave sine entries; entries step 8/65536 radians.
-const SIN_ENTRIES: usize = 0x3245;
+const SIN_ENTRIES: usize = 12_869;
 /// `π` in 16.16.
-const PI: i32 = 0x3_243F;
+const PI: i32 = 205_887;
 /// `2π` as the game subtracts it.
-const TWO_PI: i32 = 0x6_487F;
+const TWO_PI: i32 = 411_775;
 /// `π/2` in 16.16.
-pub const HALF_PI: i32 = 0x1_9220;
+pub const HALF_PI: i32 = 102_944;
 /// Reciprocal entries on either side of zero.
-const RECIP_HALF: i32 = 0x4000;
+const RECIP_HALF: i32 = 16_384;
 /// First and one-past-last index of the root table.
-const SQRT_RANGE: std::ops::Range<i32> = 0x2000..0x8000;
+const SQRT_RANGE: std::ops::Range<i32> = 8192..32_768;
 /// Divisors up to this magnitude use the reciprocal table.
-const RECIP_LIMIT: i32 = 0x20_0000;
+const RECIP_LIMIT: i32 = 2_097_152;
 
 static RECIP: LazyLock<Vec<i32>> = LazyLock::new(|| {
     (-RECIP_HALF..RECIP_HALF)
@@ -52,7 +52,7 @@ pub(crate) fn recip_table(i: i32) -> i32 {
     RECIP[(i + RECIP_HALF) as usize]
 }
 
-/// The root of `i` in 16.16, for `i` in `0x2000..0x8000`.
+/// The root of `i` in 16.16, for `i` in `8192..32_768`.
 pub(crate) fn sqrt_table(i: i32) -> i32 {
     SQRT[(i - SQRT_RANGE.start) as usize]
 }

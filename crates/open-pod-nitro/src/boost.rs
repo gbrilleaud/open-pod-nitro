@@ -9,8 +9,8 @@
 //! from [`CatchUpBoost::step`]'s [`Push`] before the car's tick.
 
 use open_pod_math::Fixed;
-use open_pod_physics::Car;
-use open_pod_physics::damage::{Damage, DamageMode, PIECE_HIT_POINTS, WRECKED, ZONES};
+use open_pod_physics::damage::{Damage, PIECE_HIT_POINTS, WRECKED, ZONES};
+use open_pod_physics::{Car, DamageMode};
 
 use crate::config::BoostTuning;
 

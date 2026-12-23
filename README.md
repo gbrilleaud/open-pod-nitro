@@ -1,8 +1,8 @@
 # open-pod
 
-A re-implementation of [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
-Death, 1997) in Rust: the original menus, races against the computer drivers with the original
-physics and AI, split screen and network races.
+open-pod aims to re-implement [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
+Death, 1997) in Rust: using the original's data, it replicates the graphics, menus, game modes,
+physics and AI as closely as possible, while adapting it to modern systems.
 
 open-pod is not affiliated with or endorsed by the rights holder of POD. It contains none of the
 original game's code or data: it needs a copy of the game to play.
@@ -44,7 +44,8 @@ experiment, but I thought that others might enjoy the result.
   optional frame limit. Frames between physics ticks are interpolated.
 - **Graphics styles:** Software (the MMX version's files), 3dfx, or Optimized (the richer
   file of each). The 3dfx sky's hard edges are faded out, and faulty car shadows in the data
-  are corrected.
+  are corrected. Distant parts of the track are not cut off at the far plane (3dfx, Optimized),
+  and every car leaves skid marks and tyre smoke, not only the players'.
 - **Network:** a new rollback implementation for LAN and peer-to-peer internet play.
   Internet games use the public servers of [iroh](https://www.iroh.computer) (run by n0) to
   connect, and to pass the encrypted game traffic on when no direct connection is possible.
@@ -136,8 +137,8 @@ right away. To drive with one, bind it under Options → Controls.
   | Resolution | common sizes up to the monitor's |
   | V-Sync | on, off |
   | FPS limit | none, 60, 120, 240 |
-  | Style | Software (the MMX version's files), 3dfx (the Voodoo version's), Optimized (the better part of each) |
-  | Split | horizontal (top / bottom), vertical (side by side) |
+  | Style | Software (the MMX version's files), 3dfx (the Voodoo version's), Optimized (the richer file of each) |
+  | Split | horizontal (top / bottom), vertical (side by side, the default) |
   | Car choice | turning 3-D model (the default) or portrait |
 
   A style is offered only if its files are present for every track and car.
@@ -187,12 +188,16 @@ is closed. A broken `settings.toml` falls back to the defaults.
   - **Custom:** up to 16 tracks of your choice.
   - **Random:** random tracks, random cars, or both.
 
-  Points or times add up over the races, and damage carries from race to race. Save after
-  races 4, 8 and 12. Winning a simple championship unlocks that difficulty's mirrored tracks.
+  Points or times add up over the races, and damage carries from race to race. A simple or
+  custom championship can be saved after races 4, 8 and 12, or after every race with
+  `championship_saves = "every_race"` in `settings.toml`. Winning a simple championship
+  unlocks that difficulty's mirrored tracks.
 
 Between cars, **car swap** exchanges a slot for a bonus car.
 
 **Records** on the main menu shows each track's best times.
+
+After two minutes without input on the main menu, a demo race of computer drivers starts.
 
 ### Multi player
 
@@ -218,7 +223,7 @@ HUD and controls. Championship saves are not available.
 
 **Network (LAN):**
 
-1. Every machine needs the same build of the game, and the 3dfx data (`.BL4`, `.BV4`) must
+1. Every machine needs the same version of the game, and the 3dfx data (`.BL4`, `.BV4`) must
    be identical on all of them.
 2. Host: NETWORK → OK → type a session name → **CREATE**.
 3. The others: NETWORK → OK. The session appears in the list; click it to join.
@@ -348,7 +353,7 @@ cargo run -p track-viewer -- --help          # all options
 | V / K | forward–reverse direction / AI-line difficulty |
 | M / N | switch renderer / sky style |
 | 1 / 2 | toggle road / decorations |
-| 3 / 4 / 5 | toggle sky / pause animations / game view (fog and far plane) |
+| 3 / 4 / 5 | toggle sky / pause animations / game view (field of view; Software: fog and far plane) |
 | G / B / L / Z | toggle starting grid / beacons / AI lines / repair zones |
 | F / I | toggle wireframe / info panel |
 | R / T | start view / top view |
@@ -364,15 +369,17 @@ crates/open-pod-formats  pure parsers of the data formats
 crates/open-pod-data     access to the game's DATA directory
 crates/open-pod-mesh     render-agnostic geometry: meshes, texture atlas, car and track scenes
 crates/open-pod-physics  car physics, collisions, race timing and AI, bit for bit
+crates/open-pod-options  the driver's controls and the race's options
 crates/open-pod-audio    the game's sounds and a mixer
 crates/open-pod-input    bindings of keys and pads to driving actions
 crates/open-pod-hud      the in-race HUD, as text draws
 crates/open-pod-frame    what the front end draws, and the split screen's layout
 crates/open-pod-menu     the front end: the original menus as draws
 crates/open-pod-video    the game's films through FFmpeg
-crates/open-pod-net      network races: messages, the UDP link, lockstep
+crates/open-pod-net      network races: messages, the UDP link, lockstep with rollback
 crates/open-pod-iroh     network races over the internet through iroh
 crates/open-pod-render   raylib adapter: GPU upload, cameras, drawing
+crates/open-pod-device   raylib adapter: the audio output
 apps/game                the game (open-pod)
 apps/car-viewer          the car viewer
 apps/track-viewer        the track viewer

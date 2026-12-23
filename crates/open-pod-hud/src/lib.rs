@@ -2,7 +2,7 @@
 //! The in-race HUD of POD, without a renderer.
 //!
 //! The game draws its HUD as text: each element is a font and a string, where characters stand for
-//! pictures (a dial, a digit, a car on the radar). [`Hud::frame`] gives those draws on the game's
+//! images (a dial, a digit, a car on the radar). [`Hud::frame`] gives those draws on the game's
 //! 640×480 layout; a renderer places their glyphs with [`HudFonts::place`].
 
 mod fonts;
@@ -20,6 +20,6 @@ pub use hud::{
 };
 pub use map::{LineDraw, MapPlayer, TrackMap};
 pub use state::{
-    CarState, Countdown, DamageMark, DrivingLines, HudState, OtherRacer, Players, REVERSE,
-    RaceState, Racer, RacerGap, Run,
+    CarState, Countdown, DamageMark, DrivingLines, HudState, OtherRacer, Players, RaceState, Racer,
+    RacerGap, Run,
 };

@@ -10,6 +10,7 @@
 
 mod animation;
 mod competitors;
+mod constraint;
 mod direction;
 mod environment;
 mod events;
@@ -50,6 +51,7 @@ pub use animation::{
     TextureAnimations, TextureKey, WRONG_WAY_ANIMATION,
 };
 pub use competitors::{Attack, Competitor};
+pub use constraint::{Constraint, LineKind};
 pub use direction::{
     Beacon, Beacons, Difficulty, Direction, DrivingLines, GridSlot, LapTimes, TrackEvent, Trail,
 };
@@ -66,9 +68,9 @@ pub use world::{Background, FLARE_PAGE_SIZE, Sky, World};
 use crate::{AssetVariant, FormatError, ParseContext, Result};
 
 /// PBDF key of track files (both variants).
-pub const TRACK_KEY: PbdfKey = PbdfKey(0x0F7E);
+pub const TRACK_KEY: PbdfKey = PbdfKey(3966);
 /// PBDF block size of track files.
-pub const TRACK_BLOCK_SIZE: usize = 0x4000;
+pub const TRACK_BLOCK_SIZE: usize = 16_384;
 
 /// File name that marks an absent optional part.
 const ABSENT: &str = "NEANT";

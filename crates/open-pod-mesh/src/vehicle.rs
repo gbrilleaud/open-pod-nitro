@@ -4,9 +4,9 @@ use open_pod_formats::car::{Car, CarPart, ChassisPiece, DamageState};
 use open_pod_formats::common::TextureChapter;
 use open_pod_math::{Fixed, FixedVec3};
 
-use crate::chrome::{ChromeCorner, chrome_corners};
+use crate::chrome::{ChromeVertex, chrome_vertices};
 use crate::light::{ObjectLight, RenderProfile};
-use crate::{Corner, TextureAtlas, TriMesh, build_lit_mesh, build_shadow_mesh, coords};
+use crate::{FaceVertex, TextureAtlas, TriMesh, build_lit_mesh, build_shadow_mesh, coords};
 
 /// Which model set to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -134,18 +134,18 @@ pub struct VehicleScene {
     pub parts: Vec<ScenePart>,
     /// The texture all parts sample from.
     pub atlas: TextureAtlas,
-    /// With `DURAL`'s chrome: its page in the atlas and each chromed part's corners.
+    /// With `DURAL`'s chrome: its page in the atlas and each chromed part's vertices.
     pub chrome: Option<Chrome>,
 }
 
-/// A chromed car's page and corners (`crate::chrome`): the chassis pieces and the simplified
+/// A chromed car's page and vertices (`crate::chrome`): the chassis pieces and the simplified
 /// models, as the original's 20 meshes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chrome {
     /// The chrome page in the atlas.
     pub page: usize,
-    /// By part, its chromed corners.
-    pub parts: Vec<(PartKind, Vec<ChromeCorner>)>,
+    /// By part, its chromed vertices.
+    pub parts: Vec<(PartKind, Vec<ChromeVertex>)>,
 }
 
 impl VehicleScene {
@@ -156,21 +156,21 @@ impl VehicleScene {
     }
 
     /// As [`Self::from_car`], chromed with `page` (`CHROME.CH3`/`.CH4`): the page in the atlas,
-    /// the body's and the simplified models' textured corners kept for the view to map.
+    /// the body's and the simplified models' textured vertices kept for the view to map.
     pub fn from_car_chromed(car: &Car, profile: RenderProfile, page: &TextureChapter) -> Self {
         let atlas = TextureAtlas::with_page(car.models.textures.as_ref(), page);
         let mut scene = Self::build(car, profile, atlas);
         let body = DamageState::ALL.into_iter().flat_map(|damage| {
             ChassisPiece::ALL.into_iter().map(move |piece| {
                 let mesh = &car.models.chassis_piece(damage, piece).mesh;
-                (PartKind::Chassis { damage, piece }, chrome_corners(mesh))
+                (PartKind::Chassis { damage, piece }, chrome_vertices(mesh))
             })
         });
         let lods = car
             .lods
             .iter()
             .zip([Detail::Lod1, Detail::Lod2])
-            .map(|(lod, detail)| (PartKind::Lod(detail), chrome_corners(&lod.decor.mesh)));
+            .map(|(lod, detail)| (PartKind::Lod(detail), chrome_vertices(&lod.decor.mesh)));
         scene.chrome = scene.atlas.last_page().map(|page| Chrome {
             page,
             parts: body.chain(lods).collect(),
@@ -183,8 +183,8 @@ impl VehicleScene {
 
         let object_light = ObjectLight::typical();
         let build = |mesh| {
-            build_lit_mesh(mesh, &atlas, profile, |corner: Corner| {
-                object_light.index(corner.normal)
+            build_lit_mesh(mesh, &atlas, profile, |vertex: FaceVertex| {
+                object_light.index(vertex.normal)
             })
         };
 

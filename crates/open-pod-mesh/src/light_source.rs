@@ -2,8 +2,8 @@
 //! Track light sources (`.lum` lists) and their contribution to a light index.
 //!
 //! The game sums the evaluators of all lights in a list. At load each light gets the evaluator
-//! for its shape and diffusion, with `1/r²` (+0x20), `tan²θ` (+0x28) and
-//! `1/(r²·tan²θ)` (+0x30). The formulas below were transcribed from the nine evaluators.
+//! for its shape and diffusion, with `1/r²`, `tan²θ` and
+//! `1/(r²·tan²θ)`. The formulas below were transcribed from the nine evaluators.
 //!
 //! In light-local terms, with `d = p − position` and the light's rows as axes: `x = row0·d`,
 //! `y = row1·d`, `a = row2·d` (the beam axis), `I` = raw 16.16 intensity:
@@ -48,6 +48,48 @@ impl LightSource {
             intensity: light.intensity.raw() as f32,
             tan2: tan * tan,
         }
+    }
+
+    /// Its shape.
+    #[must_use]
+    pub const fn kind(&self) -> LightKind {
+        self.kind
+    }
+
+    /// How it fades.
+    #[must_use]
+    pub const fn diffusion(&self) -> LightDiffusion {
+        self.diffusion
+    }
+
+    /// Where it is, renderer space.
+    #[must_use]
+    pub const fn position(&self) -> Vec3 {
+        self.position
+    }
+
+    /// Its X, Y and Z axes; Z is the beam axis.
+    #[must_use]
+    pub const fn axes(&self) -> [Vec3; 3] {
+        self.axes
+    }
+
+    /// Its reach.
+    #[must_use]
+    pub const fn radius(&self) -> f32 {
+        self.radius
+    }
+
+    /// Its raw 16.16 intensity, added to the light index as is.
+    #[must_use]
+    pub const fn intensity(&self) -> f32 {
+        self.intensity
+    }
+
+    /// The square of the tangent of a cone's half angle.
+    #[must_use]
+    pub const fn tan2(&self) -> f32 {
+        self.tan2
     }
 
     /// The light-index contribution at `point` (renderer space), rounded like the game.

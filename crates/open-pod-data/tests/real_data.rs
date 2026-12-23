@@ -15,7 +15,7 @@ use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey};
 fn data_dir() -> Option<PathBuf> {
     let dir = locate_data_dir(None);
     if dir.is_none() {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
     }
     dir
 }
@@ -23,13 +23,13 @@ fn data_dir() -> Option<PathBuf> {
 /// Keys and block sizes per extension.
 fn pbdf_params(ext: &str) -> Option<(u32, usize)> {
     Some(match ext {
-        "BL3" | "BL4" | "BI2" => (0x0F7E, 0x4000),
-        "BV3" | "BV4" => (0x0F2E, 0x4000),
-        "CH3" | "CH4" => (0x0DD6, 0x4000),
-        "BP3" => (0x0FAE, 0x4000),
-        "BMD" => (0xEA1E, 0x200),
-        "BRT" => (0xEAFA, 0x1000),
-        "BBM" | "BVB" => (0x0F3A, 0x2000),
+        "BL3" | "BL4" | "BI2" => (3966, 16_384),
+        "BV3" | "BV4" => (3886, 16_384),
+        "CH3" | "CH4" => (3542, 16_384),
+        "BP3" => (4014, 16_384),
+        "BMD" => (59_934, 512),
+        "BRT" => (60_154, 4096),
+        "BBM" | "BVB" => (3898, 8192),
         _ => return None,
     })
 }
@@ -249,7 +249,7 @@ fn the_film_stills_parse() {
     let frame = data.load_still("PLAK3DFX.BBM").unwrap();
     assert_eq!((frame.bitmap.width, frame.bitmap.height), (512, 384));
     let centre = frame.bitmap.pixels[192 * 512 + 256];
-    assert!(centre.iter().all(|&c| c < 0x20), "{centre:?}");
+    assert!(centre.iter().all(|&c| c < 32), "{centre:?}");
 
     let pages = data.load_credit_pages().unwrap();
     let sizes: Vec<_> = pages
@@ -297,7 +297,7 @@ fn alderon_matches_the_python_reference() {
 }
 
 /// The front end's files: 37 menus with 806 options, three fonts, every listed track and car with a
-/// file and a preview, every menu's pictures.
+/// file and a preview, every menu's images.
 #[test]
 fn menu_files_load() {
     let Some(root) = data_dir() else { return };

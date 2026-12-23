@@ -101,10 +101,53 @@ pub(crate) enum Stream {
     },
 }
 
+impl Stream {
+    /// Replaces it whole.
+    fn write(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Written { data, frame, .. } if data.len() == bytes.len() => {
+                data.copy_from_slice(bytes);
+                *frame = 0;
+            }
+            _ => {
+                *self = Self::Written {
+                    data: bytes.to_vec(),
+                    frame: 0,
+                    offset: 0,
+                };
+            }
+        }
+    }
+
+    /// Where it lies in the frame's vertices if it was written, copied there at its first use
+    /// in frame `serial`.
+    pub(crate) fn place(&mut self, serial: u64, vertices: &mut Vec<u8>) -> Option<u32> {
+        let Self::Written {
+            data,
+            frame,
+            offset,
+        } = self
+        else {
+            return None;
+        };
+        if *frame != serial {
+            *frame = serial;
+            *offset = vertices.len() as u32;
+            vertices.extend_from_slice(data);
+        }
+        Some(*offset)
+    }
+}
+
+/// The texture coordinates' index in [`ATTRIBUTES`].
+pub(crate) const UVS: usize = 1;
+
 pub(crate) struct Mesh {
     pub(crate) streams: [Stream; ATTRIBUTES.len()],
     /// 16-bit indices, and how many; none: the vertices in order.
-    pub(crate) indices: Option<(wgpu::Buffer, u32)>,
+    pub(crate) indices: Option<(Stream, u32)>,
+    /// The texture coordinates as uploaded, for writes to a part of them.
+    uvs: Vec<u8>,
     pub(crate) vertices: u32,
 }
 
@@ -155,7 +198,8 @@ pub(crate) struct Gpu {
 
 /// The default of each attribute: texture coordinate (0, 0), normal (0, 0, 1), colour white;
 /// `(bytes into the buffer, bytes)`.
-pub(crate) const DEFAULTS: [(u64, u64); ATTRIBUTES.len()] = [(0, 12), (0, 8), (12, 12), (24, 4)];
+pub(crate) const DEFAULTS: [(u64, u64); ATTRIBUTES.len()] =
+    [(0, 12), (0, 8), (12, 12), (24, 4), (0, 8)];
 
 impl Gpu {
     /// Opens `adapter`; `samples` a pixel of the window, `size` its pixels.
@@ -470,7 +514,7 @@ impl Gpu {
         let indices = (!data.indices.is_empty()).then(|| {
             let bytes = bytemuck::cast_slice(data.indices);
             (
-                buffer(bytes, wgpu::BufferUsages::INDEX),
+                Stream::Static(buffer(bytes, wgpu::BufferUsages::INDEX)),
                 data.indices.len() as u32,
             )
         });
@@ -478,28 +522,34 @@ impl Gpu {
             streams,
             indices,
             vertices: data.vertices,
+            uvs: data.streams[UVS].to_vec(),
         }));
         self.meshes.len() as u32 - 1
     }
 
-    /// Replaces a whole attribute of a mesh.
-    pub(crate) fn write_mesh(&mut self, id: u32, attribute: usize, bytes: &[u8]) {
+    /// Replaces an attribute of a mesh: whole, or the texture coordinates from byte `from` on.
+    pub(crate) fn write_mesh(&mut self, id: u32, attribute: usize, bytes: &[u8], from: usize) {
         let Some(mesh) = self.meshes.get_mut(id as usize).and_then(Option::as_mut) else {
             return;
         };
-        let stream = &mut mesh.streams[attribute];
-        match stream {
-            Stream::Written { data, frame, .. } if data.len() == bytes.len() => {
-                data.copy_from_slice(bytes);
-                *frame = 0;
+        if attribute == UVS {
+            if let Some(part) = mesh.uvs.get_mut(from..from + bytes.len()) {
+                part.copy_from_slice(bytes);
+                mesh.streams[UVS].write(&mesh.uvs);
             }
-            _ => {
-                *stream = Stream::Written {
-                    data: bytes.to_vec(),
-                    frame: 0,
-                    offset: 0,
-                };
-            }
+        } else {
+            mesh.streams[attribute].write(bytes);
+        }
+    }
+
+    /// Replaces the indices of a mesh, by as many or fewer.
+    pub(crate) fn write_indices(&mut self, id: u32, bytes: &[u8]) {
+        let mesh = self.meshes.get_mut(id as usize).and_then(Option::as_mut);
+        if let Some((stream, count)) = mesh.and_then(|mesh| mesh.indices.as_mut()) {
+            *count = (bytes.len() / size_of::<u16>()) as u32;
+            let mut padded = bytes.to_vec();
+            padded.resize(bytes.len().next_multiple_of(4), 0);
+            stream.write(&padded);
         }
     }
 

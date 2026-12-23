@@ -13,31 +13,25 @@ use open_pod_formats::championship_save::{
 };
 use open_pod_formats::menu::OptionKind;
 use open_pod_formats::track::TrackDirection;
-use open_pod_physics::{DamageMode, Difficulty, Gearbox};
+use open_pod_options::{DamageMode, Difficulty, Gearbox};
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack, Standing, overall_order, score};
 use crate::edit::{Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{DISABLED, Flow, SELECTABLE};
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
 use crate::results::RaceResults;
 use crate::time_attack::GameMode;
-
-/// The save menu.
-pub(crate) const SAVE_MENU: i32 = 45;
-
-const INSTALLE_CHARGEMENT_CHAMPIONNAT: u16 = 174;
-const CHOIX_SLOT_CHARGEMENT: u16 = 175;
-const SAUVE_CHAMPIONNAT: u16 = 176;
-const INSTALLE_SAUVEGARDE_CHAMPIONNAT: u16 = 177;
-const CHARGE_CHAMPIONNAT: u16 = 188;
+use open_pod_formats::menu::OptionState;
 
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 5] = [
-    INSTALLE_CHARGEMENT_CHAMPIONNAT,
-    CHOIX_SLOT_CHARGEMENT,
-    SAUVE_CHAMPIONNAT,
-    INSTALLE_SAUVEGARDE_CHAMPIONNAT,
-    CHARGE_CHAMPIONNAT,
+pub(crate) const FUNCTIONS: [Function; 5] = [
+    Function::OpenChampionshipLoad,
+    Function::ChooseLoadSlot,
+    Function::SaveChampionship,
+    Function::OpenChampionshipSave,
+    Function::LoadChampionship,
 ];
 
 /// Menu 40's Load button, and menu 45's way back.
@@ -45,8 +39,6 @@ const LOAD: usize = 17;
 const BACK: usize = 16;
 /// A track list's unused entries.
 const NO_TRACK: i32 = -1;
-/// Saves every fourth race.
-const SAVE_EVERY: usize = 4;
 /// The second player's gearbox byte, which a single-player championship leaves automatic.
 const SECOND_GEARBOX: Gearbox = Gearbox::Automatic;
 
@@ -85,31 +77,23 @@ fn file_names(kind: SaveKind) -> Vec<String> {
     (0..save::SLOTS).map(|slot| kind.file_name(slot)).collect()
 }
 
-/// The races' directions as the save keeps them: bit i, race i mirrored.
-fn mirror_mask(tracks: &[ChampionshipTrack]) -> u16 {
-    tracks
-        .iter()
-        .enumerate()
-        .filter(|(_, race)| race.direction == TrackDirection::Mirrored)
-        .fold(0, |mask, (race, _)| mask | 1 << race)
-}
-
-fn direction(mask: u16, race: usize) -> TrackDirection {
-    if mask >> race & 1 == 0 {
-        TrackDirection::Forward
-    } else {
-        TrackDirection::Mirrored
+/// The races' directions as the save keeps them, races past the list as built.
+fn directions(tracks: &[ChampionshipTrack]) -> [TrackDirection; save::RACES] {
+    let mut directions = [TrackDirection::Forward; save::RACES];
+    for (direction, race) in directions.iter_mut().zip(tracks) {
+        *direction = race.direction;
     }
+    directions
 }
 
 impl FrontEnd {
-    pub(crate) fn run_championship_files(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_championship_files(&mut self, function: Function) -> Option<Flow> {
         match function {
-            INSTALLE_CHARGEMENT_CHAMPIONNAT => self.init_load_menu(),
-            CHOIX_SLOT_CHARGEMENT => self.try_slot(),
-            CHARGE_CHAMPIONNAT => self.load_chosen(),
-            INSTALLE_SAUVEGARDE_CHAMPIONNAT => self.init_save_menu(),
-            SAUVE_CHAMPIONNAT => self.name_save(),
+            Function::OpenChampionshipLoad => self.init_load_menu(),
+            Function::ChooseLoadSlot => self.try_slot(),
+            Function::LoadChampionship => self.load_chosen(),
+            Function::OpenChampionshipSave => self.init_save_menu(),
+            Function::SaveChampionship => self.name_save(),
             _ => return None,
         }
         Some(Flow::Handled)
@@ -128,20 +112,20 @@ impl FrontEnd {
             .collect();
         self.championship_files.slots = saves;
         match self.menu_id() {
-            crate::championship::START => {
+            MenuId::ChampionshipStart => {
                 for (slot, name) in names.into_iter().enumerate() {
                     let state = if name.is_empty() {
-                        DISABLED
+                        OptionState::Disabled
                     } else {
-                        SELECTABLE
+                        OptionState::Selectable
                     };
                     self.set_state(slot, state);
                     self.option_mut(slot).label.text = name;
                 }
                 let states = self.menus[self.current].options.iter().map(|o| o.state);
-                self.focus = crate::handlers::first_focus(crate::championship::START, states);
+                self.focus = crate::handlers::first_focus(MenuId::ChampionshipStart, states);
             }
-            SAVE_MENU => {
+            MenuId::ChampionshipSave => {
                 for (slot, name) in names.into_iter().enumerate() {
                     if let OptionKind::EditBox(edit) = &mut self.option_mut(slot).kind {
                         edit.text = name;
@@ -155,7 +139,7 @@ impl FrontEnd {
     /// The save could not be written: its slot's name goes.
     pub fn championship_not_saved(&mut self) {
         let slot = self.championship_files.chosen;
-        if self.menu_id() == SAVE_MENU
+        if self.menu_id() == MenuId::ChampionshipSave
             && let OptionKind::EditBox(edit) = &mut self.option_mut(slot).kind
         {
             edit.text.clear();
@@ -166,19 +150,19 @@ impl FrontEnd {
     pub fn championship_loaded(&mut self, results: RaceResults) {
         self.championship.scores = score(&results.rows);
         self.results = Some(results);
-        self.enter(crate::championship::STANDINGS);
+        self.enter(MenuId::Standings);
     }
 
     /// `INSTALLE_CHARGEMENT_CHAMPIONNAT`: the slots empty and disabled, Load too, until the names
     /// are read.
     fn init_load_menu(&mut self) {
         for slot in 0..save::SLOTS {
-            self.set_state(slot, DISABLED);
+            self.set_state(slot, OptionState::Disabled);
             self.option_mut(slot).label.text.clear();
         }
-        self.set_state(LOAD, DISABLED);
+        self.set_state(LOAD, OptionState::Disabled);
         // Split screen loads none: the lobby's Load does nothing (`MJ_CHOIX_LOAD`).
-        if self.views == open_pod_physics::Views::Single {
+        if self.views == open_pod_options::Views::Single {
             self.championship_files.request = Some(ChampionshipRequest::Slots(self.file_names()));
         }
     }
@@ -188,14 +172,14 @@ impl FrontEnd {
         let slot = self.focus;
         self.championship_files.chosen = slot;
         if self.loadable(slot).is_some() {
-            self.set_state(LOAD, SELECTABLE);
+            self.set_state(LOAD, OptionState::Selectable);
             self.focus_on(LOAD);
         }
     }
 
     /// `CHARGE_CHAMPIONNAT`: the chosen save taken; the game adds the cars' part.
     fn load_chosen(&mut self) {
-        self.set_state(LOAD, DISABLED);
+        self.set_state(LOAD, OptionState::Disabled);
         let Some(save) = self.loadable(self.championship_files.chosen).cloned() else {
             return;
         };
@@ -219,7 +203,7 @@ impl FrontEnd {
             .iter()
             .all(|&t| usize::try_from(t).is_ok_and(|t| t < self.catalog.tracks.len()));
         let fits = !save.name.is_empty()
-            && (save.mirrored == 0 || self.mirrors_unlocked())
+            && (!save.directions.contains(&TrackDirection::Mirrored) || self.mirrors_unlocked())
             && ChampionshipKind::from_mode(state.mode).is_some()
             && listed
             && (state.done as usize) < races
@@ -251,7 +235,7 @@ impl FrontEnd {
             .enumerate()
             .map(|(race, &track)| ChampionshipTrack {
                 track: track as usize,
-                direction: direction(save.mirrored, race),
+                direction: save.directions[race],
             })
             .collect();
         championship.done = state.done as usize;
@@ -284,22 +268,23 @@ impl FrontEnd {
     }
 
     /// Save is offered after every fourth race but the last, not in a random championship
-    ///  *(port: whether the game has its configuration, is not asked, as for the setups)*.
+    ///  *(port: whether the game has its configuration, is not asked, as for the setups; the
+    /// settings file may offer it after every race)*.
     pub(crate) fn may_save_championship(&self) -> bool {
         let championship = &self.championship;
         let done = championship.done;
         // A single player's.
-        self.views == open_pod_physics::Views::Single
+        self.views == open_pod_options::Views::Single
             && championship.kind.saves()
-            && done > 0
-            && (done + 1).is_multiple_of(SAVE_EVERY)
+            // `done` is the race just run, 0 after the first.
+            && (done + 1).is_multiple_of(self.settings.championship_saves.interval())
             && !championship.last_race()
     }
 
     /// `INSTALLE_SAUVEGARDE_CHAMPIONNAT`: every slot can be named.
     fn init_save_menu(&mut self) {
         for slot in 0..save::SLOTS {
-            self.set_state(slot, SELECTABLE);
+            self.set_state(slot, OptionState::Selectable);
         }
         self.championship_files.request = Some(ChampionshipRequest::Slots(self.file_names()));
     }
@@ -366,7 +351,7 @@ impl FrontEnd {
                 tracks,
             },
             gearboxes: [self.gearbox.mode(), SECOND_GEARBOX.mode()],
-            mirrored: mirror_mask(&championship.tracks),
+            directions: directions(&championship.tracks),
             racers: championship
                 .standings
                 .iter()
@@ -393,6 +378,7 @@ impl FrontEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::choice::ChampionshipSaves;
     use open_pod_math::Fixed;
 
     fn standing(name: &str, points: i32) -> Standing {
@@ -401,6 +387,33 @@ mod tests {
             points,
             time: Fixed::from_int(points * 10),
         }
+    }
+
+    /// The settings file's `every_race` offers Save after each race but the last, simple and
+    /// custom only; the default after races 4, 8 and 12.
+    #[test]
+    fn saves_follow_the_setting() {
+        let Some(mut front_end) = crate::navigation::tests::front_end() else {
+            return;
+        };
+        front_end.mode = GameMode::Championship;
+        front_end.championship.kind = ChampionshipKind::Simple;
+        front_end.championship.tracks = (0..16).map(ChampionshipTrack::forward).collect();
+        let offered = |front_end: &mut FrontEnd| {
+            (0..16)
+                .filter(|&done| {
+                    front_end.championship.done = done;
+                    front_end.may_save_championship()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(offered(&mut front_end), [3, 7, 11]);
+
+        front_end.settings.championship_saves = ChampionshipSaves::EveryRace;
+        assert_eq!(offered(&mut front_end), (0..15).collect::<Vec<_>>());
+
+        front_end.championship.kind = ChampionshipKind::RandomTracks;
+        assert_eq!(offered(&mut front_end), Vec::<usize>::new());
     }
 
     /// A custom championship saved after race 4 of 16, its second race mirrored, loaded
@@ -426,7 +439,9 @@ mod tests {
         let saved = ChampionshipSave::parse(&front_end.championship_save("part1").to_bytes())
             .expect("a save");
         assert_eq!(saved.state.difficulty, 4);
-        assert_eq!((saved.state.mode, saved.mirrored), (0x8A, 0b10));
+        assert_eq!(saved.state.mode, 138);
+        let mirrored = |race| saved.directions[race] == TrackDirection::Mirrored;
+        assert!(!mirrored(0) && mirrored(1) && (2..save::RACES).all(|race| !mirrored(race)));
         assert_eq!(saved.setups[0].stored[..2], [false, true]);
         // Player 2's own table too.
         assert_eq!(saved.setups[1].stored[..2], [true, false]);
@@ -470,12 +485,10 @@ mod tests {
             name: String::new(),
             ..good.clone()
         };
-        let mirrored = ChampionshipSave {
-            mirrored: 1,
-            ..good.clone()
-        };
+        let mut mirrored = good.clone();
+        mirrored.directions[0] = TrackDirection::Mirrored;
         let mut unknown = good.clone();
-        unknown.state.mode = 0x4;
+        unknown.state.mode = 4;
         front_end.championship_files.slots = vec![
             Some(good),
             Some(unnamed),

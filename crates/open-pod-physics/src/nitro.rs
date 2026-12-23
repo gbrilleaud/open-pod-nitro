@@ -7,7 +7,7 @@
 use open_pod_math::Fixed;
 
 use crate::car::{Car, WHEELS};
-use crate::gearbox::REVERSE;
+use open_pod_formats::car::Gear;
 
 impl Car {
     /// Whether the nitro runs this tick.
@@ -24,7 +24,7 @@ impl Car {
         }
         if drive > Fixed::ZERO {
             drive + drive.mul_fx(self.drive_boost)
-        } else if self.gear != 0 && self.gear != REVERSE {
+        } else if self.gear != Gear::Neutral && self.gear != Gear::Reverse {
             Fixed::ZERO
         } else {
             drive

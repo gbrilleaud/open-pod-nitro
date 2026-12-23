@@ -9,7 +9,7 @@ const MOST_BELOW: Fixed = Fixed::from_int(80);
 /// ... and this far above it.
 const MOST_ABOVE: Fixed = Fixed::from_int(-10);
 /// Faces whose normal has less of Z than this are nearly vertical.
-const NEARLY_VERTICAL: Fixed = Fixed::from_raw(0x300);
+const NEARLY_VERTICAL: Fixed = Fixed::from_raw(768);
 
 /// Where a car's shadow lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +37,9 @@ fn under(sector: &Sector, face: &Face, point: FixedVec3) -> bool {
         FaceShape::Quad(c, _) => c,
     };
     let height = point.z - sector.vertices[corners[0]].z;
-    if height >= MOST_BELOW || height < MOST_ABOVE || !sector.may_touch(face, point, BOUNDS_MARGIN)
+    if height >= MOST_BELOW
+        || height < MOST_ABOVE
+        || !sector.bounds_overlap(face, point, BOUNDS_MARGIN)
     {
         return false;
     }

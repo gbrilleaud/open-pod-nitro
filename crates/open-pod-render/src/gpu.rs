@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use glam::{Mat4, Vec2, Vec3};
+use open_pod_formats::car::{CarPart, WHEELS};
 use open_pod_mesh::light::RenderProfile;
-use open_pod_mesh::{PartKind, Rgba, RgbaImage, SceneOptions, TriMesh, VehicleScene};
+use open_pod_mesh::{
+    Detail, LitVertex, PartKind, Rgba, RgbaImage, SceneOptions, ScenePart, TriMesh, VehicleScene,
+    VertexLighting,
+};
 use raylib::prelude::*;
 
+use crate::frustum::Culling;
+use crate::lit::{CarLight, LitLocations, SpecularView};
+use crate::placed::{PlacedLamp, VertexPlacedLocations};
+use crate::submesh::SubMeshes;
 use crate::track::{
-    HdTextures, ReliefLook, TRACK_FS, TRACK_VS, filtering, hd_filtering, set_relief_look,
-    track_relief_shaders,
+    HdTextures, LIT_VS, ReliefLook, TRACK_FS, TRACK_VS, filtering, hd_filtering, relief_shaders,
+    set_relief_look,
 };
 use crate::{RenderError, convert};
 
 /// How a model is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fill {
+pub enum FillMode {
     /// Its faces.
     Solid,
     /// Only its edges.
@@ -78,6 +86,39 @@ impl GpuTexture {
     }
 }
 
+/// What a vertex moves with, besides its model's transform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mount {
+    Body,
+    /// A wheel, by its place in [`CarPart::WHEELS`].
+    Wheel(usize),
+}
+
+impl Mount {
+    fn of(kind: PartKind) -> Self {
+        let PartKind::Wheel(part) = kind else {
+            return Self::Body;
+        };
+        (CarPart::WHEELS.iter().position(|&wheel| wheel == part)).map_or(Self::Body, Self::Wheel)
+    }
+}
+
+/// `LIT_VS`'s code of how a vertex takes the light and what it moves with.
+fn vertex_code(light: VertexLighting, mount: Mount) -> f32 {
+    const LIGHTING_BITS: usize = 2;
+
+    let lighting = match light {
+        VertexLighting::Fixed => 0,
+        VertexLighting::Texture => 1,
+        VertexLighting::Color => 2,
+    };
+    let wheel = match mount {
+        Mount::Body => 0,
+        Mount::Wheel(k) => k + 1,
+    };
+    (lighting | wheel << LIGHTING_BITS) as f32
+}
+
 /// Single-material model in GPU memory, freed on drop.
 pub struct GpuModel(Model);
 
@@ -92,6 +133,50 @@ impl GpuModel {
         mesh: &TriMesh,
         transform: Mat4,
     ) -> Result<Self, RenderError> {
+        let colors: Vec<_> = mesh.colors.iter().copied().map(convert::color).collect();
+        Self::upload_with(rl, thread, mesh, &colors, None, transform)
+    }
+
+    /// Uploads a game object's mesh for the object shader, which lights it: `vertices` hold
+    /// each vertex's colour, fixed light and how it takes the light (`LIT_VS`).
+    pub fn upload_lit(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        vertices: &[LitVertex],
+        transform: Mat4,
+    ) -> Result<Self, RenderError> {
+        let vertices: Vec<_> = vertices.iter().map(|&v| (v, Mount::Body)).collect();
+        Self::upload_mounted(rl, thread, mesh, &vertices, transform)
+    }
+
+    /// As [`Self::upload_lit`], each vertex with what it moves with.
+    fn upload_mounted(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        vertices: &[(LitVertex, Mount)],
+        transform: Mat4,
+    ) -> Result<Self, RenderError> {
+        let colors: Vec<_> = (vertices.iter())
+            .map(|(vertex, _)| convert::color(vertex.color))
+            .collect();
+        let lights: Vec<_> = (vertices.iter())
+            .map(|&(vertex, mount)| {
+                Vector2::new(vertex.fixed as f32, vertex_code(vertex.light, mount))
+            })
+            .collect();
+        Self::upload_with(rl, thread, mesh, &colors, Some(&lights), transform)
+    }
+
+    fn upload_with(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mesh: &TriMesh,
+        colors: &[Color],
+        texcoords2: Option<&[Vector2]>,
+        transform: Mat4,
+    ) -> Result<Self, RenderError> {
         let too_many = || RenderError::TooManyVertices(mesh.vertex_count());
         u16::try_from(mesh.vertex_count()).map_err(|_| too_many())?;
         let indices = mesh
@@ -102,13 +187,13 @@ impl GpuModel {
         let positions: Vec<_> = mesh.positions.iter().copied().map(convert::vec3).collect();
         let normals: Vec<_> = mesh.normals.iter().copied().map(convert::vec3).collect();
         let uvs: Vec<_> = mesh.uvs.iter().copied().map(convert::vec2).collect();
-        let colors: Vec<_> = mesh.colors.iter().copied().map(convert::color).collect();
 
-        let gpu_mesh = Mesh::gen_mesh(&positions, &uvs)
-            .normals(&normals)
-            .colors(&colors)
-            .indices(&indices)
-            .build(thread)?;
+        let mut builder = Mesh::gen_mesh(&positions, &uvs);
+        builder.normals(&normals).colors(colors).indices(&indices);
+        if let Some(texcoords2) = texcoords2 {
+            builder.texcoords2(texcoords2);
+        }
+        let gpu_mesh = builder.build(thread)?;
         // SAFETY: `LoadModelFromMesh` takes ownership of the mesh: the returned `Model`
         // unloads it in its own `Drop`. Making the mesh weak prevents a second unload, and the
         // weak handle is not used afterwards.
@@ -144,8 +229,8 @@ impl GpuModel {
         }
     }
 
-    /// Replaces the texture coordinates; `uvs` holds one entry per vertex of the first mesh.
-    pub fn set_uvs(&mut self, uvs: &[Vec2]) {
+    /// Replaces the texture coordinates of the first mesh's vertices from `first` on.
+    pub fn set_uvs(&mut self, first: usize, uvs: &[Vec2]) {
         /// raylib's vertex buffer of texture coordinates.
         const TEXCOORD_BUFFER: i32 = 1;
 
@@ -157,6 +242,28 @@ impl GpuModel {
                 TEXCOORD_BUFFER,
                 uvs.as_ptr().cast(),
                 std::mem::size_of_val(uvs) as i32,
+                (first * size_of::<Vec2>()) as i32,
+            );
+        }
+    }
+
+    /// Replaces the first mesh's triangles; never more than it was uploaded with.
+    pub(crate) fn set_indices(&mut self, indices: &[u32]) {
+        /// raylib's vertex buffer of indices.
+        const INDEX_BUFFER: i32 = 6;
+
+        // Every vertex number fits: `upload` rejects larger meshes.
+        let indices: Vec<u16> = indices.iter().map(|&i| i as u16).collect();
+        // SAFETY: as in `set_colors`; the buffer holds the indices of every triangle uploaded.
+        #[allow(unsafe_code)]
+        unsafe {
+            let mesh = &mut *self.0.meshes;
+            mesh.triangleCount = (indices.len() / 3) as i32;
+            raylib::ffi::UpdateMeshBuffer(
+                *mesh,
+                INDEX_BUFFER,
+                indices.as_ptr().cast(),
+                size_of_val(indices.as_slice()) as i32,
                 0,
             );
         }
@@ -212,8 +319,8 @@ impl GpuModel {
         }
     }
 
-    /// Draws the model, filled, see-through by `opacity` (255: opaque).
-    pub fn draw_faded(&self, d: &mut impl RaylibDraw3D, opacity: u8) {
+    /// Draws the model, filled, alpha-blended by `opacity` (255: opaque).
+    pub fn draw_blended(&self, d: &mut impl RaylibDraw3D, opacity: u8) {
         d.draw_model(
             &self.0,
             Vector3::zero(),
@@ -223,10 +330,10 @@ impl GpuModel {
     }
 
     /// Draws the model, filled or as wireframe.
-    pub fn draw(&self, d: &mut impl RaylibDraw3D, fill: Fill) {
+    pub fn draw(&self, d: &mut impl RaylibDraw3D, fill: FillMode) {
         match fill {
-            Fill::Wireframe => d.draw_model_wires(&self.0, Vector3::zero(), 1.0, Color::WHITE),
-            Fill::Solid => d.draw_model(&self.0, Vector3::zero(), 1.0, Color::WHITE),
+            FillMode::Wireframe => d.draw_model_wires(&self.0, Vector3::zero(), 1.0, Color::WHITE),
+            FillMode::Solid => d.draw_model(&self.0, Vector3::zero(), 1.0, Color::WHITE),
         }
     }
 }
@@ -293,7 +400,7 @@ impl GpuSkidMarks {
     /// Draws them without depth writes, over the track and under the cars.
     pub fn draw(&self, d: &mut impl RaylibDraw3D) {
         set_depth_writes(Switch::Off);
-        self.model.draw(d, Fill::Solid);
+        self.model.draw(d, FillMode::Solid);
         set_depth_writes(Switch::On);
     }
 }
@@ -348,7 +455,7 @@ impl GpuSmoke {
             raylib::ffi::rlSetBlendMode(raylib::ffi::rlBlendMode::RL_BLEND_ADDITIVE as i32);
             raylib::ffi::rlDisableBackfaceCulling();
         }
-        self.model.draw(d, Fill::Solid);
+        self.model.draw(d, FillMode::Solid);
         // SAFETY: as above.
         #[allow(unsafe_code)]
         unsafe {
@@ -373,7 +480,7 @@ pub enum CarLook {
 ///
 /// ```text
 /// Outgoing  ONE_MINUS_SRC_ALPHA, ZERO   (1 − α)·old         darkens to black
-/// Incoming  SRC_ALPHA, SRC_ALPHA        α·(new + screen)    black at first, see-through halfway
+/// Incoming  SRC_ALPHA, SRC_ALPHA        α·(new + screen)    black at first, half blended halfway
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CrossFadePass {
@@ -384,13 +491,13 @@ pub enum CrossFadePass {
 }
 
 /// Fragment shader of ghosts: mode 6 combines `texel·α + grey` with the ghost's α, then blends with
-/// it. Car vertices carry `+0x2000` (16-bit light, object type 2), which the face routine's
+/// it. Car vertices carry `+8192` (16-bit light, object type 2), which the face routine's
 /// repeating bands ignore but mode 6 does not: dark light adds a flat 64 instead of darkening,
 /// bright light 64 + 8 per row of 1/32. So a ghost is pale.
 pub(crate) const GHOST_FS: &str = r"#version 330
 centroid in vec2 fragTexCoord;
 in vec4 fragColor;
-// The grey per corner, interpolated as Glide does (crate::track::TRACK_VS).
+// The grey per vertex, interpolated as Glide does (crate::track::TRACK_VS).
 in vec3 fragGrey;
 uniform sampler2D texture0;
 uniform vec4 colDiffuse;
@@ -408,87 +515,183 @@ void main() {
 }
 ";
 
-/// A [`VehicleScene`] uploaded to the GPU: one model per non-empty part, all sharing the
+/// How a car's parts are lit.
+#[derive(Clone, Copy, Debug)]
+pub enum PartLight<'c> {
+    /// By their vertex colours, as built: the viewers and the menus.
+    Baked,
+    /// By the light shader at every draw ([`GpuScene::set_light`]): these parts' vertices, in
+    /// their meshes' vertex order (`open_pod_mesh::build_lit_vertices`). The race.
+    Shader(&'c [(PartKind, Vec<LitVertex>)]),
+}
+
+/// Parts that share shader and depth state and move together, so one draw call takes them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MergeGroup {
+    /// The chassis pieces in every damage state; with the light shader, which turns them, the
+    /// wheels too.
+    Body,
+    /// A wheel lit as built.
+    Wheel(CarPart),
+    /// Both shadow halves, intact and damaged.
+    Shadow,
+    Lod(Detail),
+}
+
+impl MergeGroup {
+    fn of(kind: PartKind, light: PartLight<'_>) -> Self {
+        match (kind, light) {
+            (PartKind::Chassis { .. }, _) | (PartKind::Wheel(_), PartLight::Shader(_)) => {
+                Self::Body
+            }
+            (PartKind::Wheel(part), PartLight::Baked) => Self::Wheel(part),
+            (PartKind::Shadow { .. }, _) => Self::Shadow,
+            (PartKind::Lod(detail), _) => Self::Lod(detail),
+        }
+    }
+
+    fn pass(self) -> Pass {
+        match self {
+            Self::Shadow => Pass::Shadows,
+            Self::Body | Self::Wheel(_) | Self::Lod(_) => Pass::Faces,
+        }
+    }
+
+    /// The non-empty parts of `scene` by group, both in the scene's order.
+    fn split<'s>(scene: &'s VehicleScene, light: PartLight<'_>) -> Vec<(Self, Vec<&'s ScenePart>)> {
+        let mut groups: Vec<(Self, Vec<&'s ScenePart>)> = Vec::new();
+        for part in scene.parts.iter().filter(|p| !p.mesh.is_empty()) {
+            let group = Self::of(part.kind, light);
+            match groups.iter_mut().find(|(of, _)| *of == group) {
+                Some((_, parts)) => parts.push(part),
+                None => groups.push((group, vec![part])),
+            }
+        }
+        groups
+    }
+}
+
+/// The passes a car is drawn in: the shadows write no depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pass {
+    Shadows,
+    Faces,
+}
+
+/// The vertices of `part` as the light shader takes them, from `lit`; with their own colours if it
+/// has none, as the simplified models.
+fn lit_vertices(part: &ScenePart, lit: &[(PartKind, Vec<LitVertex>)]) -> Vec<LitVertex> {
+    let own = lit.iter().find(|(kind, _)| *kind == part.kind);
+    match own {
+        Some((_, vertices)) if vertices.len() == part.mesh.vertex_count() => vertices.clone(),
+        _ => {
+            if own.is_some() {
+                log::warn!("{:?}: its vertices do not match its mesh: baked", part.kind);
+            }
+            let fixed = |&color: &Rgba| LitVertex {
+                color,
+                fixed: 0,
+                light: VertexLighting::Fixed,
+            };
+            part.mesh.colors.iter().map(fixed).collect()
+        }
+    }
+}
+
+/// Open-Pod Nitro: an HD pack's pictures for a model, and how its relief map shows.
+#[derive(Clone, Copy, Debug)]
+pub struct HdModel<'t> {
+    /// Laid out as the model's atlas.
+    pub textures: &'t HdTextures,
+    /// How the relief map shows.
+    pub relief: ReliefLook,
+}
+
+/// A group's merged mesh on the GPU.
+struct MergedModel {
+    group: MergeGroup,
+    /// Its first part, which places the model.
+    kind: PartKind,
+    model: GpuModel,
+    submeshes: SubMeshes,
+}
+
+/// A [`VehicleScene`] uploaded to the GPU: one model per [`MergeGroup`], all sharing the
 /// atlas texture and shader.
 pub struct GpuScene {
-    parts: Vec<(PartKind, GpuModel)>,
+    models: Vec<MergedModel>,
+    /// With [`PartLight::Shader`], where its faces' shader takes the light.
+    lit: Option<LitLocations>,
     // raylib does not free material textures or shaders together with a model, so these
     // only have to outlive the draw calls; declaring them last drops them last anyway.
     atlas: GpuTexture,
     /// Open-Pod Nitro: an HD pack's normal map, which the faces' shader then reads.
     _normal: Option<GpuTexture>,
-    /// The faces' and the shadows'; the faces' takes the glow.
+    /// The faces' and the shadows'; the faces' takes the emissive colour.
     shaders: [Shader; 2],
 }
 
 impl GpuScene {
-    /// Uploads every part of `scene`, which was built for `profile`, lit as `look`.
+    /// Uploads every part of `scene`, which was built for `profile`, lit as `look` and `light`.
     pub fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         scene: &VehicleScene,
-        profile: RenderProfile,
-        look: CarLook,
+        looks: (RenderProfile, CarLook),
+        light: PartLight<'_>,
     ) -> Result<Self, RenderError> {
-        Self::upload_hd(
-            rl,
-            thread,
-            scene,
-            profile,
-            look,
-            None,
-            ReliefLook::default(),
-        )
+        Self::upload_hd(rl, thread, scene, looks, light, None)
     }
 
     /// As [`Self::upload`], Open-Pod Nitro: with `hd`, an HD pack's pictures for the scene's
     /// atlas, in place of the game's (same layout, so every UV holds); with its normal map the
-    /// faces shade by it as `relief` says, unless they are a ghost's.
+    /// faces shade by it, unless they are a ghost's.
+    // One line over the limit, kept beside upstream's sequence.
+    #[allow(clippy::too_many_lines)]
     pub fn upload_hd(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         scene: &VehicleScene,
-        profile: RenderProfile,
-        look: CarLook,
-        hd: Option<&HdTextures>,
-        relief: ReliefLook,
+        (profile, look): (RenderProfile, CarLook),
+        light: PartLight<'_>,
+        hd: Option<HdModel<'_>>,
     ) -> Result<Self, RenderError> {
         let atlas = match hd {
-            Some(hd) => GpuTexture::upload(rl, thread, &hd.color, hd_filtering(profile))?,
+            Some(hd) => GpuTexture::upload(rl, thread, &hd.textures.color, hd_filtering(profile))?,
             None => GpuTexture::upload(rl, thread, scene.atlas.image(), filtering(profile))?,
         };
-        let normal = match (hd.and_then(|hd| hd.relief.as_ref()), look) {
-            (Some(normal), CarLook::Solid) => Some(GpuTexture::upload(
-                rl,
-                thread,
-                normal,
-                hd_filtering(profile),
-            )?),
-            _ => None,
+        let relief = hd.and_then(|hd| Some((hd.textures.relief.as_ref()?, hd.relief)));
+        let relief = relief.filter(|_| look == CarLook::Solid);
+        let normal = match relief {
+            Some((map, _)) => Some(GpuTexture::upload(rl, thread, map, hd_filtering(profile))?),
+            None => None,
         };
         let glide = i32::from(profile == RenderProfile::Glide);
 
-        let mut faces = match (look, &normal) {
-            (CarLook::Solid, Some(_)) => {
-                let (vs, fs) = track_relief_shaders();
+        let vertex_shader = match light {
+            PartLight::Baked => TRACK_VS,
+            PartLight::Shader(_) => LIT_VS,
+        };
+        let mut faces = match (look, relief) {
+            (CarLook::Solid, Some((_, relief))) => {
+                let (vs, fs) = relief_shaders(vertex_shader);
                 let mut shader = rl.load_shader_from_memory(thread, Some(&vs), Some(&fs));
                 // The detail grain is the track's: a car's paint has none.
-                set_relief_look(
-                    &mut shader,
-                    ReliefLook {
-                        detail: 0.0,
-                        ..relief
-                    },
-                );
+                let relief = ReliefLook {
+                    detail: 0.0,
+                    ..relief
+                };
+                set_relief_look(&mut shader, relief);
                 shader
             }
             (CarLook::Solid, None) => {
-                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(TRACK_FS))
+                rl.load_shader_from_memory(thread, Some(vertex_shader), Some(TRACK_FS))
             }
             (CarLook::Ghost, _) => {
-                rl.load_shader_from_memory(thread, Some(TRACK_VS), Some(GHOST_FS))
+                rl.load_shader_from_memory(thread, Some(vertex_shader), Some(GHOST_FS))
             }
         };
+        let lit = matches!(light, PartLight::Shader(_)).then(|| LitLocations::of(&faces));
         let loc = faces.get_shader_location("glide");
         faces.set_shader_value(loc, glide);
         let loc = faces.get_shader_location("gameView");
@@ -498,64 +701,122 @@ impl GpuScene {
         let loc = shadows.get_shader_location("glide");
         shadows.set_shader_value(loc, glide);
 
-        let mut parts = Vec::with_capacity(scene.parts.len());
-        for part in scene.parts.iter().filter(|p| !p.mesh.is_empty()) {
-            let mut model = GpuModel::upload(rl, thread, &part.mesh, part.transform)?;
-            let shader = match part.kind {
-                PartKind::Shadow { .. } => &shadows,
+        let mut models = Vec::new();
+        for (group, parts) in MergeGroup::split(scene, light) {
+            let (mesh, submeshes) = SubMeshes::merge(&parts);
+            let transform = parts[0].transform;
+            let mut model = match light {
+                PartLight::Shader(lit) if group != MergeGroup::Shadow => {
+                    let vertices: Vec<(LitVertex, Mount)> = (parts.iter())
+                        .flat_map(|part| {
+                            let mount = Mount::of(part.kind);
+                            (lit_vertices(part, lit).into_iter()).map(move |v| (v, mount))
+                        })
+                        .collect();
+                    GpuModel::upload_mounted(rl, thread, &mesh, &vertices, transform)?
+                }
+                _ => GpuModel::upload(rl, thread, &mesh, transform)?,
+            };
+            let shader = match group {
+                MergeGroup::Shadow => &shadows,
                 _ => &faces,
             };
             model.set_material(&atlas, shader);
-            if let (Some(normal), false) = (&normal, matches!(part.kind, PartKind::Shadow { .. })) {
+            if let Some(normal) = normal.as_ref().filter(|_| group != MergeGroup::Shadow) {
                 model.set_normal_map(normal);
             }
-            parts.push((part.kind, model));
+            models.push(MergedModel {
+                group,
+                kind: parts[0].kind,
+                model,
+                submeshes,
+            });
         }
-        log::debug!("uploaded {} parts", parts.len());
+        log::debug!("uploaded {} models", models.len());
         Ok(Self {
-            parts,
+            models,
+            lit,
             atlas,
             _normal: normal,
             shaders: [faces, shadows],
         })
     }
 
-    /// Draws the parts selected by `options`: the shadows first and without depth writes, as
-    /// PODX3DFX does, so what they overlap blends and the car covers them.
-    pub fn draw(&self, d: &mut impl RaylibDraw3D, options: &SceneOptions, fill: Fill) {
-        let is_shadow = |kind: PartKind| matches!(kind, PartKind::Shadow { .. });
-        let shown = |shadow: bool| {
-            self.parts
-                .iter()
-                .filter(move |(kind, _)| is_shadow(*kind) == shadow)
-                .filter(|(kind, _)| options.shows(*kind))
-                .map(|(_, model)| model)
-        };
+    /// Shows the parts `options` selects, for the next draws.
+    fn select(&mut self, options: &SceneOptions) {
+        for merged in &mut self.models {
+            if let Some(indices) = merged.submeshes.select(|kind| options.shows(kind)) {
+                merged.model.set_indices(&indices);
+            }
+        }
+    }
+
+    /// The models of `pass` with a part shown that `culling` keeps.
+    fn visible(&self, pass: Pass, culling: Culling<'_>) -> impl Iterator<Item = &GpuModel> {
+        (self.models.iter())
+            .filter(move |merged| merged.group.pass() == pass)
+            .filter(move |merged| merged.submeshes.visible(culling))
+            .map(|merged| &merged.model)
+    }
+
+    /// Draws the parts selected by `options` that `culling` keeps: the shadows first and without depth
+    /// writes, as PODX3DFX does, so what they overlap blends and the car covers them.
+    pub fn draw(
+        &mut self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        fill: FillMode,
+        culling: Culling<'_>,
+    ) {
+        self.select(options);
 
         set_depth_writes(Switch::Off);
-        for model in shown(true) {
+        for model in self.visible(Pass::Shadows, culling) {
             model.draw(d, fill);
         }
         set_depth_writes(Switch::On);
 
-        for model in shown(false) {
+        for model in self.visible(Pass::Faces, culling) {
             model.draw(d, fill);
         }
     }
 
+    /// Draws the car placed by a reflection: its faces, no shadow. A reflection reverses their
+    /// winding, so the front faces are culled. Only the parts `culling` keeps.
+    pub fn draw_reflected(
+        &mut self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        culling: Culling<'_>,
+    ) {
+        use raylib::ffi::rlCullMode::{RL_CULL_FACE_BACK, RL_CULL_FACE_FRONT};
+        self.select(options);
+        set_culled_faces(RL_CULL_FACE_FRONT);
+        for model in self.visible(Pass::Faces, culling) {
+            model.draw(d, FillMode::Solid);
+        }
+        set_culled_faces(RL_CULL_FACE_BACK);
+    }
+
     /// Draws a ghost: its faces blended by `opacity` (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), no shadow.
-    pub fn draw_ghost(&self, d: &mut impl RaylibDraw3D, options: &SceneOptions, opacity: u8) {
-        for (kind, model) in &self.parts {
-            if !matches!(kind, PartKind::Shadow { .. }) && options.shows(*kind) {
-                model.draw_faded(d, opacity);
-            }
+    /// Only the parts `culling` keeps.
+    pub fn draw_ghost(
+        &mut self,
+        d: &mut impl RaylibDraw3D,
+        options: &SceneOptions,
+        opacity: u8,
+        culling: Culling<'_>,
+    ) {
+        self.select(options);
+        for model in self.visible(Pass::Faces, culling) {
+            model.draw_blended(d, opacity);
         }
     }
 
     /// Draws one side of the car menu's cross-fade: its faces, without a depth test, blended by
     /// `alpha` as `pass` says. No shadow.
     pub fn draw_cross_fade(
-        &self,
+        &mut self,
         d: &mut impl RaylibDraw3D,
         options: &SceneOptions,
         pass: CrossFadePass,
@@ -567,6 +828,7 @@ impl GpuScene {
             CrossFadePass::Incoming => (RL_SRC_ALPHA, RL_SRC_ALPHA),
         };
 
+        self.select(options);
         // SAFETY: these only change GL state; the window exists while a scene is being drawn.
         #[allow(unsafe_code)]
         unsafe {
@@ -575,10 +837,8 @@ impl GpuScene {
             raylib::ffi::rlSetBlendFactors(source as i32, destination as i32, RL_FUNC_ADD as i32);
             raylib::ffi::rlSetBlendMode(raylib::ffi::rlBlendMode::RL_BLEND_CUSTOM as i32);
         }
-        for (kind, model) in &self.parts {
-            if !matches!(kind, PartKind::Shadow { .. }) && options.shows(*kind) {
-                model.draw_faded(d, alpha);
-            }
+        for model in self.visible(Pass::Faces, Culling::Off) {
+            model.draw_blended(d, alpha);
         }
         // SAFETY: as above.
         #[allow(unsafe_code)]
@@ -589,38 +849,79 @@ impl GpuScene {
         }
     }
 
-    /// Moves the parts: `place` gives each one's transform.
+    /// Moves the parts: `place` gives each one's transform, the same for all chassis pieces and
+    /// for all shadows. With [`PartLight::Shader`], [`Self::set_wheels`] moves the wheels.
     pub fn place(&mut self, place: impl Fn(PartKind) -> Mat4) {
-        for (kind, model) in &mut self.parts {
-            model.set_transform(place(*kind));
+        for merged in &mut self.models {
+            merged.model.set_transform(place(merged.kind));
+            merged.submeshes.place(&place);
+        }
+    }
+
+    /// The wheels' transforms within the body, in the order of [`CarPart::WHEELS`], for the next
+    /// draws; only with [`PartLight::Shader`].
+    pub fn set_wheels(&mut self, wheels: &[Mat4; WHEELS]) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_wheels(faces, wheels);
         }
     }
 
     /// The colour the faces add, 0 to 1 per channel: a 3dfx car flashing in a repair zone
-    /// (`open_pod_mesh::light::repair_glow`).
-    pub fn set_glow(&mut self, glow: [f32; 3]) {
+    /// (`open_pod_mesh::light::repair_emissive`).
+    pub fn set_emissive(&mut self, emissive: [f32; 3]) {
         let [faces, _] = &mut self.shaders;
-        let loc = faces.get_shader_location("glow");
-        faces.set_shader_value(loc, Vector3::new(glow[0], glow[1], glow[2]));
+        let loc = faces.get_shader_location("emissive");
+        faces.set_shader_value(loc, Vector3::new(emissive[0], emissive[1], emissive[2]));
     }
 
-    /// Replaces the vertex colours of a part, which hold its light.
-    pub fn recolor(&mut self, kind: PartKind, colors: &[Rgba]) {
-        if let Some((_, model)) = self.parts.iter_mut().find(|(part, _)| *part == kind) {
-            model.set_colors(colors);
+    /// The car's light for its next draws; only with [`PartLight::Shader`].
+    pub fn set_light(&mut self, light: &CarLight<'_>) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_car(faces, light);
+        }
+    }
+
+    /// Open-Pod Nitro: the placed lights that shine on the car for its next draws, at most
+    /// `MAX_PLACED_LAMPS`; only with [`PartLight::Shader`].
+    pub fn set_placed_lamps(&mut self, lamps: &[PlacedLamp]) {
+        let [faces, _] = &mut self.shaders;
+        if self.lit.is_some() {
+            VertexPlacedLocations::of(faces).set(faces, lamps);
+        }
+    }
+
+    /// How the car takes the view for its next draws; only with [`PartLight::Shader`].
+    pub fn set_view(&mut self, view: SpecularView) {
+        let [faces, _] = &mut self.shaders;
+        if let Some(lit) = &self.lit {
+            lit.set_view(faces, view);
         }
     }
 
     /// Replaces the texture coordinates of a part: `DURAL`'s chrome.
     pub fn set_uvs(&mut self, kind: PartKind, uvs: &[Vec2]) {
-        if let Some((_, model)) = self.parts.iter_mut().find(|(part, _)| *part == kind) {
-            model.set_uvs(uvs);
+        for merged in &mut self.models {
+            if let Some(first) = merged.submeshes.first_vertex(kind) {
+                merged.model.set_uvs(first, uvs);
+            }
         }
     }
 
     /// The shared atlas texture.
     pub fn atlas(&self) -> &GpuTexture {
         &self.atlas
+    }
+}
+
+/// Culls the front or the back faces, after drawing what is queued.
+fn set_culled_faces(mode: raylib::ffi::rlCullMode) {
+    // SAFETY: these only change GL state; the window exists while a scene is being drawn.
+    #[allow(unsafe_code)]
+    unsafe {
+        raylib::ffi::rlDrawRenderBatchActive();
+        raylib::ffi::rlSetCullFace(mode as i32);
     }
 }
 

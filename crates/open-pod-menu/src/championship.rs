@@ -22,65 +22,40 @@ use open_pod_math::Fixed;
 use serde::{Deserialize, Serialize};
 
 use crate::choice::{Carry, ChampionshipRace, Grid, Outcome, Showing};
-use crate::front_end::{FrontEnd, TOP_MENU};
-use crate::handlers::{CARS, DISABLED, Flow, HIDDEN, SELECTABLE, TRACKS};
+use crate::front_end::FrontEnd;
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
 use crate::results::{Finish, ResultRow};
 use crate::teams::Team;
 use crate::time_attack::GameMode;
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{MenuFrame, SpriteDraw};
 use open_pod_math::Rand;
 
-/// The menus: load or start, the first race's track, the next race's, the standings.
-pub(crate) const START: i32 = 40;
-pub(crate) const NEXT_TRACK: i32 = 20;
-pub(crate) const FIRST_TRACK: i32 = 21;
-pub(crate) const STANDINGS: i32 = 60;
-
-const CHOIX_MODE_COURSE_CHAMPIONNAT_SIMPLE: u16 = 19;
-const CHOIX_MODE_COURSE_CHAMPIONNAT_CUSTOM: u16 = 20;
-const CHOIX_MODE_COURSE_CHAMPIONNAT_RANDOM: u16 = 21;
-const CHOIX_MODE_COURSE_RANDOMCARS: u16 = 157;
-const CHOIX_MODE_COURSE_RANDOMTRACK: u16 = 158;
-const PASSER_AU_MENU_17: u16 = 245;
-const VISUCIRCUIT_OK: u16 = 169;
-const FCCHAMP_RESTART: u16 = 163;
-const FCCHAMP_SHOW_PILOTSRANKINGS: u16 = 164;
-const FCCHAMP_SHOW_PILOTSGENERAL: u16 = 165;
-const FCCHAMP_SHOW_TEAMSRANKINGS: u16 = 166;
-const FCCHAMP_SHOW_TEAMSGENERAL: u16 = 167;
-const FCCHAMP_OK: u16 = 168;
-const INIT_MENU_FCCHAMP: u16 = 170;
-const FCCHAMP_CONTINUE: u16 = 171;
-const FCCHAMP_QUITMAINMENU: u16 = 172;
-const FCCHAMP_INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT: u16 = 173;
-const PASSER_AU_MENU_24: u16 = 246;
-const FAIT_INIT_NEW_CHAMP: u16 = 249;
-const FCCHAMP_BACK2MAIN: u16 = 250;
-const GOTO_CIRCUIT_VERT: u16 = 254;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 21] = [
-    CHOIX_MODE_COURSE_CHAMPIONNAT_SIMPLE,
-    CHOIX_MODE_COURSE_CHAMPIONNAT_CUSTOM,
-    CHOIX_MODE_COURSE_CHAMPIONNAT_RANDOM,
-    CHOIX_MODE_COURSE_RANDOMCARS,
-    CHOIX_MODE_COURSE_RANDOMTRACK,
-    PASSER_AU_MENU_17,
-    VISUCIRCUIT_OK,
-    FCCHAMP_RESTART,
-    FCCHAMP_SHOW_PILOTSRANKINGS,
-    FCCHAMP_SHOW_PILOTSGENERAL,
-    FCCHAMP_SHOW_TEAMSRANKINGS,
-    FCCHAMP_SHOW_TEAMSGENERAL,
-    FCCHAMP_OK,
-    INIT_MENU_FCCHAMP,
-    FCCHAMP_CONTINUE,
-    FCCHAMP_QUITMAINMENU,
-    FCCHAMP_INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT,
-    PASSER_AU_MENU_24,
-    FAIT_INIT_NEW_CHAMP,
-    FCCHAMP_BACK2MAIN,
-    GOTO_CIRCUIT_VERT,
+pub(crate) const FUNCTIONS: [Function; 21] = [
+    Function::ChampionshipSimple,
+    Function::ChampionshipCustom,
+    Function::ChampionshipRandom,
+    Function::ChampionshipRandomCars,
+    Function::ChampionshipRandomTracks,
+    Function::NewChampionshipTracks,
+    Function::TrackPreviewOk,
+    Function::ChampionshipRestart,
+    Function::ShowDriversRace,
+    Function::ShowDriversOverall,
+    Function::ShowTeamsRace,
+    Function::ShowTeamsOverall,
+    Function::StandingsOk,
+    Function::InitStandings,
+    Function::StandingsContinue,
+    Function::StandingsQuitToMainMenu,
+    Function::StandingsTrackPreview,
+    Function::NewChampionshipCars,
+    Function::NewChampionship,
+    Function::StandingsBackToMain,
+    Function::ChampionshipTrackPreview,
 ];
 
 /// A simple championship's most races.
@@ -112,9 +87,9 @@ mod standings {
     pub(super) const QUESTION: usize = 12;
     pub(super) const YES: usize = 13;
     pub(super) const NO: usize = 14;
-    /// The panel's pictures, shown on page 0.
+    /// The panel's images, shown on page 0.
     pub(super) const PANEL: [usize; 3] = [0, 6, 8];
-    /// Pictures 22 and 23, always hidden.
+    /// Images 22 and 23, always hidden.
     pub(super) const UNUSED: [usize; 2] = [16, 17];
     pub(super) const COUNT: usize = 18;
 }
@@ -151,16 +126,16 @@ pub(crate) enum Page {
 /// The kinds of championship: who lists the tracks, who picks the car.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ChampionshipKind {
-    /// Every listed track (`0x0A`).
+    /// Every listed track.
     #[default]
     Simple,
-    /// The player lists up to 16 (`0x8A`).
+    /// The player lists up to 16.
     Custom,
-    /// Four random tracks, a random car (`0x180A`).
+    /// Four random tracks, a random car.
     Random,
-    /// The player lists four; a random car (`0x100A`).
+    /// The player lists four; a random car.
     RandomCars,
-    /// Four random tracks (`0x80A`).
+    /// Four random tracks.
     RandomTracks,
 }
 
@@ -176,11 +151,11 @@ impl ChampionshipKind {
     /// The game mode word.
     pub(crate) fn mode(self) -> u32 {
         match self {
-            Self::Simple => 0x0A,
-            Self::Custom => 0x8A,
-            Self::Random => 0x180A,
-            Self::RandomCars => 0x100A,
-            Self::RandomTracks => 0x80A,
+            Self::Simple => 10,
+            Self::Custom => 138,
+            Self::Random => 6154,
+            Self::RandomCars => 4106,
+            Self::RandomTracks => 2058,
         }
     }
 
@@ -199,7 +174,7 @@ impl ChampionshipKind {
         }
     }
 
-    /// The game draws the player's car (`0x1000`).
+    /// The game draws the player's car.
     pub(crate) fn random_car(self) -> bool {
         matches!(self, Self::Random | Self::RandomCars)
     }
@@ -433,59 +408,59 @@ impl Championship {
 }
 
 impl FrontEnd {
-    pub(crate) fn run_championship(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_championship(&mut self, function: Function) -> Option<Flow> {
         if self.choose_championship(function) {
             return Some(Flow::Continue);
         }
         match function {
             // New: the championship reset, on to the cars or, custom, to the track menu.
-            FAIT_INIT_NEW_CHAMP | PASSER_AU_MENU_24 => {
+            Function::NewChampionship | Function::NewChampionshipCars => {
                 self.championship.restart();
                 self.first_turn();
-                self.menu_mut(CARS).previous = START;
-                self.enter(CARS);
+                self.menu_mut(MenuId::Cars).previous = MenuId::ChampionshipStart.id();
+                self.enter(MenuId::Cars);
                 return Some(Flow::Handled);
             }
-            PASSER_AU_MENU_17 => {
+            Function::NewChampionshipTracks => {
                 self.championship.restart();
                 self.first_turn();
-                self.menu_mut(TRACKS).previous = START;
-                self.menu_mut(CARS).previous = TRACKS;
-                self.enter(TRACKS);
+                self.menu_mut(MenuId::Tracks).previous = MenuId::ChampionshipStart.id();
+                self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
+                self.enter(MenuId::Tracks);
                 return Some(Flow::Handled);
             }
-            GOTO_CIRCUIT_VERT | FCCHAMP_INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT => {
+            Function::ChampionshipTrackPreview | Function::StandingsTrackPreview => {
                 self.init_preview();
                 return Some(Flow::Continue);
             }
-            VISUCIRCUIT_OK => return Some(Flow::Outcome(self.see_track())),
-            INIT_MENU_FCCHAMP => {
+            Function::TrackPreviewOk => return Some(Flow::Outcome(self.see_track())),
+            Function::InitStandings => {
                 self.show_page(Page::Buttons);
                 self.show_timer();
                 return Some(Flow::Continue);
             }
             // The race taken back and run again, from its start's damage.
-            FCCHAMP_RESTART => {
+            Function::ChampionshipRestart => {
                 self.championship.take_back();
                 self.championship.carry = self.championship.carry(Carry::RaceStart);
                 self.championship.grid = Grid::Again;
                 return Some(Flow::Outcome(Outcome::Race(Box::new(self.race_choice()))));
             }
-            FCCHAMP_SHOW_PILOTSRANKINGS => self.show_page(Page::ThisRace),
-            FCCHAMP_SHOW_PILOTSGENERAL => self.show_page(Page::Overall),
-            FCCHAMP_SHOW_TEAMSRANKINGS => self.show_page(Page::TeamsThisRace),
-            FCCHAMP_SHOW_TEAMSGENERAL => self.show_page(Page::TeamsOverall),
-            FCCHAMP_OK => {
+            Function::ShowDriversRace => self.show_page(Page::ThisRace),
+            Function::ShowDriversOverall => self.show_page(Page::Overall),
+            Function::ShowTeamsRace => self.show_page(Page::TeamsThisRace),
+            Function::ShowTeamsOverall => self.show_page(Page::TeamsOverall),
+            Function::StandingsOk => {
                 self.show_page(Page::Buttons);
                 self.focus_on(standings::CONTINUE);
             }
-            FCCHAMP_CONTINUE => return Some(self.next_race()),
-            FCCHAMP_QUITMAINMENU => {
+            Function::StandingsContinue => return Some(self.next_race()),
+            Function::StandingsQuitToMainMenu => {
                 self.show_page(Page::Quit);
                 self.focus_on(standings::NO);
             }
             // Yes: the main menu, no outro; out of the session.
-            FCCHAMP_BACK2MAIN => {
+            Function::StandingsBackToMain => {
                 if self.focus == standings::YES {
                     self.leave_championship();
                     self.quit_session();
@@ -501,28 +476,28 @@ impl FrontEnd {
 
     /// The race mode's championships; their buttons then open menu 40, the cars or the tracks.
     /// False for other functions.
-    fn choose_championship(&mut self, function: u16) -> bool {
+    fn choose_championship(&mut self, function: Function) -> bool {
         match function {
-            CHOIX_MODE_COURSE_CHAMPIONNAT_SIMPLE => {
+            Function::ChampionshipSimple => {
                 let tracks = (0..self.catalog.tracks.len().min(MOST_RACES))
                     .map(ChampionshipTrack::forward)
                     .collect();
                 self.start_championship(ChampionshipKind::Simple, tracks);
                 self.poly[NEW_VARIABLE] = NEW_TO_CARS;
-                self.menu_mut(CARS).previous = START;
+                self.menu_mut(MenuId::Cars).previous = MenuId::ChampionshipStart.id();
             }
-            CHOIX_MODE_COURSE_CHAMPIONNAT_CUSTOM => {
+            Function::ChampionshipCustom => {
                 self.start_championship(ChampionshipKind::Custom, Vec::new());
                 self.poly[NEW_VARIABLE] = NEW_TO_TRACKS;
-                self.menu_mut(CARS).previous = TRACKS;
-                self.menu_mut(TRACKS).previous = START;
+                self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
+                self.menu_mut(MenuId::Tracks).previous = MenuId::ChampionshipStart.id();
             }
-            CHOIX_MODE_COURSE_RANDOMCARS => {
+            Function::ChampionshipRandomCars => {
                 self.start_championship(ChampionshipKind::RandomCars, Vec::new());
-                self.menu_mut(CARS).previous = TRACKS;
+                self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
             }
-            CHOIX_MODE_COURSE_CHAMPIONNAT_RANDOM | CHOIX_MODE_COURSE_RANDOMTRACK => {
-                let kind = if function == CHOIX_MODE_COURSE_RANDOMTRACK {
+            Function::ChampionshipRandom | Function::ChampionshipRandomTracks => {
+                let kind = if function == Function::ChampionshipRandomTracks {
                     ChampionshipKind::RandomTracks
                 } else {
                     ChampionshipKind::Random
@@ -570,15 +545,15 @@ impl FrontEnd {
     /// not traced, as its init and drawing leave it)*.
     fn init_preview(&mut self) {
         self.split_setup = crate::handlers::SplitSetup::Closed;
-        self.set_state(preview::FRAME, DISABLED);
+        self.set_state(preview::FRAME, OptionState::Disabled);
         let setup = if self.championship.kind.random_car() {
-            DISABLED
+            OptionState::Disabled
         } else {
-            SELECTABLE
+            OptionState::Selectable
         };
         self.set_state(preview::SETUP, setup);
-        if self.menu_id() == NEXT_TRACK {
-            self.set_state(preview::VALUE, HIDDEN);
+        if self.menu_id() == MenuId::NextTrack {
+            self.set_state(preview::VALUE, OptionState::Hidden);
         }
         // In a session the box is the timer's.
         self.show_timer();
@@ -616,7 +591,7 @@ impl FrontEnd {
         if self.networked() {
             self.mode = GameMode::SingleRace;
             self.race_over();
-            self.enter(crate::lobby::LOBBY);
+            self.enter(MenuId::Lobby);
             return;
         }
         let championship = &self.championship;
@@ -649,7 +624,7 @@ impl FrontEnd {
     /// Back to the main menu, out of the championship.
     fn leave_championship(&mut self) {
         self.mode = GameMode::SingleRace;
-        self.enter(TOP_MENU);
+        self.enter(MenuId::Main);
     }
 
     /// The race now: its track and the damage it starts with.
@@ -676,11 +651,11 @@ impl FrontEnd {
 
     /// The menu a championship race starts from, which the pause menu's quit goes back to:
     /// the first track's, or the next's.
-    pub(crate) fn championship_preview(&self) -> i32 {
+    pub(crate) fn championship_preview(&self) -> MenuId {
         if self.championship.done == 0 {
-            FIRST_TRACK
+            MenuId::FirstTrack
         } else {
-            NEXT_TRACK
+            MenuId::NextTrack
         }
     }
 
@@ -690,7 +665,7 @@ impl FrontEnd {
             let rows = results.rows.clone();
             self.championship.enter(&rows);
         }
-        self.enter(STANDINGS);
+        self.enter(MenuId::Standings);
         self.focus_on(standings::CONTINUE);
     }
 
@@ -701,55 +676,55 @@ impl FrontEnd {
             THIS_RACE, UNUSED, YES,
         };
         self.championship.page = page;
-        let mut states = [HIDDEN; COUNT];
+        let mut states = [OptionState::Hidden; COUNT];
         match page {
             Page::Buttons => {
                 for option in PANEL {
-                    states[option] = DISABLED;
+                    states[option] = OptionState::Disabled;
                 }
                 for option in [RESTART, THIS_RACE, OVERALL, CONTINUE, QUIT] {
-                    states[option] = SELECTABLE;
+                    states[option] = OptionState::Selectable;
                 }
                 let teams = if self.championship.team_of.is_empty() {
-                    DISABLED
+                    OptionState::Disabled
                 } else {
-                    SELECTABLE
+                    OptionState::Selectable
                 };
                 for option in TEAMS {
                     states[option] = teams;
                 }
                 states[SAVE] = if self.may_save_championship() {
-                    SELECTABLE
+                    OptionState::Selectable
                 } else {
-                    DISABLED
+                    OptionState::Disabled
                 };
                 // A session neither restarts nor saves.
                 if self.networked() {
-                    states[RESTART] = DISABLED;
-                    states[SAVE] = DISABLED;
+                    states[RESTART] = OptionState::Disabled;
+                    states[SAVE] = OptionState::Disabled;
                 }
                 // The champion stays: player 1 leading, or in split screen player 2 second, as the
                 // original tests the next place. In a session player 1 is this machine's first.
                 let overall = &self.championship.overall;
                 let first = self.championship.mine.first().copied();
                 let leads = overall.first().copied() == first
-                    || (self.views == open_pod_physics::Views::Split
+                    || (self.views == open_pod_options::Views::Split
                         && overall.get(1) == self.championship.mine.get(1));
                 if self.championship.last_race() && leads {
-                    states[QUIT] = DISABLED;
+                    states[QUIT] = OptionState::Disabled;
                 }
             }
             Page::ThisRace | Page::Overall | Page::TeamsThisRace | Page::TeamsOverall => {
-                states[OK] = SELECTABLE;
+                states[OK] = OptionState::Selectable;
             }
             Page::Quit => {
-                states[QUESTION] = DISABLED;
-                states[YES] = SELECTABLE;
-                states[NO] = SELECTABLE;
+                states[QUESTION] = OptionState::Disabled;
+                states[YES] = OptionState::Selectable;
+                states[NO] = OptionState::Selectable;
             }
         }
         for option in UNUSED {
-            states[option] = HIDDEN;
+            states[option] = OptionState::Hidden;
         }
         for (option, state) in states.into_iter().enumerate() {
             self.set_state(option, state);
@@ -764,9 +739,9 @@ impl FrontEnd {
         }
     }
 
-    /// What menus 20, 21 and 60 draw over their pictures: the track's preview and the tracks'
+    /// What menus 20, 21 and 60 draw over their images: the track's preview and the tracks'
     /// names; the standings' pages.
-    pub(crate) fn championship_extras(&self, menu: i32, frame: &mut MenuFrame) {
+    pub(crate) fn championship_extras(&self, menu: MenuId, frame: &mut MenuFrame) {
         if self.mode != GameMode::Championship {
             return;
         }
@@ -780,7 +755,7 @@ impl FrontEnd {
             }
         };
         match menu {
-            NEXT_TRACK | FIRST_TRACK => {
+            MenuId::NextTrack | MenuId::FirstTrack => {
                 frame.sprites.push(self.championship_preview_sprite(menu));
                 let done: Vec<String> = championship.tracks[..championship.done]
                     .iter()
@@ -791,7 +766,7 @@ impl FrontEnd {
                     .texts
                     .extend(crate::championship_pages::track_names(&done, &next));
             }
-            STANDINGS => {
+            MenuId::Standings => {
                 let page = match (championship.page, &self.results) {
                     (Page::ThisRace, Some(results)) => {
                         let track = name(&championship.tracks[championship.done]);
@@ -836,14 +811,14 @@ impl FrontEnd {
 
     /// The preview of the race's track in menus 20 and 21, centred in its frame, flipped when
     /// mirrored.
-    fn championship_preview_sprite(&self, menu: i32) -> SpriteDraw {
+    fn championship_preview_sprite(&self, menu: MenuId) -> SpriteDraw {
         let (ChampionshipTrack { track, direction }, _) = self.championship_race();
         let frame = &self.menus[self.by_id[&menu]].options[preview::FRAME].frame;
         let (w, h) = preview::SIZE;
         SpriteDraw {
             id: crate::handlers::track_preview(track),
-            x: frame.left + ((frame.right - frame.left - w) >> 1),
-            y: frame.top + ((frame.bottom - frame.top - h) >> 1),
+            x: frame.left + (frame.right - frame.left - w).div_euclid(2),
+            y: frame.top + (frame.bottom - frame.top - h).div_euclid(2),
             mirror: match direction {
                 TrackDirection::Forward => open_pod_frame::SpriteMirror::None,
                 TrackDirection::Mirrored => open_pod_frame::SpriteMirror::Horizontal,
@@ -857,6 +832,7 @@ impl FrontEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handlers::cars;
 
     /// The player's racer.
     const PLAYER: usize = 0;
@@ -894,30 +870,27 @@ mod tests {
         assert_eq!(score(&[row(0, Finish::Running)])[0].time, Fixed::ZERO);
     }
 
-    /// The random championship (`0x180A`) and random tracks (`0x80A`): four random tracks,
+    /// The random championship and random tracks: four random tracks,
     /// straight to the cars, mirrored only where they can be; random tracks keep the car
     /// choice and carry the damage; neither saves.
     #[test]
     fn random_championships_race_four_random_tracks() {
-        use crate::handlers::CARS;
         use crate::navigation::tests::{click, front_end};
         const RANDOM: usize = 3;
         const RANDOM_TRACKS: usize = 5;
-        const CAR_GO: usize = 0;
-        const CAR_NEXT: usize = 4;
         const TRACK_OK: usize = 0;
         let Some(mut fe) = front_end() else {
             return;
         };
         for (button, choosing, carry) in [
-            (RANDOM, DISABLED, Carry::Fresh),
-            (RANDOM_TRACKS, SELECTABLE, Carry::LastRace),
+            (RANDOM, OptionState::Disabled, Carry::Fresh),
+            (RANDOM_TRACKS, OptionState::Selectable, Carry::LastRace),
         ] {
             click(&mut fe, 0);
             click(&mut fe, button);
-            assert_eq!(fe.menu_id(), CARS);
-            assert_eq!(fe.option(CAR_NEXT).state, choosing);
-            click(&mut fe, CAR_GO);
+            assert_eq!(fe.menu_id(), MenuId::Cars);
+            assert_eq!(fe.option(cars::NEXT).state, choosing);
+            click(&mut fe, cars::GO);
             for race in 0..RANDOM_RACES {
                 if race > 0 {
                     click(&mut fe, standings::CONTINUE);
@@ -936,10 +909,10 @@ mod tests {
                     assert_eq!(choice.championship.map(|c| c.carry), Some(carry));
                 }
                 crate::track_list::tests::finish(&mut fe);
-                assert_eq!(fe.option(standings::SAVE).state, DISABLED);
+                assert_eq!(fe.option(standings::SAVE).state, OptionState::Disabled);
             }
             click(&mut fe, standings::CONTINUE);
-            assert_eq!(fe.menu_id(), TOP_MENU);
+            assert_eq!(fe.menu_id(), MenuId::Main);
         }
     }
 
@@ -969,7 +942,7 @@ mod tests {
             assert_eq!(fe.take_showing(), None);
             fe.next_race();
             assert_eq!(fe.take_showing(), showing, "{kind:?} won by {winner}");
-            assert_eq!(fe.menu_id(), TOP_MENU);
+            assert_eq!(fe.menu_id(), MenuId::Main);
         }
     }
 
@@ -979,7 +952,7 @@ mod tests {
     fn a_won_championship_opens_the_mirrored_tracks() {
         use crate::MirrorUnlocks;
         use crate::navigation::tests::front_end;
-        use open_pod_physics::Difficulty;
+        use open_pod_options::Difficulty;
         let Some(mut fe) = front_end() else {
             return;
         };
@@ -1020,12 +993,12 @@ mod tests {
             vec![ChampionshipTrack::forward(0); 2],
         );
         fe.mode = GameMode::Championship;
-        fe.enter(STANDINGS);
-        assert_eq!(fe.option(SAVE_OPTION).state, DISABLED);
+        fe.enter(MenuId::Standings);
+        assert_eq!(fe.option(SAVE_OPTION).state, OptionState::Disabled);
 
         let keys: Vec<EditKey> = "DFMSAVE".chars().map(EditKey::Char).collect();
         fe.type_codes(&keys);
-        assert_eq!(fe.option(SAVE_OPTION).state, SELECTABLE);
+        assert_eq!(fe.option(SAVE_OPTION).state, OptionState::Selectable);
     }
 
     /// Quit, Yes: the main menu, no outro (loop mode 6).
@@ -1034,7 +1007,6 @@ mod tests {
         use crate::navigation::tests::{click, front_end};
         const CHAMPIONSHIP: usize = 1;
         const NEW: usize = 16;
-        const CAR_GO: usize = 0;
         const TRACK_OK: usize = 0;
         let Some(mut fe) = front_end() else {
             return;
@@ -1042,13 +1014,13 @@ mod tests {
         click(&mut fe, 0);
         click(&mut fe, CHAMPIONSHIP);
         click(&mut fe, NEW);
-        click(&mut fe, CAR_GO);
+        click(&mut fe, cars::GO);
         click(&mut fe, TRACK_OK);
         crate::track_list::tests::finish(&mut fe);
 
         click(&mut fe, standings::QUIT);
         click(&mut fe, standings::YES);
-        assert_eq!(fe.menu_id(), TOP_MENU);
+        assert_eq!(fe.menu_id(), MenuId::Main);
         assert_eq!(fe.take_showing(), None);
     }
 
@@ -1073,7 +1045,7 @@ mod tests {
         ]);
         fe.next_race();
         assert_eq!(fe.take_showing(), Some(Showing::ChampionshipWon));
-        assert_eq!(fe.menu_id(), TOP_MENU);
+        assert_eq!(fe.menu_id(), MenuId::Main);
     }
 
     /// A split-screen race's results: player 2 wins, player 1 third.
@@ -1106,28 +1078,26 @@ mod tests {
         use crate::choice::Outcome;
         use crate::lobby::options;
         use crate::navigation::tests::click;
-        const CAR_GO: usize = 0;
-        const CAR_NEXT: usize = 4;
         let Some(mut fe) = crate::lobby::tests::lobby() else {
             return;
         };
         click(&mut fe, options::CHAMPIONSHIP);
         click(&mut fe, options::CONTINUE);
-        assert_eq!(fe.menu_id(), CARS);
-        assert!(click(&mut fe, CAR_GO).is_none());
+        assert_eq!(fe.menu_id(), MenuId::Cars);
+        assert!(click(&mut fe, cars::GO).is_none());
         assert_eq!(
             (fe.menu_id(), fe.turns.chooser),
-            (CARS, open_pod_input::Player::Two)
+            (MenuId::Cars, open_pod_input::Player::Two)
         );
-        click(&mut fe, CAR_NEXT);
-        let Some(Outcome::Race(choice)) = click(&mut fe, CAR_GO) else {
+        click(&mut fe, cars::NEXT);
+        let Some(Outcome::Race(choice)) = click(&mut fe, cars::GO) else {
             panic!("no race");
         };
         assert_eq!((choice.car, choice.second.map(|c| c.car)), (0, Some(1)));
         assert_eq!(choice.championship.map(|c| c.carry), Some(Carry::Fresh));
 
         finish_split(&mut fe);
-        assert_eq!(fe.menu_id(), STANDINGS);
+        assert_eq!(fe.menu_id(), MenuId::Standings);
         for page in [standings::THIS_RACE, standings::OVERALL] {
             click(&mut fe, page);
             assert_eq!(fe.frame().tints.len(), 2, "page {page}");
@@ -1142,11 +1112,8 @@ mod tests {
     /// with player 1.
     #[test]
     fn split_screen_sets_up_either_players_car() {
-        use crate::handlers::SETUP;
         use crate::lobby::options;
         use crate::navigation::tests::click;
-        const CAR_GO: usize = 0;
-        const CAR_NEXT: usize = 4;
         const SPLIT: usize = 29;
         const TEST: usize = 4;
         let Some(mut fe) = crate::lobby::tests::lobby() else {
@@ -1154,19 +1121,19 @@ mod tests {
         };
         click(&mut fe, options::CHAMPIONSHIP);
         click(&mut fe, options::CONTINUE);
-        click(&mut fe, CAR_GO);
-        click(&mut fe, CAR_NEXT);
-        click(&mut fe, CAR_GO);
+        click(&mut fe, cars::GO);
+        click(&mut fe, cars::NEXT);
+        click(&mut fe, cars::GO);
         finish_split(&mut fe);
         click(&mut fe, standings::CONTINUE);
-        assert_eq!(fe.menu_id(), NEXT_TRACK);
+        assert_eq!(fe.menu_id(), MenuId::NextTrack);
 
         let players = fe.settings.players.clone();
         for _ in 0..2 {
             click(&mut fe, preview::SETUP);
-            assert_eq!(fe.menu_id(), SETUP);
-            assert_eq!(fe.option(SPLIT).state, SELECTABLE);
-            assert_eq!(fe.option(TEST).state, DISABLED);
+            assert_eq!(fe.menu_id(), MenuId::Setup);
+            assert_eq!(fe.option(SPLIT).state, OptionState::Selectable);
+            assert_eq!(fe.option(TEST).state, OptionState::Disabled);
             assert_eq!(
                 (fe.option(SPLIT).label.text.clone(), fe.car),
                 (players[0].clone(), 0)
@@ -1177,7 +1144,7 @@ mod tests {
                 (players[1].clone(), 1)
             );
             fe.back();
-            assert_eq!(fe.menu_id(), NEXT_TRACK);
+            assert_eq!(fe.menu_id(), MenuId::NextTrack);
         }
         let Some(crate::choice::Outcome::Race(choice)) = click(&mut fe, 0) else {
             panic!("no race");
@@ -1194,7 +1161,6 @@ mod tests {
     fn each_player_keeps_their_own_setup() {
         use crate::lobby::options;
         use crate::navigation::tests::click;
-        const CAR_GO: usize = 0;
         const SPLIT: usize = 29;
         const RAISE_ACCELERATE: usize = 5;
         let Some(mut fe) = crate::lobby::tests::lobby() else {
@@ -1202,8 +1168,8 @@ mod tests {
         };
         click(&mut fe, options::CHAMPIONSHIP);
         click(&mut fe, options::CONTINUE);
-        click(&mut fe, CAR_GO);
-        click(&mut fe, CAR_GO);
+        click(&mut fe, cars::GO);
+        click(&mut fe, cars::GO);
         finish_split(&mut fe);
         click(&mut fe, standings::CONTINUE);
 
@@ -1228,8 +1194,6 @@ mod tests {
     fn split_screen_random_cars_for_both() {
         use crate::lobby::options;
         use crate::navigation::tests::click;
-        const CAR_GO: usize = 0;
-        const CAR_NEXT: usize = 4;
         let Some(mut fe) = crate::lobby::tests::lobby() else {
             return;
         };
@@ -1237,11 +1201,11 @@ mod tests {
         click(&mut fe, options::RANDOM);
         click(&mut fe, options::RANDOM);
         click(&mut fe, options::CONTINUE);
-        assert_eq!(fe.option(CAR_NEXT).state, DISABLED);
-        click(&mut fe, CAR_GO);
+        assert_eq!(fe.option(cars::NEXT).state, OptionState::Disabled);
+        click(&mut fe, cars::GO);
         assert_eq!(fe.turns.chooser, open_pod_input::Player::Two);
-        assert_eq!(fe.option(CAR_NEXT).state, DISABLED);
-        let Some(crate::choice::Outcome::Race(choice)) = click(&mut fe, CAR_GO) else {
+        assert_eq!(fe.option(cars::NEXT).state, OptionState::Disabled);
+        let Some(crate::choice::Outcome::Race(choice)) = click(&mut fe, cars::GO) else {
             panic!("no race");
         };
         let second = choice.second.expect("player 2");
@@ -1256,9 +1220,12 @@ mod tests {
         let Some(mut fe) = front_end() else {
             return;
         };
-        fe.views = open_pod_physics::Views::Split;
+        fe.views = open_pod_options::Views::Split;
         fe.mode = GameMode::Championship;
-        for (order, quit) in [([1, 2, 0], SELECTABLE), ([2, 1, 0], DISABLED)] {
+        for (order, quit) in [
+            ([1, 2, 0], OptionState::Selectable),
+            ([2, 1, 0], OptionState::Disabled),
+        ] {
             fe.championship = Championship::new(
                 ChampionshipKind::Simple,
                 vec![ChampionshipTrack::forward(0)],
@@ -1272,7 +1239,7 @@ mod tests {
                 })
                 .collect();
             fe.championship.enter(&rows);
-            fe.enter(STANDINGS);
+            fe.enter(MenuId::Standings);
             assert_eq!(fe.option(standings::QUIT).state, quit, "{order:?}");
         }
         fe.championship.overall = vec![1, 0, 2];
@@ -1399,10 +1366,10 @@ mod tests {
         assert!(matches!(wait(&mut host, 30_000), Some(Outcome::Race(_))));
 
         finish(&mut host);
-        assert_eq!(host.menu_id(), STANDINGS);
+        assert_eq!(host.menu_id(), MenuId::Standings);
         assert_eq!(host.stage(), Stage::Cars, "no joining between races");
-        assert_eq!(host.option(standings::RESTART).state, DISABLED);
-        assert_eq!(host.option(standings::SAVE).state, DISABLED);
+        assert_eq!(host.option(standings::RESTART).state, OptionState::Disabled);
+        assert_eq!(host.option(standings::SAVE).state, OptionState::Disabled);
         assert_eq!(text(&host, TIMER), "90");
         assert!(wait(&mut host, 89_500).is_none());
         assert!(matches!(wait(&mut host, 500), Some(Outcome::Race(_))));
@@ -1411,17 +1378,17 @@ mod tests {
         finish(&mut host);
         assert!(wait(&mut host, 10_000).is_none());
         click(&mut host, standings::CONTINUE);
-        assert_eq!(host.menu_id(), NEXT_TRACK);
+        assert_eq!(host.menu_id(), MenuId::NextTrack);
         assert_eq!(text(&host, BOX), "80");
         assert!(matches!(wait(&mut host, 80_000), Some(Outcome::Race(_))));
         assert_eq!(host.championship.done, 2);
 
         host.championship.done = host.championship.tracks.len() - 1;
         finish(&mut host);
-        assert_eq!(host.option(TIMER).state, HIDDEN);
+        assert_eq!(host.option(TIMER).state, OptionState::Hidden);
         assert!(wait(&mut host, 100_000).is_none());
         click(&mut host, standings::CONTINUE);
-        assert_eq!(host.menu_id(), crate::lobby::LOBBY);
+        assert_eq!(host.menu_id(), MenuId::Lobby);
         assert_eq!(host.stage(), Stage::Lobby);
         assert_eq!(host.take_showing(), None);
     }
@@ -1476,7 +1443,7 @@ mod tests {
             (standings::TEAMS[0], "  2   5"),
             (standings::TEAMS[1], "  2   5"),
         ] {
-            assert_eq!(host.option(option).state, SELECTABLE);
+            assert_eq!(host.option(option).state, OptionState::Selectable);
             click(&mut host, option);
             let texts: Vec<String> = host.frame().texts.into_iter().map(|t| t.text).collect();
             assert!(texts.contains(&sums.to_owned()), "{texts:?}");

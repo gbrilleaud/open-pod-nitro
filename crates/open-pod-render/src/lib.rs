@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! raylib adapter for the POD tools.
 //!
-//! This is the only library crate that knows about raylib. It uploads the renderer-agnostic
+//! With `open-pod-device`, the only library crates that know about raylib. It uploads the renderer-agnostic
 //! output of [`open_pod_mesh`] to the GPU ([`GpuScene`], [`GpuTrack`], [`GpuModel`],
 //! [`GpuTexture`]) and provides an [`OrbitCamera`], a [`FlyCamera`] and a few debug-drawing
 //! helpers. Applications combine these with their
 //! own window loop; nothing here owns the window.
 
-mod audio;
 mod bloom;
 pub use open_pod_mesh::bvh;
 mod camera;
@@ -18,8 +17,10 @@ mod dynamic_sky;
 mod error;
 mod flare;
 mod fly_camera;
+mod frustum;
 mod gpu;
 mod hud;
+mod lit;
 mod menu;
 mod pack_sky;
 mod particles;
@@ -28,20 +29,23 @@ mod projection;
 mod rt;
 mod sky;
 mod sprite;
+mod submesh;
 mod track;
 mod viewport;
 
-pub use audio::AudioOutput;
 pub use bloom::{BloomLook, GpuBloom};
 pub use camera::OrbitCamera;
 pub use dynamic_sky::{CloudLook, DynamicLook, MomentAt, SkyMoment};
 pub use error::RenderError;
 pub use flare::{FlareView, LensFlare, Occluders};
 pub use fly_camera::{FlyCamera, ToCamera3D};
+pub use frustum::{Culling, Frustum};
 pub use gpu::{
-    CarLook, CrossFadePass, Fill, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke, GpuTexture,
+    CarLook, CrossFadePass, FillMode, Filtering, GpuModel, GpuScene, GpuSkidMarks, GpuSmoke,
+    GpuTexture, HdModel, PartLight,
 };
 pub use hud::{GlyphPages, GpuHud, layout_placement, layout_scale};
+pub use lit::{CarLight, SpecularView};
 pub use menu::{GpuMenu, HdPictures, menu_viewport};
 pub use particles::{GpuParticles, ParticleSprite};
 pub use placed::{MAX_PLACED_LAMPS, PlacedLamp, nearest_placed_lamps};
@@ -50,7 +54,7 @@ pub use rt::shadows_supported;
 pub use sky::{GpuSky, draw_flare, sun_on_screen};
 pub use sprite::SpriteShader;
 pub use track::{GpuTrack, HdTextures, HdTrack, ReliefLook, TrackView};
-pub use viewport::{Viewport, views};
+pub use viewport::{ClipPlanes, Viewport, views};
 
 #[cfg(test)]
 mod tests {
@@ -136,7 +140,7 @@ mod vulkan_tests {
         send: bool,
     ) {
         let plain = track::TRACK_VS;
-        let relief = track::track_relief_shaders();
+        let relief = track::relief_shaders(track::TRACK_VS);
         let traced = rt::track_shader_sources(plain, track::TRACK_FS);
         let traced_relief = rt::track_shader_sources(&relief.0, &relief.1);
         let pairs = [

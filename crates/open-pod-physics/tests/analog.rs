@@ -6,7 +6,7 @@ use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_math::Fixed;
 use open_pod_physics::{
-    AnalogControls, Axis, Car, CollisionWorld, Difficulty, Input, Setup, TICK_DT, box_extents,
+    AnalogControls, Axis, Car, CollisionWorld, Difficulty, Gear, Input, Setup, TICK_DT, box_extents,
 };
 
 /// Ticks for the car to come to rest after the drop onto the grid.
@@ -47,9 +47,9 @@ fn start() -> Option<(Car, CollisionWorld)> {
     Some((car, world))
 }
 
-fn run(car: &mut Car, world: &CollisionWorld, flags: u32, analog: AnalogControls, ticks: u32) {
+fn run(car: &mut Car, world: &CollisionWorld, input: Input, analog: AnalogControls, ticks: u32) {
     for _ in 0..ticks {
-        car.tick_with(Input(flags), analog, world, TICK_DT);
+        car.tick_with(input, analog, world, TICK_DT);
     }
 }
 
@@ -80,14 +80,14 @@ fn analog_steering_follows_the_amount() {
         return;
     };
     let half = Fixed::from_f32(0.5);
-    run(&mut car, &world, 0, steer(half), 1);
+    run(&mut car, &world, Input::NONE, steer(half), 1);
     assert_eq!(car.parts[0].steer, car.steer_max * half);
     assert_eq!(car.parts[2].steer, car.parts[0].steer);
 
-    run(&mut car, &world, 0, steer(-Fixed::ONE), 1);
+    run(&mut car, &world, Input::NONE, steer(-Fixed::ONE), 1);
     assert_eq!(car.parts[0].steer, -car.steer_max);
 
-    run(&mut car, &world, 0, steer(Fixed::ZERO), 1);
+    run(&mut car, &world, Input::NONE, steer(Fixed::ZERO), 1);
     assert_eq!(car.parts[0].steer, Fixed::ZERO);
 }
 
@@ -98,13 +98,25 @@ fn analog_steering_catches_a_slide() {
     let Some((mut car, world)) = start() else {
         return;
     };
-    run(&mut car, &world, 0, steer(-Fixed::from_f32(0.5)), 1);
+    run(
+        &mut car,
+        &world,
+        Input::NONE,
+        steer(-Fixed::from_f32(0.5)),
+        1,
+    );
     let [_, y, z] = car.rot;
     car.parts[3].vel = y.mul_fx(Fixed::from_int(20));
     car.omega = z.mul_fx(-Fixed::ONE);
     let mut keys = car.clone();
 
-    run(&mut car, &world, 0, steer(-Fixed::from_f32(0.5)), 1);
+    run(
+        &mut car,
+        &world,
+        Input::NONE,
+        steer(-Fixed::from_f32(0.5)),
+        1,
+    );
     run(&mut keys, &world, Input::LEFT, AnalogControls::DIGITAL, 1);
     assert_eq!(car.assist, open_pod_physics::Assist::Acting, "assist on");
     assert_eq!(car.parts[0].steer, keys.parts[0].steer);
@@ -147,7 +159,11 @@ fn analog_throttle_scales_the_torque() {
         speed(&car),
         speed(&full)
     );
-    assert!(car.gear > 1, "gear {}", car.gear);
+    assert!(
+        matches!(car.gear, Gear::Forward(n) if n > 1),
+        "gear {:?}",
+        car.gear
+    );
 }
 
 /// *Port:* easing off partway pushes less, it does not brake on the engine: the car slows no
@@ -166,7 +182,13 @@ fn easing_off_does_not_brake() {
     );
     let mut released = car.clone();
     run(&mut car, &world, Input::ACCELERATE, pedals(0.25, 0.0), 60);
-    run(&mut released, &world, 0, AnalogControls::DIGITAL, 60);
+    run(
+        &mut released,
+        &world,
+        Input::NONE,
+        AnalogControls::DIGITAL,
+        60,
+    );
     assert!(
         speed(&car) >= speed(&released),
         "{} >= {}",
@@ -190,14 +212,14 @@ fn analog_throttle_holds_the_revs_in_neutral() {
         pedals(0.5, 0.0),
         SETTLE,
     );
-    assert_eq!(car.gear, 0);
+    assert_eq!(car.gear, Gear::Neutral);
     assert_eq!(car.rpm_cmd, car.max_rpm * Fixed::from_f32(0.5));
     assert_eq!(car.rpm, car.rpm_cmd);
 
     // Eased off, the revs fall as with a key released.
     let mut keys = car.clone();
     run(&mut car, &world, Input::ACCELERATE, pedals(0.25, 0.0), 1);
-    run(&mut keys, &world, 0, AnalogControls::DIGITAL, 1);
+    run(&mut keys, &world, Input::NONE, AnalogControls::DIGITAL, 1);
     assert_eq!(car.rpm_cmd, keys.rpm_cmd);
 }
 
@@ -216,8 +238,8 @@ fn a_released_throttle_coasts_as_keys() {
         RUN_UP,
     );
     let mut keys = car.clone();
-    run(&mut car, &world, 0, pedals(0.0, 0.0), 60);
-    run(&mut keys, &world, 0, AnalogControls::DIGITAL, 60);
+    run(&mut car, &world, Input::NONE, pedals(0.0, 0.0), 60);
+    run(&mut keys, &world, Input::NONE, AnalogControls::DIGITAL, 60);
     assert_eq!(car.pos, keys.pos);
 }
 
@@ -240,7 +262,7 @@ fn analog_brake_by_the_amount() {
     let ticks = 30;
     run(&mut car, &world, Input::BRAKE, pedals(0.0, 0.25), ticks);
     run(&mut hard, &world, Input::BRAKE, pedals(0.0, 1.0), ticks);
-    run(&mut unflagged, &world, 0, pedals(0.0, 1.0), ticks);
+    run(&mut unflagged, &world, Input::NONE, pedals(0.0, 1.0), ticks);
     assert!(
         speed(&hard) < speed(&car),
         "{} < {}",

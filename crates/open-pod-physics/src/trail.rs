@@ -2,11 +2,11 @@
 use open_pod_math::{Fixed, FixedVec3};
 
 /// Where a vertex waits until first used.
-const UNUSED_VERTEX_Z: Fixed = Fixed::from_raw(0x2710);
+const UNUSED_VERTEX_Z: Fixed = Fixed::from_raw(10_000);
 
 /// What skid marks and smoke have in common: rings of vertices and quads, where new ones overwrite
 /// the oldest.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Trail {
     /// The vertex ring.
     pub vertices: Vec<FixedVec3>,

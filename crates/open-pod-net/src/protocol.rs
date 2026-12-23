@@ -18,8 +18,9 @@ use crate::roster::Refusal;
 
 /// The first bytes of every datagram.
 pub const MAGIC: [u8; 4] = *b"POD2";
-/// The protocol's version: raised whenever a message or the simulation changes.
-pub const VERSION: u16 = 2;
+/// The protocol's version: raised whenever a message, the simulation or its digest
+/// ([`Message::Check`]) changes.
+pub const VERSION: u16 = 3;
 const HEADER: usize = MAGIC.len() + size_of::<u16>();
 
 /// What machines tell each other. Times are microseconds on the sender's clock
@@ -174,9 +175,9 @@ mod tests {
                 run: vec![
                     TickInput::NEUTRAL,
                     TickInput {
-                        flags: 0x21,
-                        steer: Some(-0x8000),
-                        throttle: Some(0x1_0000),
+                        flags: 33,
+                        steer: Some(-32_768),
+                        throttle: Some(65_536),
                         brake: None,
                     },
                 ],
@@ -214,7 +215,7 @@ mod tests {
     fn packed_values_come_back() {
         let value = (vec![Some("Ann".to_owned()), None], 30_u8);
         assert_eq!(unpack(&pack(&value)), Ok(value));
-        assert!(unpack::<String>(&[0xFF]).is_err());
+        assert!(unpack::<String>(&[255]).is_err());
     }
 
     #[test]

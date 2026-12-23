@@ -16,7 +16,7 @@ use open_pod_math::{Fixed, FixedVec3};
 use crate::car::{Car, WHEELS};
 
 /// A frame every 0.1 s of race time.
-pub const FRAME_STEP: Fixed = Fixed::from_raw(0x1999);
+pub const FRAME_STEP: Fixed = Fixed::from_raw(6553);
 /// The racer recorded: the player.
 const RACER: i32 = 0;
 /// The channels the game records for one racer: time, then its wheels and place.
@@ -307,7 +307,7 @@ mod tests {
     use super::*;
 
     /// 1/60 s.
-    const TICK: Fixed = Fixed::from_raw(0x444);
+    const TICK: Fixed = Fixed::from_raw(1092);
 
     fn frame(x: i32) -> GhostFrame {
         GhostFrame {
@@ -394,7 +394,7 @@ mod tests {
         let mut replay = GhostReplay::new(recorder.finish(Times::default())).expect("ghost");
         let x = replay.advance(Fixed::ZERO).place.position.x;
         let before_line = Fixed::from_int(LINE_TICK - 1);
-        assert!((x - before_line).abs() < Fixed::from_raw(0x100), "{x:?}");
+        assert!((x - before_line).abs() < Fixed::from_raw(256), "{x:?}");
     }
 
     #[test]

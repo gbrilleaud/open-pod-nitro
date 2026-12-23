@@ -592,3 +592,26 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      cette manette ; une manette sans conduite est au joueur 1. `[boost] key_player2` (Entrée).
      Records verrouillés, comme en solo. Réseau exclu : l'appui devrait voyager dans les entrées
      synchronisées, donc changer le protocole.
+  25. Open-Pod 1.3.0 (23/12/2026, `integration/upstream-2026-12-23` depuis `develop` 054d1f7,
+     demande de Guillaume). Révision amont intégrée : `b5540b4` (`upstream/main`, 1.3.0 et quelques
+     commits ; base commune b4ab0cb, 1.2.6), `upstream-sync` local avancé d'autant. 21 fichiers en
+     conflit, plus les changements d'API sans conflit. **Réseau incompatible avec 1.2.6.**
+     Ce que l'amont a déplacé, et où vit Nitro maintenant :
+     - vues et joueurs séparés (`Viewer`, `session/views.rs`) : `set_hood` y est posé avant chaque
+       mise à jour de caméra ; `CameraMode::Hood` est dans `open-pod-options` ;
+     - voitures et objets éclairés par la carte (`LIT_VS`) : les lampes placées s'y ajoutent par
+       sommet (`placedAt`, uniformes `vertexPlaced*`), à la place du calcul au processeur ; les
+       objets les reçoivent par pixel comme la piste, et gardent leur relief (`objects_relief`) ;
+     - `GpuScene::upload_hd` prend un `HdModel` (images et relief) ;
+     - sortie audio dans `open-pod-device`, jumeau `open-pod-device-wgpu` pour Vulkan ;
+     - bouton HD des menus : `Function::NitroHd` (305) ;
+     - la course de démonstration prend les textures HD, les lampes et le halo, sans rien générer.
+     `open-pod-raylib-wgpu` gagne `matProjection`, `vertexTexCoord2`, `ivec2`/`ivec3`, les tableaux
+     de matrices, l'écriture partielle des coordonnées de texture et des indices, et l'élimination
+     des faces avant.
+     Testé : fmt ; clippy `-D warnings` du workspace et de `nitro-gl43` ; 1 346 tests sans données,
+     0 échec ; avec Gold 1 326 et 20 échecs : les 18 de la baseline et deux nouveaux tests amont
+     (`back_from_a_quit_race…`, `back_from_the_next_track…`) qui attendent les textes anglais.
+     Vu en jeu : Beltane en OpenGL 3.3, 4.3 et Vulkan, semblable à l'ancienne version ; Loon, Sewer,
+     Plant21, Spin, vue capot, deux joueurs, écran de choix de voiture en Vulkan.
+     Non vu : reflets des voitures dans les sols miroirs, course de démonstration, réseau, son.

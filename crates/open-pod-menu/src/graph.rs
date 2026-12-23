@@ -17,11 +17,11 @@ use open_pod_formats::car::CarSettings;
 use open_pod_frame::Span;
 
 /// The graph panel's corner on the screen.
-const ORIGIN: (i32, i32) = (0x10B, 0x43);
-/// `0x140101`: the panel's dark red.
-const WIPE: [u8; 3] = [0x14, 0x01, 0x01];
-/// `0x118821`.
-const GREEN: [u8; 3] = [0x11, 0x88, 0x21];
+const ORIGIN: (i32, i32) = (267, 67);
+/// The panel's dark red.
+const WIPE: [u8; 3] = [20, 1, 1];
+/// Green.
+const GREEN: [u8; 3] = [17, 136, 33];
 const FULL: i32 = 100;
 
 type Point = (i32, i32);
@@ -29,16 +29,16 @@ type Triangle = [Point; 3];
 
 /// The full star: five centre triangles, then five spikes.
 const WIPED: [Triangle; 10] = [
-    [(0xA5, 0x6B), (0x8F, 0x55), (0xBB, 0x55)],
-    [(0xAE, 0x72), (0xBD, 0x58), (0xCA, 0x82)],
-    [(0xAB, 0x80), (0xCA, 0x85), (0xA6, 0x9F)],
-    [(0xA0, 0x80), (0xA3, 0x9F), (0x80, 0x85)],
-    [(0x9C, 0x72), (0x8D, 0x58), (0x80, 0x82)],
-    [(0xA5, 0x09), (0x8F, 0x55), (0xBB, 0x55)],
-    [(0x10B, 0x58), (0xBD, 0x58), (0xCA, 0x82)],
-    [(0xE4, 0xCE), (0xCA, 0x85), (0xA6, 0x9F)],
-    [(0x64, 0xCD), (0xA3, 0x9F), (0x80, 0x85)],
-    [(0x3F, 0x58), (0x8D, 0x58), (0x80, 0x82)],
+    [(165, 107), (143, 85), (187, 85)],
+    [(174, 114), (189, 88), (202, 130)],
+    [(171, 128), (202, 133), (166, 159)],
+    [(160, 128), (163, 159), (128, 133)],
+    [(156, 114), (141, 88), (128, 130)],
+    [(165, 9), (143, 85), (187, 85)],
+    [(267, 88), (189, 88), (202, 130)],
+    [(228, 206), (202, 133), (166, 159)],
+    [(100, 205), (163, 159), (128, 133)],
+    [(63, 88), (141, 88), (128, 130)],
 ];
 
 /// A value's point: its centre, the offsets of its base corners and of its tip at 100.
@@ -51,29 +51,29 @@ struct Point5 {
 /// Speed, handling, grip, brakes, accelerate: the game's order.
 const POINTS: [Point5; 5] = [
     Point5 {
-        centre: (0xA5, 0x6B),
-        base: [(-0x16, -0x16), (0x16, -0x16)],
-        tip: (0, -0x62),
+        centre: (165, 107),
+        base: [(-22, -22), (22, -22)],
+        tip: (0, -98),
     },
     Point5 {
-        centre: (0xAE, 0x72),
-        base: [(0xF, -0x1A), (0x1C, 0x10)],
-        tip: (0x5D, -0x1A),
+        centre: (174, 114),
+        base: [(15, -26), (28, 16)],
+        tip: (93, -26),
     },
     Point5 {
-        centre: (0xAB, 0x80),
-        base: [(0x1F, 5), (-5, 0x1F)],
-        tip: (0x39, 0x4E),
+        centre: (171, 128),
+        base: [(31, 5), (-5, 31)],
+        tip: (57, 78),
     },
     Point5 {
-        centre: (0xA0, 0x80),
-        base: [(3, 0x1F), (-0x20, 5)],
-        tip: (-0x3C, 0x4D),
+        centre: (160, 128),
+        base: [(3, 31), (-32, 5)],
+        tip: (-60, 77),
     },
     Point5 {
-        centre: (0x9C, 0x72),
-        base: [(-0xF, -0x1A), (-0x1C, 0x10)],
-        tip: (-0x5D, -0x1A),
+        centre: (156, 114),
+        base: [(-15, -26), (-28, 16)],
+        tip: (-93, -26),
     },
 ];
 
@@ -128,7 +128,7 @@ fn fill(spans: &mut Vec<Span>, triangle: Triangle, color: [u8; 3]) {
         (corners[2], corners[0]),
     ];
     for y in top..=bottom {
-        if y & 1 == 0 {
+        if y % 2 == 0 {
             continue;
         }
         let crossings = edges.iter().filter_map(|&((x0, y0), (x1, y1))| {
@@ -186,8 +186,8 @@ mod tests {
         };
         let top = |s: &CarSettings| green_rows(s).iter().map(|r| r.y).min();
         // Only odd rows are filled: the tip's row 76 is even.
-        assert_eq!(top(&settings), Some((ORIGIN.1 + 0x09) | 1));
+        assert_eq!(top(&settings), Some((ORIGIN.1 + 9) | 1));
         settings.speed = 50;
-        assert_eq!(top(&settings), Some(ORIGIN.1 + 0x6B - 0x31));
+        assert_eq!(top(&settings), Some(ORIGIN.1 + 107 - 49));
     }
 }

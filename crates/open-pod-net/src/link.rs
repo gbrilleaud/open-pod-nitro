@@ -197,12 +197,13 @@ impl Link {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::thread::sleep;
     use std::time::Duration;
 
-    const LOOPBACK: &str = "127.0.0.1:0";
+    /// Any free port of this machine.
+    pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
     /// Polls both until `done` holds, at most a second.
     fn settle(a: &mut Link, b: &mut Link, done: impl Fn(&Link) -> bool) {

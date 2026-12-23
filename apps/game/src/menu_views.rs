@@ -13,8 +13,8 @@ use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, TrackMarkers, TrackScene, VehicleScene};
 use open_pod_render::{
-    CarLook, CrossFadePass, FlareView, GpuScene, GpuSky, GpuTrack, LensFlare, Occluders,
-    OrbitCamera, Viewport, menu_viewport,
+    CarLook, CrossFadePass, Culling, FlareView, GpuScene, GpuSky, GpuTrack, HdModel, LensFlare,
+    Occluders, OrbitCamera, PartLight, Viewport, menu_viewport,
 };
 use raylib::prelude::*;
 
@@ -295,9 +295,13 @@ fn draw_preview(
         let mut d3 = d.begin_mode3D(camera);
         viewport.project(&camera, screen.1);
         preview.sky.draw(&mut d3, preview.eye, seconds);
-        preview
-            .gpu
-            .draw(&mut d3, |_| true, |_| true, open_pod_render::Fill::Solid);
+        preview.gpu.draw(
+            &mut d3,
+            |_| true,
+            |_| true,
+            open_pod_render::FillMode::Solid,
+            Culling::Off,
+        );
     }
     Viewport::restore(screen);
     if let Some(flare) = flare {
@@ -325,9 +329,12 @@ fn draw_car(
         viewport.project(&camera, screen.1);
         let options = SceneOptions::default();
         match fade {
-            None => car
-                .gpu
-                .draw(&mut d3, &options, open_pod_render::Fill::Solid),
+            None => car.gpu.draw(
+                &mut d3,
+                &options,
+                open_pod_render::FillMode::Solid,
+                Culling::Off,
+            ),
             Some((pass, alpha)) => car.gpu.draw_cross_fade(&mut d3, &options, pass, alpha),
         }
     }
@@ -374,7 +381,7 @@ fn car_model<S: AssetSource>(
     let profile = look::profile(style);
     let scene = match finish {
         CarFinish::Chrome => {
-            open_pod_mesh::chrome::melt_normals(&mut car.models);
+            open_pod_mesh::chrome::weld_normals(&mut car.models);
             let page = data.load_chrome(crate::chrome_variant(&car))?;
             VehicleScene::from_car_chromed(&car, profile, &page)
         }
@@ -389,10 +396,11 @@ fn car_model<S: AssetSource>(
         rl,
         thread,
         &scene,
-        profile,
-        CarLook::Solid,
-        pictures.as_ref(),
-        relief,
+        (profile, CarLook::Solid),
+        PartLight::Baked,
+        pictures
+            .as_ref()
+            .map(|textures| HdModel { textures, relief }),
     )?;
     Ok(CarModel {
         file: file.to_owned(),

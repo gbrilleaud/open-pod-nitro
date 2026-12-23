@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! F1's help screen: `61.IMG`'s one picture, the keys, over the whole screen. It shows while a menu
+//! F1's help screen: `61.IMG`'s one image, the keys, over the whole screen. It shows while a menu
 //! key stays down, F1 among them, and goes once they are all up: held, not toggled.
 
 use crate::front_end::FrontEnd;
+use crate::menu_id::MenuId;
 use open_pod_frame::{MenuFrame, SpriteDraw, SpriteMirror};
 
-/// The screen file holding the picture, and the picture.
+/// The screen file holding the image, and the image.
 const HELP_SCREEN: i32 = 61;
-const HELP_PICTURE: i32 = 299;
-/// The menu without help.
-const NO_HELP_MENU: i32 = 51;
+const HELP_IMAGE: i32 = 299;
 
 /// Whether the help screen shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,7 +21,8 @@ pub(crate) enum Help {
 impl FrontEnd {
     /// F1 pressed.
     pub(crate) fn open_help(&mut self) {
-        if self.menu_id() != NO_HELP_MENU {
+        // The lobby has none.
+        if self.menu_id() != MenuId::Lobby {
             self.help = Help::Shown;
         }
     }
@@ -33,7 +33,7 @@ pub(crate) fn help_frame() -> MenuFrame {
     MenuFrame {
         menu: HELP_SCREEN,
         sprites: vec![SpriteDraw {
-            id: HELP_PICTURE,
+            id: HELP_IMAGE,
             x: 0,
             y: 0,
             mirror: SpriteMirror::None,

@@ -10,7 +10,7 @@
 //! ```
 //! use open_pod_pbdf::{PbdfBuilder, PbdfFile, PbdfKey, BlockSize};
 //!
-//! let bytes = PbdfBuilder::new(PbdfKey(0x0F2E), BlockSize::new(0x200).unwrap())
+//! let bytes = PbdfBuilder::new(PbdfKey(3886), BlockSize::new(512).unwrap())
 //!     .section(b"hello".to_vec())
 //!     .build();
 //! let file = PbdfFile::decrypt(&bytes).unwrap();

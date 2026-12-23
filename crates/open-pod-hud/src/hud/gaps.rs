@@ -31,7 +31,7 @@ pub(super) fn gap_text(gap: crate::state::RacerGap, texts: &HudTexts) -> Vec<u8>
 pub(super) const GAP_SHOWN: usize = 7;
 
 /// A lap down counts as 300 s against the times below.
-const SECONDS_PER_LAP_DOWN: i32 = 0x12C_0000;
+const SECONDS_PER_LAP_DOWN: i32 = 19_660_800;
 
 /// A finished racer's cached lap, once its total is formatted.
 const FINISHED_MARK: u8 = 200;

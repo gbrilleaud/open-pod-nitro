@@ -18,7 +18,7 @@ use std::mem;
 
 use crate::Picture;
 
-/// The bit stream's picture start code (`0x3FFF8`, 18 bits) and the frame type after it.
+/// The bit stream's picture start code (`262_136`, 18 bits) and the frame type after it.
 const SYNC: u32 = 0x3_FFF8;
 const SYNC_BITS: u32 = 18;
 const TYPE_MASK: u32 = 7;
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(end, [picture(120, b'Q')]);
     }
 
-    /// Start code `0x3FFF8`, then the type: 0 intra, 2 inter, 3 bidirectional, 6 null.
+    /// Start code `262_136`, then the type: 0 intra, 2 inter, 3 bidirectional, 6 null.
     #[test]
     fn the_slot_comes_from_the_header() {
         let header = |kind: u32| (SYNC | kind << SYNC_BITS).to_le_bytes();

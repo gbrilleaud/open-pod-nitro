@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Time Attack's gap messages (block `0x20`): at the player's crossings, the gap to a reference run
+//! Time Attack's gap messages: at the player's crossings, the gap to a reference run
 //! at the same point of the lap.
 //!
 //! ```text

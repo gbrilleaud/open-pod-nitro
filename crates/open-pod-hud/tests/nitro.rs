@@ -3,6 +3,7 @@
 //! Needs the game data (`OPEN_POD_DATA_DIR`); skipped without it.
 
 use open_pod_data::{DirSource, GameData, locate_data_dir};
+use open_pod_formats::car::Zone;
 use open_pod_hud::{
     DamageMark, Hud, HudFonts, HudSetup, HudState, HudTexts, ModeWord, RaceState, Racer, Seat,
     SpeedUnit,
@@ -67,10 +68,10 @@ fn the_damage_place_is_the_outline_s() {
         "{place:?}"
     );
     // The marks around it, for the gauge's offsets (`open-pod-nitro`'s `gauge.rs`).
-    for zone in [0x01, 0x02, 0x04, 0x08, 0x10, 0x20] {
+    for zone in Zone::ALL {
         let mark = DamageMark { zone, level: 0 };
         if let Some((glyph, offset)) = hud.damage_mark_look(mark) {
-            eprintln!("zone {zone:#04x}: glyph {glyph} at {offset:?} from ({x}, {y})");
+            eprintln!("zone {zone:?}: glyph {glyph} at {offset:?} from ({x}, {y})");
         }
     }
     eprintln!("outline {place:?}");

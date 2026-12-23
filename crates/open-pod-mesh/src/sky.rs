@@ -18,30 +18,30 @@ use crate::{Rgba, RgbaImage, TextureAtlas, color, coords};
 const TEXEL_SHIFT: i32 = 7;
 /// Highest the eye may be below the sky plane for it to be drawn: 2560 units.
 const SKY_MAX_DEPTH: f32 = 2560.0;
-/// Lowest unit-direction height of the sky, `0x2ee0` (16.16, asin ≈ 10.5°): the strips are clipped
+/// Lowest unit-direction height of the sky, `12_000` (16.16, asin ≈ 10.5°): the strips are clipped
 /// there, and the centred mapping reaches the page edge there.
 pub const SKY_NEAR: f32 = Fixed::from_raw(12000).to_f32();
 /// Frames per second assumed for the per-frame wind scroll *(inferred: the game adds
 /// `windSpeed` once per rendered frame)*.
 const WIND_FRAME_RATE: f32 = 30.0;
 /// Sky light bounds of the 16-bit modes.
-const SKY_BASE_LIGHT: f32 = 0x6080 as f32;
+const SKY_BASE_LIGHT: f32 = 24_704.0;
 const SKY_MIN_LIGHT: f32 = SKY_BASE_LIGHT;
-const SKY_MAX_LIGHT: f32 = 0x6F80 as f32;
-/// The sky filler's table row is `light >> 7`; rows `0xC0 + k` are the sky's tinted rows, so
-/// `k = (light >> 7) − 0xC0`.
+const SKY_MAX_LIGHT: f32 = 28_544.0;
+/// The sky filler's table row is `light >> 7`; rows `192 + k` are the sky's tinted rows, so
+/// `k = (light >> 7) − 192`.
 const SKY_ROW_SHIFT: u32 = 7;
-const SKY_FIRST_ROW: u32 = 0xC0;
-/// Tint factor of row `k`: `0x80 ± 4k`, in 1/0x80.
-const TINT_NEUTRAL: u32 = 0x80;
+const SKY_FIRST_ROW: u32 = 192;
+/// Tint factor of row `k`: `128 ± 4k`, in 1/128.
+const TINT_NEUTRAL: u32 = 128;
 const TINT_PER_STEP: u32 = 4;
 /// Glide sky: grey added (or alpha removed) per tinted step.
 const GLIDE_SKY_STEP: u32 = 8;
 /// Bound of the shading intensity (`gouraudIntensity`).
 const SKY_MAX_INTENSITY: i32 = 7000;
-/// The panorama's height spans `0x1f80 >> 7` = 63 texels.
+/// The panorama's height spans `8064 >> 7` = 63 texels.
 const PANORAMA_HEIGHT: f32 = 63.0;
-/// Panorama `u` units per half turn (one turn is `0x20000`) and its offset.
+/// Panorama `u` units per half turn (one turn is `131_072`) and its offset.
 const PANORAMA_HALF_TURN: f32 = 131_072.0;
 const PANORAMA_U_OFFSET: f32 = 512.0;
 /// Texels per column (BL3) or strip height (BL4) of the panorama page.
@@ -59,13 +59,13 @@ const FLARE_HALF_BASE: f32 = 3.0;
 /// Scale of the whole flare on a screen wider than 400: 50000/65536 (25000 on narrower screens).
 const FLARE_SCALE: f32 = Fixed::from_raw(50000).to_f32();
 /// Flare opacity of the S3 build, at the sun and at the other two corners. Its light values through
-/// row `0xdc` of its table give rays 82 and 41, core 98 and 45. The recording shows
+/// row `220` of its table give rays 82 and 41, core 98 and 45. The recording shows
 /// twice that alpha *(measured; the cause was not traced)*.
 const FLARE_RAY_OPACITY: [f32; 3] = [164.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0];
 const FLARE_CORE_OPACITY: [f32; 3] = [196.0 / 255.0, 90.0 / 255.0, 90.0 / 255.0];
-/// Angle between a core triangle's two outer corners (`0xc910`, π/4).
+/// Angle between a core triangle's two outer corners (`51_472`, π/4).
 const FLARE_CORE_ANGLE: f32 = std::f32::consts::FRAC_PI_4;
-/// Minimum `view · lightDirection` for the sun to be considered (`−0x2710`).
+/// Minimum `view · lightDirection` for the sun to be considered (`−10_000`).
 const SUN_VIEW_LIMIT: f32 = -0.153;
 
 /// How sky and panorama meet what lies below them.
@@ -127,7 +127,7 @@ pub struct SkyPlane {
     pub image: RgbaImage,
     /// Height of the plane (renderer Y).
     pub height: f32,
-    /// `true`: texture centred above the eye (`skyType & 0x10`); `false`: fixed in the
+    /// `true`: texture centred above the eye (`skyType & 16`); `false`: fixed in the
     /// world and drifting with the wind.
     pub centred: bool,
     /// World mapping: texels per world unit, `2^(16 − zoom − 7)`.
@@ -164,7 +164,7 @@ pub struct SkyShading {
 
 impl SkyShading {
     /// Shading of a world-mapped sky from the track's `gouraudStart` and
-    /// `gouraudIntensity`: `L = 0x6080 + ((8·d − start)·|intensity|) >> 16` with
+    /// `gouraudIntensity`: `L = 24_704 + ((8·d − start)·|intensity|) >> 16` with
     /// `d = length >> 15`, so `8·d` is 16 per unit.
     pub fn new(start: i32, intensity: i32) -> Self {
         let tint = if intensity > 0 {
@@ -206,7 +206,7 @@ impl SkyShading {
     }
 
     /// Colour of a sky texel at `distance` as the 3dfx build draws it: with
-    /// `k = ((light & 0x7f80) − 0x6000) >> 4` (8 per step), whiten adds grey `k`, darken scales by
+    /// `k = ((light & 32_640) − 24_576) >> 4` (8 per step), whiten adds grey `k`, darken scales by
     /// `(255 − k)/255`.
     pub fn shade_glide(&self, distance: f32, rgb: [u8; 3]) -> [u8; 3] {
         let k = GLIDE_SKY_STEP * self.tint_step(distance);
@@ -255,7 +255,7 @@ impl SkyPlane {
     }
 
     /// Texel of the centred mapping for a view offset `(x, y, z)` in POD axes, `z` the height above
-    /// the eye: `uv = (x/z, y/z)·k + 0x4000`.
+    /// the eye: `uv = (x/z, y/z)·k + 16_384`.
     pub fn centred_texel(pod_offset: Vec3) -> Vec2 {
         let ratio = Vec2::new(pod_offset.x, pod_offset.y) / pod_offset.z;
         Vec2::splat(128.0) + ratio * centred_scale()
@@ -277,14 +277,14 @@ pub fn centred_scale() -> f32 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panorama {
     /// The page (see [`PanoramaLayout`]).
-    /// Texels with colour index 0 (RGB565 `0x0000` in BL4) have alpha 0: the filler
+    /// Texels with colour index 0 (RGB565 `0` in BL4) have alpha 0: the filler
     /// skips them, so the sky shows through.
     pub image: RgbaImage,
     /// Tangent of the lower band elevation.
     pub tan_start: f32,
     /// Tangent of the upper band elevation.
     pub tan_end: f32,
-    /// How the page stores the picture.
+    /// How the page stores the image.
     pub layout: PanoramaLayout,
 }
 
@@ -305,8 +305,8 @@ impl Panorama {
         if tan < self.tan_start || tan > self.tan_end || self.tan_end <= self.tan_start {
             return None;
         }
-        // u = ((angle + π)·0x20000/π + 0x20000)/2 + 0x200. The span word is u >> 1, the filler
-        // The filler addresses word >> 8 << 8 | (word & 0xc0) | h. So one picture spans one turn.
+        // u = ((angle + π)·131_072/π + 131_072)/2 + 512. The span word is u >> 1, the filler
+        // The filler addresses word >> 8 << 8 | (word & 192) | h. So one image spans one turn.
         let turn = (angle + std::f32::consts::PI) / std::f32::consts::PI;
         let u = (f32::midpoint(turn * PANORAMA_HALF_TURN, PANORAMA_HALF_TURN) + PANORAMA_U_OFFSET)
             as i64;
@@ -526,7 +526,7 @@ pub struct FlareTriangle {
 /// sets the half base and the overall scale.
 pub fn flare(centre: Vec2, screen: Vec2) -> Vec<FlareTriangle> {
     // The game places the sun on a whole pixel and turns every 16.16 offset into pixels with
-    // `sar 0x10`, i.e. it floors.
+    // `sar 16`, i.e. it floors.
     let centre = centre.floor();
     let pixels = |v: f32| Fixed::from_f32(v).to_int() as f32;
     let at = |offset: Vec2| {
@@ -696,16 +696,16 @@ mod tests {
 
     #[test]
     fn sky_light_selects_tinted_rows_c1_to_df() {
-        // The filler's row is light >> 7: 0x6080 → 0xC1, 0x6F80 → 0xDF.
+        // The filler's row is light >> 7: 24_704 → 193, 28_544 → 223.
         let s = shading(SkyTint::Whiten);
         assert_eq!(s.tint_step(0.0), 1);
-        assert_eq!(s.tint_step(1002.0), 5); // 0x6280 → row 0xC5
+        assert_eq!(s.tint_step(1002.0), 5); // 25_216 → row 197
         assert_eq!(s.tint_step(1e6), 31);
     }
 
     #[test]
     fn far_sky_whitens_to_124_of_128() {
-        // Row 0xC0 + k has factor 0x80 + 4k: c + ((255 − c)·4k >> 7).
+        // Row 192 + k has factor 128 + 4k: c + ((255 − c)·4k >> 7).
         let s = shading(SkyTint::Whiten);
         assert_eq!(s.shade(1e6, [0, 200, 255]), [247, 253, 255]);
         assert_eq!(s.shade(0.0, [0, 200, 255]), [7, 201, 255]);
@@ -713,7 +713,7 @@ mod tests {
 
     #[test]
     fn glide_sky_adds_grey_or_darkens() {
-        // K = ((light & 0x7f80) − 0x6000) >> 4 = 8·step; whiten adds k, darken scales by (255 −
+        // K = ((light & 32_640) − 24_576) >> 4 = 8·step; whiten adds k, darken scales by (255 −
         // k)/255.
         let s = shading(SkyTint::Whiten);
         assert_eq!(s.shade_glide(1e6, [0, 200, 255]), [248, 255, 255]);
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn non_positive_intensity_darkens_with_distance() {
-        // gouraudIntensity ≤ 0 is negated and the rows get factor 0x80 − 4k: c·f >> 7.
+        // gouraudIntensity ≤ 0 is negated and the rows get factor 128 − 4k: c·f >> 7.
         let s = plane(false).shading;
         assert_eq!(s.tint, SkyTint::Darken);
         assert!(s.slope > 0.0);
@@ -733,7 +733,7 @@ mod tests {
 
     #[test]
     fn sky_is_clipped_below_ten_and_a_half_degrees() {
-        // The game clips view directions at unit height 0x2ee0 / 0x10000 (asin = 10.5°).
+        // The game clips view directions at unit height 12_000 / 65_536 (asin = 10.5°).
         let at = |degrees: f32| {
             let (s, c) = degrees.to_radians().sin_cos();
             SkyPlane::covers(Vec3::new(c, s, 0.0) * 5.0)
@@ -762,13 +762,13 @@ mod tests {
 
     #[test]
     fn bl4_panorama_is_four_upright_strips() {
-        // BL4 stores the same picture upright: strip k holds the k-th quarter of the turn,
+        // BL4 stores the same image upright: strip k holds the k-th quarter of the turn,
         // 64 texels high with the band's top at the strip's top.
         let pano = Panorama {
             layout: PanoramaLayout::Strips,
             ..panorama()
         };
-        // angle = −π: u = 0x10200 → position (u >> 7) & 1023 = 516 → strip 2, x 4.
+        // angle = −π: u = 66_048 → position (u >> 7) & 1023 = 516 → strip 2, x 4.
         let at = |tan: f32| pano.texel(-std::f32::consts::PI, tan).unwrap();
         assert_eq!(at(0.0), (4, 2 * 64 + 63));
         assert_eq!(at(0.5), (4, 2 * 64));
@@ -780,7 +780,7 @@ mod tests {
         assert_eq!(pano.texel(0.0, -0.1), None);
         assert_eq!(pano.texel(0.0, 0.6), None);
         let y = pano.texel(0.0, 0.0).unwrap().1;
-        // The picture spans one turn: opposite directions show different rows.
+        // The image spans one turn: opposite directions show different rows.
         assert_ne!(pano.texel(std::f32::consts::PI - 0.01, 0.0).unwrap().1, y);
         assert_eq!(pano.texel(std::f32::consts::TAU, 0.0).unwrap().1, y);
     }
@@ -797,17 +797,17 @@ mod tests {
 
     #[test]
     fn panorama_columns_are_interleaved() {
-        // u = ((angle + π)·0x20000/π + 0x20000)/2 + 0x200; the span word is u >> 1, so column = (u
+        // u = ((angle + π)·131_072/π + 131_072)/2 + 512; the span word is u >> 1, so column = (u
         // >> 7) & 3 and row = (u >> 9) & 255: successive headings step through the 4 columns of a
         // row.
         let pano = panorama();
         let step = std::f32::consts::PI / 512.0; // 128 units of u
         let at = |k: f32| pano.texel(-std::f32::consts::PI + k * step, 0.0).unwrap();
-        // angle = −π: u = 0x10200 → row 0x81, column 0.
-        assert_eq!(at(0.0), (0, 0x81));
-        assert_eq!(at(1.0), (64, 0x81));
-        assert_eq!(at(3.0), (192, 0x81));
-        assert_eq!(at(4.0), (0, 0x82));
+        // angle = −π: u = 66_048 → row 129, column 0.
+        assert_eq!(at(0.0), (0, 129));
+        assert_eq!(at(1.0), (64, 129));
+        assert_eq!(at(3.0), (192, 129));
+        assert_eq!(at(4.0), (0, 130));
     }
 
     /// A page whose every texel is distinct, so a texel names where it came from.
@@ -938,7 +938,7 @@ mod tests {
 
     #[test]
     fn flare_uses_the_alpha_of_the_s3_build() {
-        // PODS3DX: white vertices, alpha from its light values through table row 0xDC, doubled
+        // PODS3DX: white vertices, alpha from its light values through table row 220, doubled
         // as measured in the recording.
         let centre = Vec2::new(100.0, 100.0);
         let tris = flare(centre, GAME_SCREEN);

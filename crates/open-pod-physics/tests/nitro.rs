@@ -38,7 +38,7 @@ fn run(boost: Fixed, speed: i32) -> Car {
     );
     for _ in 0..TICKS {
         car.drive_boost = boost;
-        car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        car.tick(Input::ACCELERATE, &world, TICK_DT);
     }
     car
 }
@@ -61,8 +61,8 @@ fn no_boost_is_the_original_tick() {
     }
     for _ in 0..TICKS {
         zeroed.drive_boost = Fixed::ZERO;
-        plain.tick(Input(Input::ACCELERATE), &world, TICK_DT);
-        zeroed.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        plain.tick(Input::ACCELERATE, &world, TICK_DT);
+        zeroed.tick(Input::ACCELERATE, &world, TICK_DT);
     }
     assert_eq!(format!("{plain:?}"), format!("{zeroed:?}"));
 }
@@ -107,7 +107,7 @@ fn beltane() -> Option<(Car, CollisionWorld)> {
     let grid = &track.forward.grid[0];
     car.place(grid.position, grid.forward, &world);
     for _ in 0..240 {
-        car.tick(Input(Input::BRAKE), &world, TICK_DT);
+        car.tick(Input::BRAKE, &world, TICK_DT);
     }
     Some((car, world))
 }
@@ -122,7 +122,7 @@ fn a_boost_drives_the_car_faster_on_beltane() {
         let mut car = start.clone();
         for _ in 0..TICKS {
             car.drive_boost = boost;
-            car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+            car.tick(Input::ACCELERATE, &world, TICK_DT);
         }
         car.rot[0].dot(car.vel).to_f32() * 3.6
     };
@@ -142,7 +142,7 @@ fn pushed(thrust: Fixed, kick: Fixed, ticks: u32) -> Option<(f32, f64)> {
     for tick in 0..ticks {
         car.thrust_boost = thrust;
         car.kick_boost = if tick == 0 { kick } else { Fixed::ZERO };
-        car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        car.tick(Input::ACCELERATE, &world, TICK_DT);
     }
     Some(((car.rot[0].dot(car.vel).to_f32() * 3.6), top))
 }

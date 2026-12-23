@@ -10,38 +10,31 @@
 //! ```
 
 use open_pod_formats::menu::OptionKind;
-use open_pod_physics::Views;
+use open_pod_options::Views;
 
 use crate::edit::{self, Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{CHOIX_1_JOUEUR, DISABLED, Flow, HIDDEN, SELECTABLE};
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
 use crate::sessions::Transport;
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{SpriteDraw, TextDraw};
 
-/// The connection screen.
-pub(crate) const CONNECTION: i32 = 53;
 /// The LAN ports one may type: unprivileged, with a next for the host.
 pub(crate) const LAN_PORTS: std::ops::RangeInclusive<u16> = 1024..=65534;
 /// The port box's digits (the original's holds 4).
 const PORT_DIGITS: i32 = 5;
 
-const MJ_SPLIT_ONOFF: u16 = 123;
-const MJ_NETWORK_ONOFF: u16 = 125;
-const MJ_INTERNET_ONOFF: u16 = 126;
-const MJ_CHANGE_SOCKET_NUMBER: u16 = 133;
-const INIT_MENU_53: u16 = 136;
-const MJ_SORTIE_CHOIX_MODE_CONNEXION: u16 = 137;
-const MJ_VALIDE_MODECONNEXION: u16 = 140;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 7] = [
-    MJ_SPLIT_ONOFF,
-    MJ_NETWORK_ONOFF,
-    MJ_INTERNET_ONOFF,
-    MJ_CHANGE_SOCKET_NUMBER,
-    INIT_MENU_53,
-    MJ_SORTIE_CHOIX_MODE_CONNEXION,
-    MJ_VALIDE_MODECONNEXION,
+pub(crate) const FUNCTIONS: [Function; 7] = [
+    Function::SplitScreenToggle,
+    Function::NetworkToggle,
+    Function::InternetToggle,
+    Function::ChangePort,
+    Function::InitConnection,
+    Function::ConnectionBack,
+    Function::ConnectionOk,
 ];
 
 /// The connections' poly variables: split, link, modem, network, internet.
@@ -51,7 +44,7 @@ const NETWORK_VARIABLE: usize = 31;
 const INTERNET_VARIABLE: usize = 32;
 const ON: i32 = 1;
 
-/// The screen's options (option `k` at +0x54 + 4k).
+/// The screen's options.
 mod options {
     /// OK: selectable once a connection is chosen.
     pub(super) const OK: usize = 27;
@@ -68,7 +61,7 @@ mod options {
 }
 
 /// *Port:* the screen's own background has every connection painted on, the inert ones too;
-/// it is drawn on the graphics screen's bare plate instead, with the buttons' own pictures,
+/// it is drawn on the graphics screen's bare plate instead, with the buttons' own images,
 /// the controls screen's BACK and OK, and Options' volume box as the port's field.
 mod layout {
     use open_pod_formats::menu::Frame;
@@ -76,7 +69,7 @@ mod layout {
     use crate::graphics::Slices;
     use open_pod_frame::{Part, SpriteDraw};
 
-    /// SPLIT, NETWORK, INTERNET: their pictures' size, a step apart, centred on the screen.
+    /// SPLIT, NETWORK, INTERNET: their images' size, a step apart, centred on the screen.
     const BUTTON: (i32, i32) = (100, 33);
     const STEP: i32 = 50;
     /// As OK's right inset.
@@ -129,14 +122,15 @@ mod layout {
 
     /// The port's field.
     pub(super) fn field() -> [SpriteDraw; 3] {
-        crate::graphics::sliced(crate::graphics::OPTIONS_PICTURE, &FIELD, &FIELD_FRAME)
+        crate::graphics::sliced(crate::graphics::OPTIONS_IMAGE, &FIELD, &FIELD_FRAME)
     }
 }
 
 /// Lays the screen out on the bare plate (see [`layout`]).
 pub(crate) fn install(front_end: &mut FrontEnd) {
     use crate::graphics::{BACK_FRAME, BORROWED_BACK, BORROWED_OK, OK_FRAME, PLATE};
-    let menu = front_end.menu_mut(CONNECTION);
+
+    let menu = front_end.menu_mut(MenuId::Connection);
     menu.background = PLATE;
     for (k, option) in (0..).zip(options::BUTTONS) {
         menu.options[option].frame = layout::button(k);
@@ -158,24 +152,24 @@ pub(crate) fn install(front_end: &mut FrontEnd) {
 }
 
 /// The focus border of BACK and OK, as on the graphics screen.
-pub(crate) fn border(menu: i32, option: usize) -> Option<crate::focus::Border> {
-    (menu == CONNECTION && [options::CANCEL, options::OK].contains(&option)).then(|| {
+pub(crate) fn border(menu: MenuId, option: usize) -> Option<crate::focus::Border> {
+    (menu == MenuId::Connection && [options::CANCEL, options::OK].contains(&option)).then(|| {
         crate::focus::Border::new(crate::focus::Style::Pulse, crate::graphics::BACK_OK_BORDER)
     })
 }
 
 impl FrontEnd {
-    pub(crate) fn run_multi_player(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_multi_player(&mut self, function: Function) -> Option<Flow> {
         match function {
-            INIT_MENU_53 => self.init_connection(),
-            MJ_SPLIT_ONOFF => self.toggle_split(),
-            MJ_NETWORK_ONOFF => self.toggle_transport(Transport::Lan),
-            MJ_INTERNET_ONOFF => self.toggle_transport(Transport::Internet),
-            MJ_CHANGE_SOCKET_NUMBER => self.type_port(),
-            MJ_SORTIE_CHOIX_MODE_CONNEXION => self.back(),
-            MJ_VALIDE_MODECONNEXION => self.connect(),
+            Function::InitConnection => self.init_connection(),
+            Function::SplitScreenToggle => self.toggle_split(),
+            Function::NetworkToggle => self.toggle_transport(Transport::Lan),
+            Function::InternetToggle => self.toggle_transport(Transport::Internet),
+            Function::ChangePort => self.type_port(),
+            Function::ConnectionBack => self.back(),
+            Function::ConnectionOk => self.connect(),
             // One Player: one human; its menu opens as usual.
-            CHOIX_1_JOUEUR => {
+            Function::OnePlayer => {
                 self.views = Views::Single;
                 self.duel = crate::lobby::Duel::Off;
                 return Some(Flow::Continue);
@@ -192,11 +186,11 @@ impl FrontEnd {
         for variable in CONNECTION_VARIABLES {
             self.poly[variable] = 0;
         }
-        let count = self.menu_mut(CONNECTION).options.len();
+        let count = self.menu_mut(MenuId::Connection).options.len();
         for option in options::HIDDEN.into_iter().flatten().filter(|&k| k < count) {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
-        for option in &mut self.menu_mut(CONNECTION).options {
+        for option in &mut self.menu_mut(MenuId::Connection).options {
             if let OptionKind::CheckBox { checked, .. } = &mut option.kind {
                 *checked = false;
             }
@@ -241,9 +235,9 @@ impl FrontEnd {
         self.poly[NETWORK_VARIABLE] = on(Transport::Lan);
         self.poly[INTERNET_VARIABLE] = on(Transport::Internet);
         let port = if self.net.transport == Transport::Lan {
-            SELECTABLE
+            OptionState::Selectable
         } else {
-            HIDDEN
+            OptionState::Hidden
         };
         self.set_state(options::PORT, port);
         let lan_port = self.settings.lan_port.to_string();
@@ -251,9 +245,9 @@ impl FrontEnd {
             edit.text = lan_port;
         }
         let ok = if split || network {
-            SELECTABLE
+            OptionState::Selectable
         } else {
-            DISABLED
+            OptionState::Disabled
         };
         self.set_state(options::OK, ok);
     }
@@ -289,21 +283,21 @@ impl FrontEnd {
     /// as its host.
     fn connect(&mut self) {
         if self.net.transport != Transport::None {
-            self.enter(crate::sessions::SESSIONS);
+            self.enter(MenuId::Sessions);
         } else if self.views == Views::Split {
-            self.enter(crate::lobby::LOBBY);
+            self.enter(MenuId::Lobby);
         }
     }
 
     /// *Port:* the title, and the port's field while the port is shown (see [`layout`]).
-    pub(crate) fn connection_extras(&self, menu: i32) -> (Vec<SpriteDraw>, Vec<TextDraw>) {
-        if menu != CONNECTION {
+    pub(crate) fn connection_extras(&self, menu: MenuId) -> (Vec<SpriteDraw>, Vec<TextDraw>) {
+        if menu != MenuId::Connection {
             return (Vec::new(), Vec::new());
         }
-        let field = if self.option(options::PORT).state >= DISABLED {
-            layout::field().to_vec()
-        } else {
-            Vec::new()
+        // The port box's field, while the box is in use.
+        let field = match self.option(options::PORT).state {
+            OptionState::Hidden | OptionState::Shown => Vec::new(),
+            _ => layout::field().to_vec(),
         };
         let title = crate::graphics_texts::words(self.settings.language).multi_player;
         (field, self.heading(title))
@@ -327,8 +321,8 @@ mod tests {
     #[test]
     fn the_first_release_s_connection_screen_opens() {
         let Some(mut fe) = front_end() else { return };
-        fe.menu_mut(CONNECTION).options.pop();
-        fe.open(CONNECTION);
-        assert_eq!(fe.option(options::OK).state, DISABLED);
+        fe.menu_mut(MenuId::Connection).options.pop();
+        fe.open(MenuId::Connection);
+        assert_eq!(fe.option(options::OK).state, OptionState::Disabled);
     }
 }

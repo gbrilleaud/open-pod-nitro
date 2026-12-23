@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Raylib's default shader for 2-D textured draws, sampling inside the quad: the HUD's and menus'
-//! glyphs and pictures, the videos, the 3dfx flare.
+//! glyphs and images, the videos, the 3dfx flare.
 
 use raylib::prelude::*;
 

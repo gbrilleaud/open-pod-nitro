@@ -1,0 +1,15 @@
+[package]
+name = "open-pod-device"
+description = "raylib adapter for the devices beside the GPU: the audio output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+raylib.workspace = true
+
+[lints]
+workspace = true

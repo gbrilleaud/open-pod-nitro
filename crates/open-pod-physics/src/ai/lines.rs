@@ -9,30 +9,17 @@
 
 use std::collections::HashMap;
 
-use open_pod_formats::track::DrivingLines;
+use open_pod_formats::track::{Constraint, DrivingLines, LineKind};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::beacons::Chains;
 use crate::graph::{Graph, GraphPosition};
 use crate::script::{DriverEvent, EventRef, Script};
 
-/// Constraint types, the low four bits of a line's flags.
-pub(crate) const TYPE_MASK: u32 = 0xF;
-pub(crate) const REQUIRE_SPEED: u32 = 1;
-pub(crate) const LIMIT_SPEED: u32 = 2;
-pub(crate) const STOP_ATTACK: u32 = 3;
-pub(crate) const RECOVER: u32 = 4;
-pub(crate) const PIT: u32 = 5;
-pub(crate) const START: u32 = 6;
-/// A line never chosen.
-const DISABLED: u32 = 0x80;
-/// A hidden shortcut's line.
-const SHORTCUT: u32 = 0x40;
-/// A shortcut this high is hidden: above every driver's level. Each `Pistes cachees` brings it
-/// down by as much, while it is that high.
+/// A shortcut this high is hidden: above every driver's level. The race start lifts every
+/// shortcut below it by as much (and lowers other lines at it or above); each `Pistes cachees`
+/// brings the shortcuts at it or above down by as much.
 const HIDDEN: i32 = 30;
-/// The speed parameter: the high half.
-pub(crate) const PARAMETER: u32 = 0xFFFF_0000;
 /// Level differences start here.
 const WORST_LEVEL: i32 = 100;
 /// Searches start at this Manhattan distance.
@@ -52,21 +39,43 @@ pub(crate) struct Line {
     pub start: usize,
     /// Points.
     pub count: usize,
-    /// The constraint word.
-    pub flags: u32,
+    /// What it asks of its driver.
+    pub constraint: Constraint,
 }
 
 impl Line {
-    /// Its level after `reveals` runs of `Pistes cachees`: each brings a shortcut at 30 or more down
-    /// by 30.
+    /// Recover, pit and start lines: taken only by a driver off the race line.
+    fn is_recovery(&self) -> bool {
+        matches!(
+            self.constraint.kind,
+            LineKind::Recover | LineKind::Pit | LineKind::Start
+        )
+    }
+
+    /// Its level after the race start and `reveals` runs of `Pistes cachees`.
+    ///
+    /// ```text
+    ///   shortcut 9:  start 39, a reveal 9      (a shipped shortcut: closed until revealed)
+    ///   plain 35:    start 5, reveals no matter
+    /// ```
     fn level_after(&self, reveals: u32) -> i32 {
-        if self.flags & SHORTCUT == 0 || self.level < HIDDEN {
-            return self.level;
+        if !self.constraint.shortcut {
+            return if self.level >= HIDDEN {
+                self.level - HIDDEN
+            } else {
+                self.level
+            };
         }
-        let steps = u32::try_from(self.level / HIDDEN)
+
+        let hidden = if self.level < HIDDEN {
+            self.level + HIDDEN
+        } else {
+            self.level
+        };
+        let steps = u32::try_from(hidden / HIDDEN)
             .unwrap_or_default()
             .min(reveals);
-        self.level - HIDDEN * steps as i32
+        hidden - HIDDEN * steps as i32
     }
 }
 
@@ -80,7 +89,7 @@ pub struct AiTrack {
     /// The section of each section event the load numbered.
     pub(crate) section_events: HashMap<EventRef, usize>,
     /// The constraint of each constraint event the lines name (`.rso` `PLANS CONTRAINTES`).
-    pub(crate) constraint_events: HashMap<EventRef, u32>,
+    pub(crate) constraint_events: HashMap<EventRef, Constraint>,
     /// The section of each pit decision the load numbered.
     pub(crate) pit_events: HashMap<EventRef, usize>,
 }
@@ -100,7 +109,7 @@ impl AiTrack {
                         level: i32::from(t.level as i16),
                         start: t.start,
                         count: t.count,
-                        flags: t.constraint,
+                        constraint: t.constraint,
                     })
                     .collect()
             })
@@ -108,7 +117,7 @@ impl AiTrack {
         let recovery = sections
             .iter()
             .flatten()
-            .filter(|l| matches!(l.flags & TYPE_MASK, RECOVER | PIT | START))
+            .filter(|l| l.is_recovery())
             .copied()
             .collect();
 
@@ -182,7 +191,7 @@ impl AiTrack {
         let mut best = WORST_LEVEL;
         let mut chosen = None;
         for (index, line) in self.sections.get(section)?.iter().enumerate() {
-            if line.flags & DISABLED != 0 {
+            if line.constraint.disabled {
                 continue;
             }
             let line_level = line.level_after(reveals);
@@ -190,11 +199,12 @@ impl AiTrack {
             if gap > best {
                 continue;
             }
-            let kind = line.flags & TYPE_MASK;
-            if kind == REQUIRE_SPEED && speed.raw() as u32 <= line.flags & PARAMETER {
+            // Unsigned, as the game compares: reversing counts as fast.
+            let too_slow = speed.raw() as u32 <= line.constraint.speed();
+            if line.constraint.kind == LineKind::RequireSpeed && too_slow {
                 continue;
             }
-            if matches!(kind, RECOVER | PIT | START) {
+            if line.is_recovery() {
                 continue;
             }
             if gap == best {
@@ -212,11 +222,9 @@ impl AiTrack {
     /// The section's pit line open to a racer: the first one not disabled, of type pit, with the
     /// racer's bit in its parameter.
     pub(crate) fn pit_line(&self, section: usize, racer: usize) -> Option<Line> {
-        let bit = 1u32.checked_shl(racer as u32)?;
         self.sections.get(section)?.iter().copied().find(|line| {
-            line.flags & DISABLED == 0
-                && line.flags & TYPE_MASK == PIT
-                && (line.flags >> 16) & bit != 0
+            let c = line.constraint;
+            !c.disabled && c.kind == LineKind::Pit && c.admits(racer)
         })
     }
 
@@ -301,7 +309,7 @@ impl AiTrack {
         }
         let mut best = Fixed::from_raw(i32::MAX);
         for line in section.map_or(&[][..], |s| &self.sections[s][..]) {
-            if line.flags & DISABLED != 0 || line.flags & TYPE_MASK == REQUIRE_SPEED {
+            if line.constraint.disabled || line.constraint.kind == LineKind::RequireSpeed {
                 continue;
             }
             for k in line.start..line.start + line.count.saturating_sub(1) {
@@ -398,41 +406,67 @@ mod tests {
 
     use super::*;
 
-    /// Only hidden shortcuts come down, by 30 a reveal while at 30 or more.
+    const PLAIN: Constraint = Constraint::NONE;
+    const SHORTCUT: Constraint = Constraint {
+        shortcut: true,
+        ..Constraint::NONE
+    };
+
+    /// The race start lifts shortcuts below 30 by 30 and lowers other lines at 30 or more by
+    /// 30; each reveal brings shortcuts at 30 or more down by 30.
     #[test]
-    fn reveals_lower_hidden_shortcuts_only() {
-        let line = |level, flags| Line {
+    fn the_start_hides_shortcuts_and_reveals_lower_them() {
+        let line = |level, constraint| Line {
             level,
             start: 0,
             count: 1,
-            flags,
+            constraint,
         };
         let levels = |reveals| {
             [
+                line(9, SHORTCUT),
                 line(35, SHORTCUT),
                 line(29, SHORTCUT),
-                line(35, 0),
+                line(35, PLAIN),
                 line(65, SHORTCUT),
             ]
             .map(|l| l.level_after(reveals))
         };
-        assert_eq!(levels(0), [35, 29, 35, 65]);
-        assert_eq!(levels(1), [5, 29, 35, 35]);
-        assert_eq!(levels(2), [5, 29, 35, 5]);
-        assert_eq!(levels(u32::MAX), [5, 29, 35, 5]);
+        assert_eq!(levels(0), [39, 35, 59, 5, 65]);
+        assert_eq!(levels(1), [9, 5, 29, 5, 35]);
+        assert_eq!(levels(2), [9, 5, 29, 5, 5]);
+        assert_eq!(levels(u32::MAX), [9, 5, 29, 5, 5]);
+    }
+
+    /// The shipped tracks' shortcuts lie at 0–14, as the drivers: closed until revealed.
+    #[test]
+    fn a_shipped_shortcut_waits_for_its_reveal() {
+        let line = |level, constraint| Line {
+            level,
+            start: 0,
+            count: 1,
+            constraint,
+        };
+        let ai = AiTrack {
+            sections: vec![vec![line(9, PLAIN), line(3, SHORTCUT)]],
+            ..AiTrack::default()
+        };
+        let chosen = |reveals| ai.choose(0, 4, Fixed::ZERO, reveals).map(|(k, _)| k);
+        assert_eq!(chosen(0), Some(0));
+        assert_eq!(chosen(1), Some(1));
     }
 
     /// A reveal changes the line taken, and taking the count back undoes it.
     #[test]
     fn the_choice_follows_the_reveals() {
-        let line = |level, flags| Line {
+        let line = |level, constraint| Line {
             level,
             start: 0,
             count: 1,
-            flags,
+            constraint,
         };
         let ai = AiTrack {
-            sections: vec![vec![line(9, 0), line(33, SHORTCUT)]],
+            sections: vec![vec![line(9, PLAIN), line(33, SHORTCUT)]],
             ..AiTrack::default()
         };
         let chosen = |reveals| ai.choose(0, 4, Fixed::ZERO, reveals).map(|(k, _)| k);

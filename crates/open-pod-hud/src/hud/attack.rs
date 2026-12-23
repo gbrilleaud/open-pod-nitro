@@ -12,8 +12,8 @@ use crate::time;
 /// The last lap's splits show this long after the line…
 const FLASH_TIME: Fixed = Fixed::from_int(5);
 /// …in turns shown and hidden…
-const FLASH_SHOWN: Fixed = Fixed::from_raw(0x8000);
-const FLASH_HIDDEN: Fixed = Fixed::from_raw(0x4000);
+const FLASH_SHOWN: Fixed = Fixed::from_raw(32_768);
+const FLASH_HIDDEN: Fixed = Fixed::from_raw(16_384);
 /// …but not in a race's first seconds.
 const FLASH_FROM: Fixed = Fixed::from_int(10);
 /// Times without minutes lose them: `00'12"34` → `12"34`.
@@ -148,7 +148,7 @@ impl Hud {
         self.sector_record_holder = Some(TimedMessage::new(text, now, message::LAP_RECORD));
     }
 
-    /// The lap's splits (block `0x08`): ` L<lap> ` with the lap's time, then a `P<n>` line per
+    /// The lap's splits: ` L<lap> ` with the lap's time, then a `P<n>` line per
     /// sector done and one for the sector running. After the line, the last lap's instead,
     /// blinking.
     pub(super) fn splits(&mut self, race: &RaceState, dt: Fixed, out: &mut Vec<TextDraw>) {
@@ -195,7 +195,7 @@ impl Hud {
         }
     }
 
-    /// The session's best lap (block `0x40`): its label, then its time or the player's name.
+    /// The session's best lap: its label, then its time or the player's name.
     pub(super) fn session_best(&mut self, race: &RaceState, dt: Fixed, out: &mut Vec<TextDraw>) {
         let Some(best) = race.session_best else {
             return;
@@ -208,7 +208,7 @@ impl Hud {
         self.session_best_holder = slot;
     }
 
-    /// The track's best total (block `0x100`).
+    /// The track's best total.
     pub(super) fn total_record(&mut self, race: &RaceState, dt: Fixed, out: &mut Vec<TextDraw>) {
         let Some(record) = race.total_record else {
             return;
@@ -221,7 +221,7 @@ impl Hud {
         self.total_record_holder = slot;
     }
 
-    /// The sector records (block `0x200`), when the first sector has one: a `P<n>` line per sector
+    /// The sector records, when the first sector has one: a `P<n>` line per sector
     /// with a record; the one just done may blink its new holder.
     pub(super) fn sector_records(&mut self, race: &RaceState, dt: Fixed, out: &mut Vec<TextDraw>) {
         if race.sector_records.first().copied().flatten().is_none() {

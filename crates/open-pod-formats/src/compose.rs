@@ -2,7 +2,7 @@
 //! The Optimized style's assets: of a BL4/BV4 file and its BL3/BV3 twin, each part from the richer
 //! one. A texture chapter with the larger pages wins, a mesh with more vertices; on a tie the 3dfx
 //! file's, the newer edit with 16-bit colour. The sky and the panorama are BL3's whatever their
-//! size: BL4's lack pictures (own skies, haze, colours). Face UVs address 256-texel pages in both,
+//! size: BL4's lack images (own skies, haze, colours). Face UVs address 256-texel pages in both,
 //! so chapters swap without remapping.
 //!
 //! ```text
@@ -72,7 +72,7 @@ fn richer_each<T: Detail>(voodoo: Vec<T>, software: Vec<T>) -> Vec<T> {
         .collect()
 }
 
-/// A track from its BL4 and BL3 files: BL3's sky picture and panorama. The rest of the track
+/// A track from its BL4 and BL3 files: BL3's sky image and panorama. The rest of the track
 /// (events, lines, lights, the flare page, which BL3 lacks) is BL4's.
 #[must_use]
 pub fn track(mut voodoo: Track, software: Track) -> Track {
@@ -88,7 +88,7 @@ pub fn track(mut voodoo: Track, software: Track) -> Track {
             descriptor.decor = richer(descriptor.decor.clone(), other.decor);
         }
     }
-    // The same parameters in both: only the pictures differ.
+    // The same parameters in both: only the images differ.
     voodoo.sky.textures = software.sky.textures;
     voodoo.background = software.background;
     voodoo

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use open_pod_audio::{
-    Command, Listener, Sample, VoiceId, VoiceParams, gain_of, pan_of, rear_of, stereo_gains,
+    Command, Listener, Sample, VoiceId, VoiceParams, distance_gain, pan, rear_gain, stereo_gains,
 };
 use open_pod_data::{AssetSource, GameData};
 use open_pod_nitro::sounds::{self, CRACKS, RATE, TIERS};
@@ -188,13 +188,13 @@ fn placed(
         .copied()
         .unwrap_or_default();
     let offset = std::array::from_fn(|i| at[i] - listener.position[i]);
-    let volume = gain_of(offset) * sample.volume * level;
-    let (left, right) = stereo_gains(volume, pan_of(offset, listener.right));
+    let volume = distance_gain(offset) * sample.volume * level;
+    let (left, right) = stereo_gains(volume, pan(offset, listener.right));
     VoiceParams {
         left,
         right,
         rate,
-        rear: rear_of(offset, listener.forward),
+        rear: rear_gain(offset, listener.forward),
     }
 }
 

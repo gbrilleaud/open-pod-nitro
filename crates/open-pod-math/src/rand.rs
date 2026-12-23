@@ -3,14 +3,14 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MULTIPLIER: u32 = 0x41C6_4E6D;
-const INCREMENT: u32 = 0x3039;
+const MULTIPLIER: u32 = 1_103_515_245;
+const INCREMENT: u32 = 12_345;
 /// `rand` gives 15 bits, from bit 16 of the state.
 const SHIFT: u32 = 16;
 const MASK: u32 = 0x7FFF;
 
 /// A `rand` state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rand {
     state: u32,
 }

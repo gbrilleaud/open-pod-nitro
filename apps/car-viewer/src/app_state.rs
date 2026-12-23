@@ -3,7 +3,7 @@ use glam::Vec3;
 use open_pod_formats::car::DamageState;
 use open_pod_mesh::SceneOptions;
 use open_pod_mesh::light::RenderProfile;
-use open_pod_render::{Fill, OrbitCamera};
+use open_pod_render::{FillMode, OrbitCamera};
 
 use crate::command::Command;
 
@@ -26,11 +26,11 @@ pub(crate) struct AppState {
 
 impl AppState {
     /// How the car is drawn.
-    pub(crate) fn fill(&self) -> Fill {
+    pub(crate) fn fill(&self) -> FillMode {
         if self.wireframe {
-            Fill::Wireframe
+            FillMode::Wireframe
         } else {
-            Fill::Solid
+            FillMode::Solid
         }
     }
 
@@ -70,11 +70,11 @@ impl AppState {
                     RenderProfile::Glide => RenderProfile::Software,
                 };
             }
-            Command::ToggleWheels => self.scene.wheels ^= true,
-            Command::ToggleShadow => self.scene.shadow ^= true,
-            Command::ToggleWireframe => self.wireframe ^= true,
-            Command::ToggleGrid => self.grid ^= true,
-            Command::ToggleInfo => self.info ^= true,
+            Command::ToggleWheels => self.scene.wheels = !self.scene.wheels,
+            Command::ToggleShadow => self.scene.shadow = !self.scene.shadow,
+            Command::ToggleWireframe => self.wireframe = !self.wireframe,
+            Command::ToggleGrid => self.grid = !self.grid,
+            Command::ToggleInfo => self.info = !self.info,
             Command::ResetCamera => self.camera = self.home_camera,
             Command::Orbit { yaw, pitch } => self.camera.orbit(yaw, pitch),
             Command::Pan { x, y } => self.camera.pan(x, y),

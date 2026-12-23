@@ -44,6 +44,7 @@ open-pod-iroh.workspace = true
 open-pod-mesh.workspace = true
 open-pod-physics.workspace = true
 open-pod-render = { package = "open-pod-render-wgpu", path = "../../crates/open-pod-render-wgpu" }
+open-pod-device = { package = "open-pod-device-wgpu", path = "../../crates/open-pod-device-wgpu" }
 open-pod-video.workspace = true
 raylib = { package = "open-pod-raylib-wgpu", path = "../../crates/open-pod-raylib-wgpu" }
 rfd.workspace = true

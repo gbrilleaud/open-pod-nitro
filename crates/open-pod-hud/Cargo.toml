@@ -13,6 +13,7 @@ open-pod-math.workspace = true
 
 [dev-dependencies]
 open-pod-data.workspace = true
+open-pod-physics.workspace = true
 
 [lints]
 workspace = true

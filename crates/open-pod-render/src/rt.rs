@@ -221,12 +221,12 @@ mod gl43 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::track::{TRACK_FS, TRACK_VS, track_relief_shaders};
+    use crate::track::{TRACK_FS, TRACK_VS, relief_shaders};
 
     #[test]
     fn the_track_shaders_trace_only_in_an_opengl_4_3_build() {
         let (vs, fs) = track_shader_sources(TRACK_VS, TRACK_FS);
-        let relief = track_relief_shaders();
+        let relief = relief_shaders(TRACK_VS);
         let (relief_vertex, relief_fragment) = track_shader_sources(&relief.0, &relief.1);
         for source in [&vs, &fs, &relief_vertex, &relief_fragment] {
             if shadows_supported() {

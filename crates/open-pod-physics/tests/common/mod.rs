@@ -5,7 +5,7 @@ use open_pod_math::{Fixed, FixedVec3};
 use open_pod_physics::{Car, PARTS, WHEELS};
 
 /// Below this speed the original's skid flags read an uninitialised stack slot.
-pub(crate) const SLOW_TYRE: Fixed = Fixed::from_raw(0xEA60);
+pub(crate) const SLOW_TYRE: Fixed = Fixed::from_raw(60_000);
 
 /// The fields of `make_pair_vectors.snapshot`.
 pub(crate) fn snapshot(car: &Car) -> Vec<(String, i32)> {
@@ -30,7 +30,7 @@ pub(crate) fn snapshot(car: &Car) -> Vec<(String, i32)> {
         ("brakeTimer", car.brake_timer.raw()),
         ("steerHold", car.steer_hold.raw()),
         ("stuck", car.stuck_timer()),
-        ("gear", i32::from(car.gear)),
+        ("gear", car.gear.slot() as i32),
     ] {
         out.push((name.into(), value));
     }

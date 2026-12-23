@@ -13,21 +13,20 @@
 use open_pod_formats::menu::OptionKind;
 use open_pod_hud::Players;
 use open_pod_input::Player;
-use open_pod_physics::Gearbox;
+use open_pod_options::Gearbox;
 
 use crate::front_end::FrontEnd;
-use crate::handlers::{Flow, SELECTABLE};
-
-const CHOIX_TIME_ATTACK_2_JOUEURS: u16 = 68;
-const CHOIX_VOITURE_JOUEUR2: u16 = 41;
+use crate::function::Function;
+use crate::handlers::Flow;
 
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 2] = [CHOIX_TIME_ATTACK_2_JOUEURS, CHOIX_VOITURE_JOUEUR2];
+pub(crate) const FUNCTIONS: [Function; 2] =
+    [Function::TimeAttackTwoPlayers, Function::SecondPlayerCar];
 
 /// The players.
 pub(crate) const PLAYERS: usize = 2;
 
-/// A player's car (the slot record's +0xC0, +0xC4).
+/// A player's car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PlayerCar {
     pub(crate) car: usize,
@@ -37,7 +36,7 @@ pub(crate) struct PlayerCar {
 /// The turns' state.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Turns {
-    /// The game-mode bit `0x10000`.
+    /// One player, or two taking turns.
     pub(crate) players: Players,
     /// Whose run it is.
     pub(crate) racer: Player,
@@ -72,10 +71,10 @@ impl Turns {
 }
 
 impl FrontEnd {
-    pub(crate) fn run_turns(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_turns(&mut self, function: Function) -> Option<Flow> {
         match function {
-            CHOIX_TIME_ATTACK_2_JOUEURS => self.toggle_two_players(),
-            CHOIX_VOITURE_JOUEUR2 => self.second_player_chooses(),
+            Function::TimeAttackTwoPlayers => self.toggle_two_players(),
+            Function::SecondPlayerCar => self.second_player_chooses(),
             _ => return None,
         }
         Some(Flow::Handled)
@@ -92,7 +91,11 @@ impl FrontEnd {
         if *checked {
             self.turns.players = Players::TakingTurns;
             self.turns.restart = true;
-            if self.option(crate::time_attack::GO_OPTION).state >= SELECTABLE {
+            if self
+                .option(crate::time_attack::GO_OPTION)
+                .state
+                .is_selectable()
+            {
                 self.focus_on(crate::time_attack::GO_OPTION);
             }
         } else {
@@ -168,7 +171,7 @@ impl FrontEnd {
     /// Who drives the run and in which car: with two players the racer's, in split screen
     /// player 1's, else the car menu's.
     pub(crate) fn driver(&self) -> (Player, PlayerCar) {
-        if self.views == open_pod_physics::Views::Split {
+        if self.views == open_pod_options::Views::Split {
             return (Player::One, self.turns.cars[Player::One.index()]);
         }
         match self.turns.players {

@@ -219,7 +219,7 @@ cartes AMD et Intel, conduite à la manette, presse-papiers, réseau local et in
   l'ajouter dans `crates/open-pod-raylib-wgpu`.
 - Une dépendance ou une option ajoutée à `apps/game/Cargo.toml` ou à
   `crates/open-pod-render/Cargo.toml` : la reporter dans `apps/game-vulkan` et
-  `crates/open-pod-render-wgpu`.
+  `crates/open-pod-render-wgpu`, et `crates/open-pod-device-wgpu` pour la sortie audio.
 - Un nouveau shader : l'ajouter à la liste de `vulkan_tests` (`open-pod-render/src/lib.rs`).
 - Un changement de `shadowRay` (`rt.rs`) : un test le signale, `SHADOW_RAY` (`glsl.rs`) est à
   revoir.

@@ -2,12 +2,12 @@
 //! `CIRCUITS.BIN`: the tracks of the menus.
 //! ```text
 //! int32 count
-//! record[count]               0x8C bytes each, every byte XOR 0x50:
-//!   0x00 char[20] name        Beltane
-//!   0x14 char[64] level       Beltane → BELTANE.BL3; the track menu shows it
-//!   0x7C u8 flags             bit 0 shown, bit 1 has a mirror version
-//!   0x80 u32 length           metres
-//!   0x84 u8 laps
+//! record[count]               140 bytes each, every byte XOR 80:
+//!     0 char[20] name         Beltane
+//!    20 char[64] level        Beltane → BELTANE.BL3; the track menu shows it
+//!   124 u8 flags              bit 0 shown, bit 1 has a mirror version
+//!   128 u32 length            metres
+//!   132 u8 laps
 //! ```
 
 use open_pod_pbdf::c_string;
@@ -15,14 +15,14 @@ use open_pod_pbdf::c_string;
 use crate::{Result, xor_records};
 
 const XOR: u8 = 0x50;
-const RECORD_SIZE: usize = 0x8C;
-const NAME: std::ops::Range<usize> = 0x00..0x14;
-const FILE: std::ops::Range<usize> = 0x14..0x54;
-const FLAGS: usize = 0x7C;
-const LENGTH: usize = 0x80;
-const LAPS: usize = 0x84;
+const RECORD_SIZE: usize = 140;
+const NAME: std::ops::Range<usize> = 0..20;
+const FILE: std::ops::Range<usize> = 20..84;
+const FLAGS: usize = 124;
+const LENGTH: usize = 128;
+const LAPS: usize = 132;
 /// The loader reads at most this many.
-const MOST: usize = 0x60;
+const MOST: usize = 96;
 const SHOWN: u8 = 1;
 const MIRRORED: u8 = 2;
 

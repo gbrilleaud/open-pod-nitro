@@ -4,14 +4,14 @@
 //! (`OPEN_POD_DATA_DIR`); skipped without it.
 
 use open_pod_data::{DirSource, GameData, locate_data_dir};
+use open_pod_formats::car::Zone;
 use open_pod_hud::{
     Countdown, DamageMark, Edge, Hud, HudFonts, HudSetup, HudState, HudTexts, ModeWord, RaceState,
     Racer, Seat, SpeedUnit,
 };
 use open_pod_math::Fixed;
 
-/// 1/60 s.
-const FRAME: Fixed = Fixed::from_raw(0x444);
+const FRAME: Fixed = open_pod_physics::TICK_DT;
 
 fn hud(seat: Seat) -> Option<Hud> {
     let data = GameData::new(DirSource::new(locate_data_dir(None)?));
@@ -137,7 +137,7 @@ fn damage_marks_keep_to_the_outline() {
         return;
     };
     let front = DamageMark {
-        zone: 0x10,
+        zone: Zone::FrontRight,
         level: 1,
     };
     let state = |damage: Vec<DamageMark>| HudState {

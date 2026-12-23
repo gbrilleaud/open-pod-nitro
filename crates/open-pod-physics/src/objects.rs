@@ -14,31 +14,28 @@ use open_pod_formats::track::Environment;
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::car::Car;
-use crate::collide::{BODY, Contact, PIECES, Pose, impulse, overlap, to_world, zones};
+use crate::collide::{Contact, PIECES, Pose, impulse, overlap, to_world, zones};
 use crate::world::{CollisionWorld, FaceShape};
 
 /// Gravity per contact sphere: its mass times this.
-const GRAVITY: Fixed = Fixed::from_raw(0x2D);
+const GRAVITY: Fixed = Fixed::from_raw(45);
 /// An object this far below its sector's floor is gone.
 const FALLEN: Fixed = Fixed::from_int(8);
 /// Object hits are a quarter as hard as car hits.
 const OBJECT_HIT_SHIFT: u32 = 2;
 /// A contact normal this close to a support's takes it over.
-const SAME_SUPPORT: i32 = 0xE290;
+const SAME_SUPPORT: i32 = 58_000;
 /// Grounded, the spin keeps this much each step.
-const SPIN_KEPT: Fixed = Fixed::from_raw(0xEA60);
+const SPIN_KEPT: Fixed = Fixed::from_raw(60_000);
 /// Slower along the ground, the object stops.
-const SLIDING: Fixed = Fixed::from_raw(0x7530);
+const SLIDING: Fixed = Fixed::from_raw(30_000);
 /// A sideways force under this, per mass, does not move a grounded object.
 const GRIP_LIMIT: i32 = 8;
 /// More grounded contacts than this at rest: the object stops moving.
 const RESTING_CONTACTS: usize = 2;
-/// The flags of a contact sphere (`+0x3C`).
-const ON_GROUND: u8 = 1;
-const ON_WALL: u8 = 2;
 
 /// A normal an object rests on: a face's, or one an object hit stored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NormalRef {
     /// A face of a sector.
     Face {
@@ -60,7 +57,7 @@ struct Sinking {
 }
 
 /// A plane an object meets: a point on it and its normal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Plane {
     /// The face's first corner, or the contact point.
     pub point: FixedVec3,
@@ -68,8 +65,8 @@ pub struct Plane {
     pub normal: NormalRef,
 }
 
-/// A collision sphere of an object (0x40 bytes).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// A collision sphere of an object (64 bytes).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sphere {
     /// Radius.
     pub radius: Fixed,
@@ -79,19 +76,21 @@ pub struct Sphere {
     pub world: FixedVec3,
     /// Mass, 16.16.
     pub mass: Fixed,
-    /// The step's force that moves it (`+0x20`).
+    /// The step's force that moves it.
     pub drive: FixedVec3,
-    /// The step's force that holds it out of a plane (`+0x2C`): it moves the object, but
+    /// The step's force that holds it out of a plane: it moves the object, but
     /// does not stay in its velocity.
     pub hold: FixedVec3,
     /// The sector its object was last found touching.
     pub sector: usize,
-    /// On the ground, on a wall.
-    pub flags: u8,
+    /// Touching the ground this step.
+    pub on_ground: bool,
+    /// Touching a wall this step.
+    pub on_wall: bool,
 }
 
-/// A decoration that can be pushed (0xD0 bytes).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A decoration that can be pushed (208 bytes).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TrackObject {
     /// Its place in the environment's global list, which also picks its model.
     pub placement: usize,
@@ -105,7 +104,7 @@ pub struct TrackObject {
     pub inertia: [i32; 3],
     /// Hits lower them; nothing happens below 0.
     pub hit_points: i32,
-    /// The stored matrix (`+0x40`), as the placement gives it; its columns are the model's
+    /// The stored matrix, as the placement gives it; its columns are the model's
     /// axes in the track.
     pub rot: [FixedVec3; 3],
     /// Position of its origin.
@@ -125,7 +124,7 @@ pub struct TrackObject {
 }
 
 /// The objects of a track.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub struct TrackObjects {
     /// The objects, in the environment's order.
     pub objects: Vec<TrackObject>,
@@ -206,6 +205,41 @@ impl TrackObject {
         }
     }
 
+    /// Each grounded sphere's share of what the ground holds: the push into it, and the fall
+    /// stopped.
+    fn ground_hold(&self, n: FixedVec3, force: FixedVec3, grounded: usize, tick: i64) -> FixedVec3 {
+        let pushed = n.dot(force);
+        let mut share = if pushed < Fixed::ZERO {
+            pushed.raw().wrapping_neg()
+        } else {
+            0
+        };
+        let falling = n.dot(self.vel);
+        if falling < Fixed::ZERO {
+            share = share
+                .wrapping_sub(divide(i64::from(falling.raw()) * self.mass_units(), tick).raw());
+        }
+        n.scale(Fixed::from_raw(share / grounded as i32))
+    }
+
+    /// The spheres' pushes, spent: the force, the planes' hold and the torque.
+    fn sum_spheres(&mut self, on_ground: FixedVec3) -> (FixedVec3, FixedVec3, FixedVec3) {
+        let mut force = self.force;
+        let mut out_of_planes = FixedVec3::ZERO;
+        let mut torque = self.torque;
+        for sphere in &mut self.spheres {
+            if sphere.on_ground {
+                sphere.drive += on_ground;
+            }
+            force += sphere.drive;
+            out_of_planes += sphere.hold;
+            torque += (sphere.world - self.pos).cross(sphere.drive);
+            sphere.drive = FixedVec3::ZERO;
+            sphere.hold = FixedVec3::ZERO;
+        }
+        (force, out_of_planes, torque)
+    }
+
     /// Whole mass units, the divisor of the step.
     fn mass_units(&self) -> i64 {
         i64::from(self.mass.to_int())
@@ -224,7 +258,7 @@ impl TrackObject {
         let (mut grounded, mut walled) = (0usize, 0usize);
         let axes = self.axes();
         for sphere in &mut self.spheres {
-            sphere.flags = 0;
+            (sphere.on_ground, sphere.on_wall) = (false, false);
             sphere.world = to_world(&axes, sphere.local, self.pos);
             let weight = sphere.mass * GRAVITY;
             force.z -= weight;
@@ -233,7 +267,7 @@ impl TrackObject {
             if let Some((point, n)) = ground {
                 let d = n.dot(sphere.world - point);
                 if d < sphere.radius {
-                    sphere.flags = ON_GROUND;
+                    sphere.on_ground = true;
                     grounded += 1;
                     sphere.hold += n.scale(divide(
                         i64::from((sphere.radius - d).raw()) * units,
@@ -244,7 +278,7 @@ impl TrackObject {
             if let Some((point, n)) = wall {
                 let d = n.dot(sphere.world - point);
                 if d < sphere.radius {
-                    sphere.flags |= ON_WALL;
+                    sphere.on_wall = true;
                     walled += 1;
                     sphere.hold += n.scale(divide(
                         i64::from((sphere.radius - d).raw()) * units,
@@ -468,20 +502,10 @@ impl TrackObjects {
         // 5. The ground holds what pushes into it, shared by the grounded spheres; a wall
         //    takes the hit's force into it.
         let units = object.mass_units();
-        let mut on_ground = FixedVec3::ZERO;
-        if let (true, Some(n)) = (grounded > 0, ground_n) {
-            let pushed = n.dot(force);
-            let mut share = if pushed < Fixed::ZERO {
-                pushed.raw().wrapping_neg()
-            } else {
-                0
-            };
-            let falling = n.dot(object.vel);
-            if falling < Fixed::ZERO {
-                share = share.wrapping_sub(divide(i64::from(falling.raw()) * units, tick).raw());
-            }
-            on_ground = n.scale(Fixed::from_raw(share / grounded as i32));
-        }
+        let on_ground = match (grounded > 0, ground_n) {
+            (true, Some(n)) => object.ground_hold(n, force, grounded, tick),
+            _ => FixedVec3::ZERO,
+        };
         if let (true, Some(n)) = (walled > 0, wall_n) {
             let into = n.dot(object.force);
             if into < Fixed::ZERO {
@@ -490,19 +514,7 @@ impl TrackObjects {
         }
 
         // 6. The sums of the spheres.
-        let mut force = object.force;
-        let mut out_of_planes = FixedVec3::ZERO;
-        let mut torque = object.torque;
-        for sphere in &mut object.spheres {
-            if sphere.flags & ON_GROUND != 0 {
-                sphere.drive += on_ground;
-            }
-            force += sphere.drive;
-            out_of_planes += sphere.hold;
-            torque += (sphere.world - object.pos).cross(sphere.drive);
-            sphere.drive = FixedVec3::ZERO;
-            sphere.hold = FixedVec3::ZERO;
-        }
+        let (mut force, out_of_planes, torque) = object.sum_spheres(on_ground);
 
         // 7. On the ground, a small sideways force does not move it.
         if let (true, Some(n)) = (grounded > 0, ground_n) {
@@ -613,7 +625,7 @@ fn touched(
 ) -> Option<(Plane, bool)> {
     let sector = &world.sectors[s];
     let face = &sector.faces[f];
-    if sector.sphere_depth(face, centre, radius) <= Fixed::ZERO {
+    if sector.penetration_depth(face, centre, radius) <= Fixed::ZERO {
         return None;
     }
     let corner = match &face.shape {
@@ -633,10 +645,9 @@ fn hit_by_car(car: &mut Car, object: &mut TrackObject, world: &CollisionWorld, d
     let Some(contact) = overlap(&car.hull.prism, &pose, &object.prism, &object.pose()) else {
         return false;
     };
-    let hit_zones = zones(&car.hull, &pose, &contact);
-    if hit_zones == 0 {
+    let Some(hit_zones) = zones(&car.hull, &pose, &contact) else {
         return false;
-    }
+    };
     let n = contact.normal;
     let j = impulse(car.vel, car.chassis_mass, object.vel, object.mass, n, dt);
     let shift = n.scale(Fixed::from_raw(contact.depth.raw() / 2));
@@ -645,6 +656,6 @@ fn hit_by_car(car: &mut Car, object: &mut TrackObject, world: &CollisionWorld, d
 
     car.move_by(-shift, world);
     car.push(&contact, -n, j);
-    car.damage_hit((hit_zones & BODY) as u8, j);
+    car.damage_hit(hit_zones, j);
     true
 }

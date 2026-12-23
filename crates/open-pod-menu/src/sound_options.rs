@@ -4,7 +4,7 @@
 //!
 //! ```text
 //!  music (3), effects (4) ──▶ the chosen volume: box 13, − 20, + 19
-//!  stereo (16), intro (6): a picture per value of their variable, 0 or 10; a click flips it
+//!  stereo (16), intro (6): an image per value of their variable, 0 or 10; a click flips it
 //!  Dolby: on (14) and off (15), one checked
 //! ```
 
@@ -13,33 +13,23 @@ use open_pod_formats::menu::OptionKind;
 use crate::choice::{Dolby, Intro, MAX_VOLUME, MusicPlayer, Stereo};
 use crate::edit::{self, Edit, Ending, Filter, Purpose};
 use crate::front_end::FrontEnd;
-use crate::handlers::{Flow, HIDDEN, SELECTABLE};
-
-const OP_MUSIC: u16 = 202;
-const OP_SOUND_FX: u16 = 203;
-const OP_MANAGE_PLAY: u16 = 204;
-const OP_MANAGE_NOPLAY: u16 = 205;
-const OP_VOLUME: u16 = 207;
-const OP_DOLBY_ON: u16 = 208;
-const OP_DOLBY_OFF: u16 = 209;
-const OP_MANAGE_NORMAL_STEREO: u16 = 210;
-const OP_MANAGE_REVERSE_STEREO: u16 = 211;
-const OP_VOLUME_PLUS: u16 = 214;
-const OP_VOLUME_MOINS: u16 = 215;
+use crate::function::Function;
+use crate::handlers::Flow;
+use open_pod_formats::menu::OptionState;
 
 /// The functions run here.
-pub(crate) const FUNCTIONS: [u16; 11] = [
-    OP_MUSIC,
-    OP_SOUND_FX,
-    OP_MANAGE_PLAY,
-    OP_MANAGE_NOPLAY,
-    OP_VOLUME,
-    OP_DOLBY_ON,
-    OP_DOLBY_OFF,
-    OP_MANAGE_NORMAL_STEREO,
-    OP_MANAGE_REVERSE_STEREO,
-    OP_VOLUME_PLUS,
-    OP_VOLUME_MOINS,
+pub(crate) const FUNCTIONS: [Function; 11] = [
+    Function::Music,
+    Function::SoundEffects,
+    Function::MusicPlay,
+    Function::MusicStop,
+    Function::Volume,
+    Function::SurroundOn,
+    Function::SurroundOff,
+    Function::StereoNormal,
+    Function::StereoReversed,
+    Function::VolumeUp,
+    Function::VolumeDown,
 ];
 
 /// Menu 10's options.
@@ -68,35 +58,35 @@ pub(crate) enum ChosenVolume {
 /// The stereo button's variable and the intro's.
 const STEREO_VARIABLE: usize = 42;
 const INTRO_VARIABLE: usize = 43;
-/// Their values: the first picture (reversed stereo, the intro shown), the second.
+/// Their values: the first image (reversed stereo, the intro shown), the second.
 const FIRST: i32 = 0;
 const SECOND: i32 = 10;
 
 impl FrontEnd {
-    pub(crate) fn run_sound_options(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_sound_options(&mut self, function: Function) -> Option<Flow> {
         let sound = &mut self.settings.sound;
         match function {
-            OP_MUSIC => self.show_volume(ChosenVolume::Music),
-            OP_SOUND_FX => self.show_volume(ChosenVolume::Effects),
-            OP_VOLUME => {
+            Function::Music => self.show_volume(ChosenVolume::Music),
+            Function::SoundEffects => self.show_volume(ChosenVolume::Effects),
+            Function::Volume => {
                 self.type_volume();
                 return Some(Flow::Handled);
             }
             // A step of the chosen volume, within 0–100.
-            OP_VOLUME_PLUS => {
+            Function::VolumeUp => {
                 let volume = self.chosen_volume_mut();
                 *volume = (*volume + 1).min(MAX_VOLUME);
             }
-            OP_VOLUME_MOINS => {
+            Function::VolumeDown => {
                 let volume = self.chosen_volume_mut();
                 *volume = volume.saturating_sub(1);
             }
-            OP_DOLBY_ON => sound.dolby = Dolby::On,
-            OP_DOLBY_OFF => sound.dolby = Dolby::Off,
-            OP_MANAGE_NORMAL_STEREO => sound.stereo = Stereo::Normal,
-            OP_MANAGE_REVERSE_STEREO => sound.stereo = Stereo::Reversed,
-            OP_MANAGE_PLAY => self.settings.intro = Intro::Skipped,
-            OP_MANAGE_NOPLAY => self.settings.intro = Intro::Shown,
+            Function::SurroundOn => sound.dolby = Dolby::On,
+            Function::SurroundOff => sound.dolby = Dolby::Off,
+            Function::StereoNormal => sound.stereo = Stereo::Normal,
+            Function::StereoReversed => sound.stereo = Stereo::Reversed,
+            Function::MusicPlay => self.settings.intro = Intro::Skipped,
+            Function::MusicStop => self.settings.intro = Intro::Shown,
             _ => return None,
         }
         self.show_sound();
@@ -107,17 +97,17 @@ impl FrontEnd {
     /// the volume hidden until chosen.
     pub(crate) fn init_sound_options(&mut self) {
         let (music, below) = match self.settings.sound.music {
-            MusicPlayer::Present => (SELECTABLE, options::MUSIC),
-            MusicPlayer::Absent => (HIDDEN, options::EFFECTS),
+            MusicPlayer::Present => (OptionState::Selectable, options::MUSIC),
+            MusicPlayer::Absent => (OptionState::Hidden, options::EFFECTS),
         };
         self.set_state(options::MUSIC, music);
-        self.set_state(options::EFFECTS, SELECTABLE);
+        self.set_state(options::EFFECTS, OptionState::Selectable);
         self.option_mut(options::BALANCE).links.down = below as i16;
         self.option_mut(options::CONTROLS).links.up = below as i16;
         for option in [options::VOLUME, options::LOUDER, options::SOFTER] {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
-        self.set_state(options::STEREO, SELECTABLE);
+        self.set_state(options::STEREO, OptionState::Selectable);
         self.show_sound();
     }
 
@@ -125,7 +115,7 @@ impl FrontEnd {
     fn show_volume(&mut self, chosen: ChosenVolume) {
         self.chosen_volume = chosen;
         for option in [options::VOLUME, options::LOUDER, options::SOFTER] {
-            self.set_state(option, SELECTABLE);
+            self.set_state(option, OptionState::Selectable);
         }
         self.option_mut(options::EFFECTS).links.right = options::VOLUME as i16;
         self.option_mut(options::CONTROLS).links.right = options::SOFTER as i16;
@@ -141,7 +131,7 @@ impl FrontEnd {
         }
     }
 
-    /// The settings as the menu shows them: the chosen volume's text, Dolby's boxes, the pictures'
+    /// The settings as the menu shows them: the chosen volume's text, Dolby's boxes, the images'
     /// variables.
     fn show_sound(&mut self) {
         let sound = self.settings.sound;

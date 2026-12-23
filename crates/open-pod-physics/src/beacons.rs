@@ -7,10 +7,10 @@ use crate::car::{CHASSIS, Car};
 /// Only beacons this close by X + Y are looked at.
 const NEAR: Fixed = Fixed::from_int(100);
 /// Tolerance of the crossing's X and Y against the quad, raw.
-const QUAD_MARGIN: i32 = 0x20;
+const QUAD_MARGIN: i32 = 32;
 
 /// What crossing a beacon does to the tunnel state: `Tunnel Entree`, `Tunnel Sortie`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TunnelEvent {
     /// `Tunnel Entree`.
     Enter,
@@ -28,7 +28,7 @@ pub enum CrossingDirection {
 }
 
 /// A beacon the car crossed in a tick: what runs its event chain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BeaconCrossing {
     /// Its index in the track's beacon file.
     pub beacon: usize,

@@ -5,8 +5,10 @@
 use open_pod_data::{DirSource, GameData, locate_data_dir};
 use open_pod_formats::AssetVariant;
 use open_pod_nitro::{BoostTuning, CatchUpBoost, Push};
-use open_pod_physics::damage::{DamageMode, PIECE_HIT_POINTS, Piece, ZONES};
-use open_pod_physics::{Car, CollisionWorld, Difficulty, Input, Setup, TICK_DT, box_extents};
+use open_pod_physics::damage::{PIECE_HIT_POINTS, Piece, ZONES};
+use open_pod_physics::{
+    Car, CollisionWorld, DamageMode, Difficulty, Input, Setup, TICK_DT, box_extents,
+};
 
 /// Ticks of the run after the start: 4 s, along the straight after the grid (driven straight on,
 /// a longer run ends against the first bend's wall).
@@ -35,7 +37,7 @@ fn beltane() -> Option<(Car, CollisionWorld)> {
     let grid = &track.forward.grid[0];
     car.place(grid.position, grid.forward, &world);
     for _ in 0..240 {
-        car.tick(Input(Input::BRAKE), &world, TICK_DT);
+        car.tick(Input::BRAKE, &world, TICK_DT);
     }
     Some((car, world))
 }
@@ -55,7 +57,7 @@ fn drive(mut car: Car, world: &CollisionWorld, nitro: Option<&mut CatchUpBoost>)
         if push.boosting() {
             boosted += 1;
         }
-        car.tick(Input(Input::ACCELERATE), world, TICK_DT);
+        car.tick(Input::ACCELERATE, world, TICK_DT);
     }
     ((car.pos - from).length().to_f32(), boosted)
 }
@@ -197,7 +199,7 @@ fn the_exhaust_is_behind_the_car_and_its_flame_follows() {
     let mut particles = Particles::new();
     let mut emitter = Emitter::nitro();
     for _ in 0..60 {
-        car.tick(Input(Input::ACCELERATE), &world, TICK_DT);
+        car.tick(Input::ACCELERATE, &world, TICK_DT);
         let (at, blow) = exhaust(&car);
         emitter.emit(&mut particles, at, blow);
         particles.step();

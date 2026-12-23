@@ -38,7 +38,7 @@ pub struct VoiceParams {
     pub right: f32,
     /// Playback rate: 1 is the sample's own.
     pub rate: f32,
-    /// How far behind the listener, 0 to 127 (`spatial::rear_of`): only the Dolby mix hears it.
+    /// How far behind the listener, 0 to 127 (`spatial::rear_gain`): only the Dolby mix hears it.
     pub rear: f32,
 }
 
@@ -265,7 +265,7 @@ impl Mixer {
         });
         self.echo.process(out);
         if dolby {
-            self.encoder.fold(&self.rear_track, out);
+            self.encoder.matrix_encode(&self.rear_track, out);
         }
         for sample in out.iter_mut() {
             *sample = limit(*sample);

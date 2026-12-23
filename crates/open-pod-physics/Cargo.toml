@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 open-pod-formats.workspace = true
 open-pod-math.workspace = true
+open-pod-options.workspace = true
 
 [dev-dependencies]
 open-pod-data.workspace = true

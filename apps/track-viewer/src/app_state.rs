@@ -4,7 +4,7 @@ use open_pod_formats::track::TrackDirection;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::sky::SkyStyle;
 use open_pod_mesh::{LayerKind, MarkerKind, StartPose};
-use open_pod_render::{Fill, FlyCamera, TrackView};
+use open_pod_render::{FillMode, FlyCamera, TrackView};
 
 use crate::command::{Command, Toggle};
 
@@ -90,11 +90,11 @@ pub(crate) struct AppState {
 
 impl AppState {
     /// How the models are drawn.
-    pub(crate) fn fill(&self) -> Fill {
+    pub(crate) fn fill(&self) -> FillMode {
         if self.wireframe {
-            Fill::Wireframe
+            FillMode::Wireframe
         } else {
-            Fill::Solid
+            FillMode::Solid
         }
     }
 
@@ -202,7 +202,7 @@ impl AppState {
             Toggle::Wireframe => &mut self.wireframe,
             Toggle::Info => &mut self.info,
         };
-        *flag ^= true;
+        *flag = !*flag;
     }
 }
 

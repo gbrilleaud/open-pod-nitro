@@ -12,30 +12,23 @@
 //!        Delete  Add  mirror  Back  OK    OK once the list may race
 //! ```
 
-use open_pod_formats::menu::{NO_IMAGE, OptionKind};
+use open_pod_formats::menu::OptionKind;
 use open_pod_formats::track::TrackDirection;
 
 use crate::championship::{ChampionshipKind, ChampionshipTrack};
 use crate::front_end::FrontEnd;
+use crate::function::Function;
 use crate::handlers::tracks::{
     ADD, BACK, BOX_IMAGES, BOXES, CHAMPIONSHIP_BOXES, COVERS, DELETE, EMPTY_BOX, NAMES, NEXT_PAGE,
-    OK, PER_PAGE, PREVIEW, PREVIOUS_PAGE, TITLE,
+    OK, PER_PAGE, PREVIOUS_PAGE,
 };
-use crate::handlers::{CARS, Flow, HIDDEN, SELECTABLE, SHOWN, TRACK_BOX, TRACKS};
+use crate::handlers::{Flow, TRACK_BOX};
+use crate::menu_id::MenuId;
 use crate::time_attack::GameMode;
-
-const CHOIX_CIRCUIT_POUR_SINGLE_RACE: u16 = 65;
-const MIRROR_TRACK: u16 = 66;
-const INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT: u16 = 76;
-const CHOIX_SELECTION_CAR_OU_TYPE: u16 = 159;
-const CHOIX_CIRCUIT: u16 = 189;
-const CUSTOM_DELETE: u16 = 190;
-const CUSTOM_ADD: u16 = 191;
-const CHOIX_CIRCUITS_SUIVANTS: u16 = 252;
-const CHOIX_CIRCUITS_PRECEDENTS: u16 = 253;
+use open_pod_formats::menu::OptionState;
 
 /// The functions only this module runs.
-pub(crate) const FUNCTIONS: [u16; 2] = [CUSTOM_DELETE, CUSTOM_ADD];
+pub(crate) const FUNCTIONS: [Function; 2] = [Function::CustomDelete, Function::CustomAdd];
 
 /// A list races with two tracks or more.
 const FEWEST_RACES: usize = 2;
@@ -65,26 +58,26 @@ impl FrontEnd {
     }
 
     /// The track menu's functions while it makes a list; `None` otherwise.
-    pub(crate) fn run_track_list(&mut self, function: u16) -> Option<Flow> {
-        if self.menu_id() != TRACKS || !self.listing() {
+    pub(crate) fn run_track_list(&mut self, function: Function) -> Option<Flow> {
+        if self.menu_id() != MenuId::Tracks || !self.listing() {
             return None;
         }
         match function {
-            INSTALLE_AFFICHE_GRAPHIQUE_CIRCUIT => {
+            Function::OpenTrackPreview => {
                 self.init_track_list();
                 return Some(Flow::Continue);
             }
-            CHOIX_CIRCUIT | CHOIX_CIRCUIT_POUR_SINGLE_RACE => self.choose_listed(),
-            CUSTOM_ADD => self.add_track(),
-            CUSTOM_DELETE => self.delete_track(),
-            MIRROR_TRACK => self.mirror_next(),
-            CHOIX_CIRCUITS_SUIVANTS => self.next_list_page(),
-            CHOIX_CIRCUITS_PRECEDENTS => self.previous_list_page(),
+            Function::ChooseTrack | Function::ChooseSingleRaceTrack => self.choose_listed(),
+            Function::CustomAdd => self.add_track(),
+            Function::CustomDelete => self.delete_track(),
+            Function::MirrorTrack => self.mirror_next(),
+            Function::NextTracks => self.next_list_page(),
+            Function::PreviousTracks => self.previous_list_page(),
             // OK: the first race next, on to the cars.
-            CHOIX_SELECTION_CAR_OU_TYPE => {
+            Function::TrackChosen => {
                 self.championship.done = 0;
-                self.menu_mut(CARS).previous = TRACKS;
-                self.enter(CARS);
+                self.menu_mut(MenuId::Cars).previous = MenuId::Tracks.id();
+                self.enter(MenuId::Cars);
             }
             _ => return None,
         }
@@ -101,17 +94,13 @@ impl FrontEnd {
         self.option_mut(OK).links.up = CHAMPIONSHIP_BOXES[0] as i16;
 
         for option in COVERS {
-            self.set_state(option, HIDDEN);
+            self.set_state(option, OptionState::Hidden);
         }
-        self.set_state(DELETE, SELECTABLE);
-        self.set_state(ADD, SELECTABLE);
-        self.set_state(BACK, SELECTABLE);
-        self.set_state(OK, HIDDEN);
-        self.option_mut(TITLE).label.text = " ".into();
-        // The squeeze draws the preview (`squeeze.rs`).
-        self.option_mut(PREVIEW).kind = OptionKind::Image {
-            images: [NO_IMAGE; 3],
-        };
+        self.set_state(DELETE, OptionState::Selectable);
+        self.set_state(ADD, OptionState::Selectable);
+        self.set_state(BACK, OptionState::Selectable);
+        self.set_state(OK, OptionState::Hidden);
+        self.init_track_preview();
         self.show_mirror_button();
 
         // The races go *(port: the next added track forward; the original keeps the mask's bit 0)*.
@@ -173,7 +162,14 @@ impl FrontEnd {
         }
         let count = tracks.len();
         let ready = count >= FEWEST_RACES && (kind == ChampionshipKind::Custom || count == most);
-        self.set_state(OK, if ready { SELECTABLE } else { SHOWN });
+        self.set_state(
+            OK,
+            if ready {
+                OptionState::Selectable
+            } else {
+                OptionState::Shown
+            },
+        );
         self.option_mut(OK).links.up = BOXES[count - 1] as i16;
         self.show_list();
     }
@@ -197,7 +193,7 @@ impl FrontEnd {
             None => self.track_list.selected = None,
         }
         if count < FEWEST_RACES || self.championship.kind == ChampionshipKind::RandomCars {
-            self.set_state(OK, HIDDEN);
+            self.set_state(OK, OptionState::Hidden);
         }
         self.show_list();
     }
@@ -257,8 +253,18 @@ impl FrontEnd {
             .collect();
         for slot in 0..PER_PAGE {
             let (name_state, name, box_state, images) = match names.get(slot) {
-                Some(name) => (SELECTABLE, name.clone(), TRACK_BOX, [BOX_IMAGES[slot]; 2]),
-                None => (SHOWN, String::new(), SHOWN, EMPTY_BOX),
+                Some(name) => (
+                    OptionState::Selectable,
+                    name.clone(),
+                    TRACK_BOX,
+                    [BOX_IMAGES[slot]; 2],
+                ),
+                None => (
+                    OptionState::Shown,
+                    String::new(),
+                    OptionState::Shown,
+                    EMPTY_BOX,
+                ),
             };
             let label = self.option_mut(NAMES[slot]);
             label.label.text = name;
@@ -267,11 +273,11 @@ impl FrontEnd {
             let checkbox = self.option_mut(BOXES[slot]);
             checkbox.state = box_state;
             if let OptionKind::CheckBox {
-                images: pictures,
+                images: shown_images,
                 checked,
             } = &mut checkbox.kind
             {
-                *pictures = images;
+                *shown_images = images;
                 *checked = picked;
             }
         }
@@ -282,17 +288,25 @@ impl FrontEnd {
         let chosen = self.track % PER_PAGE;
         for (slot, option) in CHAMPIONSHIP_BOXES.into_iter().enumerate() {
             let checkbox = self.option_mut(option);
-            checkbox.state = if slot < shown { SELECTABLE } else { SHOWN };
+            checkbox.state = if slot < shown {
+                OptionState::Selectable
+            } else {
+                OptionState::Shown
+            };
             if let OptionKind::CheckBox { checked, .. } = &mut checkbox.kind {
                 *checked = slot == chosen;
             }
         }
-        let previous = if self.page == 0 { SHOWN } else { SELECTABLE };
+        let previous = if self.page == 0 {
+            OptionState::Shown
+        } else {
+            OptionState::Selectable
+        };
         self.set_state(PREVIOUS_PAGE, previous);
         let next = if self.page + PER_PAGE < count {
-            SELECTABLE
+            OptionState::Selectable
         } else {
-            SHOWN
+            OptionState::Shown
         };
         self.set_state(NEXT_PAGE, next);
     }
@@ -303,17 +317,15 @@ pub(crate) mod tests {
     use super::*;
     use crate::choice::{Carry, Outcome, RaceChoice, RaceTrack};
     use crate::front_end::MenuInput;
+    use crate::handlers::cars;
     use crate::handlers::tracks::MIRROR;
-    use crate::handlers::{CHECKED, DISABLED};
     use crate::navigation::tests::{click, front_end};
     use crate::results::{Finish, RaceResults, ResultRow};
+    use open_pod_formats::menu::OptionState;
 
     const RACE_MODE_CUSTOM: usize = 2;
     const RACE_MODE_RANDOM_CARS: usize = 4;
     const NEW: usize = 16;
-    const CAR_GO: usize = 0;
-    /// Setup, next and previous car.
-    const CAR_CHOOSING: [usize; 3] = [1, 4, 5];
     const TRACK_OK: usize = 0;
     const TRACK_SETUP: usize = 2;
     const CONTINUE: usize = 7;
@@ -348,7 +360,7 @@ pub(crate) mod tests {
         fe.update(&MenuInput::default());
     }
 
-    fn state(fe: &FrontEnd, option: usize) -> i32 {
+    fn state(fe: &FrontEnd, option: usize) -> OptionState {
         fe.option(option).state
     }
 
@@ -362,21 +374,21 @@ pub(crate) mod tests {
         };
         click(&mut fe, 0);
         click(&mut fe, RACE_MODE_CUSTOM);
-        assert_eq!(fe.menu_id(), crate::championship::START);
+        assert_eq!(fe.menu_id(), MenuId::ChampionshipStart);
         click(&mut fe, NEW);
-        assert_eq!(fe.menu_id(), TRACKS);
+        assert_eq!(fe.menu_id(), MenuId::Tracks);
         assert_eq!(fe.focus, BACK);
-        assert_eq!(state(&fe, OK), HIDDEN);
-        assert_eq!(state(&fe, BOXES[0]), SHOWN);
+        assert_eq!(state(&fe, OK), OptionState::Hidden);
+        assert_eq!(state(&fe, BOXES[0]), OptionState::Shown);
 
         // Track 1, track 2 mirrored, track 3: three listed. Even tracks have a mirror.
         click(&mut fe, CHAMPIONSHIP_BOXES[1]);
         click(&mut fe, ADD);
-        assert_eq!(state(&fe, OK), SHOWN);
+        assert_eq!(state(&fe, OK), OptionState::Shown);
         click(&mut fe, CHAMPIONSHIP_BOXES[2]);
         click(&mut fe, MIRROR);
         click(&mut fe, ADD);
-        assert_eq!(state(&fe, OK), SELECTABLE);
+        assert_eq!(state(&fe, OK), OptionState::Selectable);
         click(&mut fe, CHAMPIONSHIP_BOXES[3]);
         click(&mut fe, ADD);
         let names: Vec<&str> = NAMES[..3]
@@ -388,13 +400,13 @@ pub(crate) mod tests {
         // The first picked and deleted: the mirrored one moves up.
         click(&mut fe, BOXES[0]);
         click(&mut fe, DELETE);
-        assert_eq!(state(&fe, BOXES[1]), CHECKED);
-        assert_eq!(state(&fe, BOXES[2]), SHOWN);
+        assert_eq!(state(&fe, BOXES[1]), OptionState::Checked);
+        assert_eq!(state(&fe, BOXES[2]), OptionState::Shown);
         assert_eq!(fe.track, 2);
 
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), CARS);
-        click(&mut fe, CAR_GO);
+        assert_eq!(fe.menu_id(), MenuId::Cars);
+        click(&mut fe, cars::GO);
         let first = race(&mut fe, TRACK_OK);
         assert_eq!(
             (first.track, first.direction),
@@ -410,10 +422,10 @@ pub(crate) mod tests {
         // Two races: the last ends on the main menu.
         finish(&mut fe);
         click(&mut fe, CONTINUE);
-        assert_eq!(fe.menu_id(), crate::front_end::TOP_MENU);
+        assert_eq!(fe.menu_id(), MenuId::Main);
     }
 
-    /// Random cars (`0x100A`): exactly four listed tracks; the car menu draws the car and
+    /// Random cars: exactly four listed tracks; the car menu draws the car and
     /// offers neither another nor its setup; the races run it as built, undamaged.
     #[test]
     fn random_cars_race_four_listed_tracks_with_a_drawn_car() {
@@ -422,26 +434,30 @@ pub(crate) mod tests {
         };
         click(&mut fe, 0);
         click(&mut fe, RACE_MODE_RANDOM_CARS);
-        assert_eq!(fe.menu_id(), TRACKS);
+        assert_eq!(fe.menu_id(), MenuId::Tracks);
         for added in 1..=5 {
             click(&mut fe, ADD);
-            let ok = if added < 4 { SHOWN } else { SELECTABLE };
+            let ok = if added < 4 {
+                OptionState::Shown
+            } else {
+                OptionState::Selectable
+            };
             assert_eq!(state(&fe, OK), ok, "{added} added");
         }
         // Full at four.
         assert_eq!(fe.championship.tracks.len(), 4);
         click(&mut fe, BOXES[1]);
         click(&mut fe, DELETE);
-        assert_eq!(state(&fe, OK), HIDDEN);
+        assert_eq!(state(&fe, OK), OptionState::Hidden);
         click(&mut fe, ADD);
         click(&mut fe, OK);
-        assert_eq!(fe.menu_id(), CARS);
-        for option in CAR_CHOOSING {
-            assert_eq!(state(&fe, option), DISABLED);
+        assert_eq!(fe.menu_id(), MenuId::Cars);
+        for option in cars::CHOOSING {
+            assert_eq!(state(&fe, option), OptionState::Disabled);
         }
         fe.setups[open_pod_input::Player::One.index()][fe.car].speed += 1;
-        click(&mut fe, CAR_GO);
-        assert_eq!(state(&fe, TRACK_SETUP), DISABLED);
+        click(&mut fe, cars::GO);
+        assert_eq!(state(&fe, TRACK_SETUP), OptionState::Disabled);
         let first = race(&mut fe, TRACK_OK);
         assert_eq!(first.settings, fe.catalog.cars[first.car].defaults);
         finish(&mut fe);

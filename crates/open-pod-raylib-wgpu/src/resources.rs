@@ -178,6 +178,8 @@ impl ShaderV for i32 {}
 impl ShaderV for Vector2 {}
 impl ShaderV for Vector3 {}
 impl ShaderV for Vector4 {}
+impl ShaderV for [i32; 2] {}
+impl ShaderV for [i32; 3] {}
 impl ShaderV for [f32; 2] {}
 impl ShaderV for [f32; 3] {}
 impl ShaderV for [f32; 4] {}
@@ -255,6 +257,7 @@ impl Mesh {
             texcoords,
             normals: &[],
             colors: &[],
+            texcoords2: &[],
             indices: &[],
         }
     }
@@ -276,6 +279,7 @@ pub struct MeshBuilder<'a> {
     texcoords: &'a [Vector2],
     normals: &'a [Vector3],
     colors: &'a [Color],
+    texcoords2: &'a [Vector2],
     indices: &'a [u16],
 }
 
@@ -287,6 +291,11 @@ impl<'a> MeshBuilder<'a> {
 
     pub fn colors(&mut self, colors: &'a [Color]) -> &mut Self {
         self.colors = colors;
+        self
+    }
+
+    pub fn texcoords2(&mut self, texcoords2: &'a [Vector2]) -> &mut Self {
+        self.texcoords2 = texcoords2;
         self
     }
 
@@ -302,6 +311,7 @@ impl<'a> MeshBuilder<'a> {
         let whole = fits(self.texcoords.len())
             && fits(self.normals.len())
             && fits(self.colors.len())
+            && fits(self.texcoords2.len())
             && self.indices.iter().all(|&index| usize::from(index) < count);
         if count == 0 || !whole {
             return Err(GenMeshError::InvalidMesh);
@@ -312,6 +322,7 @@ impl<'a> MeshBuilder<'a> {
                 bytemuck::cast_slice(self.texcoords),
                 bytemuck::cast_slice(self.normals),
                 bytemuck::cast_slice(self.colors),
+                bytemuck::cast_slice(self.texcoords2),
             ],
             indices: self.indices,
             vertices: count as u32,

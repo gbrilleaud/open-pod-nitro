@@ -10,7 +10,7 @@ use open_pod_mesh::TriMesh;
 use raylib::prelude::*;
 
 use crate::sky::{SKY_VS, flat_mesh};
-use crate::{Fill, GpuModel, GpuSky, RenderError, convert};
+use crate::{FillMode, GpuModel, GpuSky, RenderError, convert};
 
 /// The sky's colours from 0 to 1 and its shapes, set once.
 #[derive(Clone, Debug, PartialEq)]
@@ -422,7 +422,7 @@ impl DynamicPass {
         shader.set_shader_value(f.bolt, convert::vec3(m.bolt));
         shader.set_shader_value(f.bolt_shape, m.bolt_shape);
         self.model.set_transform(Mat4::from_translation(eye));
-        self.model.draw(d, Fill::Solid);
+        self.model.draw(d, FillMode::Solid);
     }
 }
 

@@ -19,7 +19,7 @@
 use open_pod_formats::records::Records;
 use open_pod_hud::{FontId, HudFonts, TextSize, time};
 use open_pod_math::Fixed;
-use open_pod_physics::RunKind;
+use open_pod_options::RunKind;
 
 use open_pod_frame::{Span, TextDraw, Tint};
 
@@ -27,13 +27,13 @@ pub(crate) const FONT: FontId = FontId(2);
 /// The character the pages measure by.
 pub(crate) const MEASURE: &str = "0";
 pub(crate) const SCREEN_MIDDLE: i32 = 320;
-pub(crate) const TITLE_LINE: i32 = 0x46;
-const LEFT: i32 = 0x32;
-const RIGHT: i32 = 0x230;
+pub(crate) const TITLE_LINE: i32 = 70;
+const LEFT: i32 = 50;
+const RIGHT: i32 = 560;
 /// The rows of page 1 at most.
 const MOST_ROWS: usize = 8;
 /// A band's frame: the palette's white.
-const BAND_FRAME: [u8; 3] = [0xFC, 0xFC, 0xFC];
+const BAND_FRAME: [u8; 3] = [252, 252, 252];
 
 /// A band's colour: `(pixel & keep) | add`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,9 +49,9 @@ pub(crate) enum Band {
 impl Band {
     fn keep_add(self) -> ([u8; 3], [u8; 3]) {
         match self {
-            Self::Player => ([0x22, 0x22, 0xFF], [0, 0, 0x66]),
-            Self::Record => ([0xFF, 0x22, 0x22], [0xAA, 0, 0]),
-            Self::RaceBest => ([0xEE, 0xFF, 0xEE], [0, 0x77, 0]),
+            Self::Player => ([34, 34, 255], [0, 0, 102]),
+            Self::Record => ([255, 34, 34], [170, 0, 0]),
+            Self::RaceBest => ([238, 255, 238], [0, 119, 0]),
         }
     }
 }
@@ -259,7 +259,7 @@ impl Writer {
 
     /// Centred on a column.
     pub(crate) fn centred_at(&mut self, text: &str, x: i32, y: i32) {
-        let x = x - ((self.width(text) as u32) >> 1) as i32;
+        let x = x - self.width(text) / 2;
         self.at(text, x, y);
     }
 

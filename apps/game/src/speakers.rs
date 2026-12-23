@@ -20,8 +20,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use open_pod_audio::{Command, Mixer, Music, Surround};
+use open_pod_device::AudioOutput;
 use open_pod_menu::{Dolby, MAX_VOLUME, SoundSettings, Stereo};
-use open_pod_render::AudioOutput;
 
 use crate::music::{MusicSound, MusicSources};
 
@@ -255,8 +255,8 @@ impl Speakers {
     }
 
     /// Blocks that came too late so far: gaps in the sound, if not 0.
-    pub(crate) fn late_blocks(&self) -> u64 {
-        self.output.as_ref().map_or(0, AudioOutput::late_blocks)
+    pub(crate) fn underruns(&self) -> u64 {
+        self.output.as_ref().map_or(0, AudioOutput::underruns)
     }
 }
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use open_pod_formats::car::{CarParams, GEAR_SLOTS, Transmission};
+use open_pod_formats::car::{CarParams, GEAR_SLOTS, Gear, Transmission};
 use open_pod_math::{Fixed, FixedVec3};
 
 use crate::beacons::BeaconCrossing;
 use crate::collide::Hull;
-use crate::damage::{Damage, DamageMode, WheelBase};
+use crate::damage::{Damage, WheelBase};
 use crate::gearbox::Shift;
 use crate::graph::GraphPosition;
 use crate::script::Effect;
@@ -13,72 +13,38 @@ use crate::smoke::TyreSmoke;
 use crate::sound::{CarSoundEvent, SoundState};
 use crate::steering::Assist;
 use crate::tick::WrongWayCheck;
+use crate::{DamageMode, Gearbox};
 
 /// The wheels: front right, rear right, front left, rear left.
-pub const WHEELS: usize = 4;
+pub const WHEELS: usize = open_pod_formats::car::WHEELS;
 /// Index of the chassis part in [`Car::parts`].
 pub const CHASSIS: usize = 4;
 /// Number of parts.
 pub const PARTS: usize = 5;
 
 /// `9.81`, as the game stores it.
-const GRAVITY: Fixed = Fixed::from_raw(0x9_CF5C);
+const GRAVITY: Fixed = Fixed::from_raw(642_908);
 /// The engine speed limit, 1000 rad/s.
-const MAX_RPM: Fixed = Fixed::from_raw(0x3E8_0000);
+const MAX_RPM: Fixed = Fixed::from_int(1000);
 /// Grip of the chassis part set by the reset.
 const CHASSIS_GRIP: Fixed = Fixed::from_raw(40000);
 /// Shift thresholds in percent of the limit, as 16.16 pairs with a divisor of 100.
-const UP_PERCENT: i64 = 0x5C_0000;
-const DOWN_PERCENT: i64 = 0x2E_0000;
-const DOWN_NEUTRAL_PERCENT: i64 = 0x0A_0000;
-const UP_NEUTRAL_PERCENT: i64 = 0x14_0000;
-const PERCENT_DIVISOR: i64 = 0x64_0000;
-/// `gearMode` bit of the automatic gearbox.
-pub(crate) const AUTOMATIC: u8 = 4;
-/// `gearMode` of the manual gearbox: the racer's byte +4 the car menu sets (`CONDUITE_MANUAUTO`).
-const MANUAL: u8 = 2;
-
-/// Who changes gear.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Gearbox {
-    /// The car.
-    #[default]
-    Automatic,
-    /// The driver.
-    Manual,
-}
-
-impl Gearbox {
-    /// The racer's byte (+0xC4), which becomes the car's `gearMode`.
-    #[must_use]
-    pub const fn mode(self) -> u8 {
-        match self {
-            Self::Automatic => AUTOMATIC,
-            Self::Manual => MANUAL,
-        }
-    }
-
-    /// The gearbox of a racer's byte: automatic if its bit is set.
-    #[must_use]
-    pub const fn from_mode(mode: u8) -> Self {
-        if mode & AUTOMATIC == 0 {
-            Self::Manual
-        } else {
-            Self::Automatic
-        }
-    }
-}
+const UP_PERCENT: i64 = 6_029_312;
+const DOWN_PERCENT: i64 = 3_014_656;
+const DOWN_NEUTRAL_PERCENT: i64 = 655_360;
+const UP_NEUTRAL_PERCENT: i64 = 1_310_720;
+const PERCENT_DIVISOR: i64 = 6_553_600;
 /// The search counter of the first car as the executable loads it. The game never sets it: only its
 /// phase matters, for which part searches the whole track when.
 const SEARCH_COUNTER_START: u32 = 1_712_372_446;
 /// The chassis test counter as loaded. Far above the period, it practically never reaches it, so
 /// the forced test does not happen in the game.
 const CHASSIS_COUNTER_START: u32 = 2_441_700_872;
-/// `1/12` of the box inertia, the divisor `0xC0000`.
-const INERTIA_DIVISOR: Fixed = Fixed::from_raw(0xC_0000);
+/// `1/12` of the box inertia.
+const INERTIA_DIVISOR: Fixed = Fixed::from_int(12);
 
 /// A face a part stands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FaceRef {
     /// Index of the sector.
     pub sector: usize,
@@ -87,7 +53,7 @@ pub struct FaceRef {
 }
 
 /// A wheel or the chassis point.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub struct Part {
     /// World position.
     pub pos: FixedVec3,
@@ -156,7 +122,7 @@ pub struct Part {
 }
 
 /// One car's physics state.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Car {
     /// Four wheels and the chassis point.
     pub parts: [Part; PARTS],
@@ -170,8 +136,8 @@ pub struct Car {
     pub gearbox: Gearbox,
     /// A pending shift.
     pub(crate) shift: Option<Shift>,
-    /// 0 neutral, 1…n, 8 reverse.
-    pub gear: u8,
+    /// The gear engaged.
+    pub gear: Gear,
     /// Forward gears.
     pub gear_count: u8,
     /// Ratios by gear.
@@ -210,6 +176,8 @@ pub struct Car {
     pub steer_hold: Fixed,
     /// Respawn timer, packed as the game does.
     pub(crate) stuck_timer: i32,
+    /// Times put back on the track: a view watching the car cuts behind it at each.
+    pub(crate) respawn_count: u32,
     /// Angular velocity.
     pub omega: FixedVec3,
     /// Box inertia.
@@ -258,7 +226,7 @@ pub struct Car {
     pub damage: Damage,
     /// The sounds of the last tick.
     pub sound_events: Vec<CarSoundEvent>,
-    /// Which sounds run, and the delay of the brake squeal (`+0x4F8`, `+0x4F9`).
+    /// Which sounds run, and the delay of the brake squeal.
     pub(crate) sound_state: SoundState,
     /// Between `Tunnel Entree` and `Tunnel Sortie`: only local lights reach the car.
     pub in_tunnel: bool,
@@ -294,7 +262,22 @@ pub struct Car {
     pub(crate) graph_checked_at: FixedVec3,
 }
 
+/// The chassis' inertia, as a box of the full extents; the yaw's halved.
+fn box_inertia(mass: Fixed, extents: FixedVec3) -> FixedVec3 {
+    let ex2 = (extents.x + extents.x) * (extents.x + extents.x);
+    let ey2 = (extents.y + extents.y) * (extents.y + extents.y);
+    let ez2 = (extents.z + extents.z) * (extents.z + extents.z);
+    let k = mass.div_or_zero(INERTIA_DIVISOR);
+    FixedVec3::new(k * (ey2 + ez2), k * (ex2 + ez2), (k * (ex2 + ey2)).sar(1))
+}
+
 impl Car {
+    /// Where the graph position was last looked at: it moves at each wrong-way check.
+    #[must_use]
+    pub fn graph_checked_at(&self) -> FixedVec3 {
+        self.graph_checked_at
+    }
+
     /// The start countdown holds the car: the brake on, the gears kept.
     pub fn hold_for_countdown(&mut self) {
         self.held_at_start = true;
@@ -321,6 +304,12 @@ impl Car {
     #[must_use]
     pub fn stuck_timer(&self) -> i32 {
         self.stuck_timer
+    }
+
+    /// Times put back on the track so far.
+    #[must_use]
+    pub fn respawn_count(&self) -> u32 {
+        self.respawn_count
     }
 
     /// Sets who changes gear *(inferred: the racer's byte becomes the car's `gearMode`)*.
@@ -368,12 +357,7 @@ impl Car {
             part.inertia = (part.mass * (part.radius * part.radius)).sar(1);
         }
 
-        // Box inertia from the full extents.
-        let ex2 = (extents.x + extents.x) * (extents.x + extents.x);
-        let ey2 = (extents.y + extents.y) * (extents.y + extents.y);
-        let ez2 = (extents.z + extents.z) * (extents.z + extents.z);
-        let k = params.chassis_mass.div_or_zero(INERTIA_DIVISOR);
-        let inertia = FixedVec3::new(k * (ey2 + ez2), k * (ex2 + ez2), (k * (ex2 + ey2)).sar(1));
+        let inertia = box_inertia(params.chassis_mass, extents);
 
         let weight_per_mass = GRAVITY * params.gravity_factor;
         let gravity = -(params.chassis_mass.sar(8) * weight_per_mass);
@@ -388,7 +372,7 @@ impl Car {
             rpm: Fixed::ZERO,
             gearbox: Gearbox::Automatic,
             shift: None,
-            gear: 0,
+            gear: Gear::Neutral,
             gear_count: params.gear_count,
             ratio: params.ratios,
             shift_timer: Fixed::ZERO,
@@ -408,6 +392,7 @@ impl Car {
             ext_torque: FixedVec3::ZERO,
             steer_hold: Fixed::ZERO,
             stuck_timer: 0,
+            respawn_count: 0,
             omega: FixedVec3::ZERO,
             inertia,
             max_rpm: MAX_RPM,
@@ -459,7 +444,7 @@ impl Car {
         self.ext_torque = FixedVec3::ZERO;
         self.rpm_cmd = Fixed::ZERO;
         self.rpm = Fixed::ZERO;
-        self.gear = 0;
+        self.gear = Gear::Neutral;
         self.shift = None;
         self.shift_timer = Fixed::ZERO;
         self.steer_hold = Fixed::ZERO;

@@ -35,7 +35,7 @@ pub(crate) enum Purpose {
     LanPort,
 }
 
-/// A key while typing (codes 0x100 and up).
+/// A key while typing (codes 256 and up).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditKey {
     /// A character.

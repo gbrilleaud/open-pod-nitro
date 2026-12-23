@@ -2,7 +2,7 @@
 use open_pod_formats::car::CarModels;
 use open_pod_math::{Fixed, FixedVec3};
 
-use crate::car::{Car, Part, WHEELS};
+use crate::car::{Car, PARTS, Part, WHEELS};
 use crate::trail::Trail;
 
 /// Vertices and quads a wheel's ribbon holds. Older marks are overwritten.
@@ -10,12 +10,12 @@ pub const RIBBON_VERTICES: usize = 90;
 /// See [`RIBBON_VERTICES`].
 pub const RIBBON_QUADS: usize = 18;
 /// A quad this long is closed, the next tick opens a new one.
-const QUAD_LENGTH: Fixed = Fixed::from_raw(0x1_7530);
+const QUAD_LENGTH: Fixed = Fixed::from_raw(95_536);
 /// The mark's half width, of the wheel's.
-const WIDTH_SHARE: Fixed = Fixed::from_raw(0xB333);
+const WIDTH_SHARE: Fixed = Fixed::from_raw(45_875);
 /// Wheels narrower than this count as [`DEFAULT_WHEEL_WIDTH`].
-const NARROW_WHEEL: Fixed = Fixed::from_raw(0x3333);
-const DEFAULT_WHEEL_WIDTH: Fixed = Fixed::from_raw(0x9C40);
+const NARROW_WHEEL: Fixed = Fixed::from_raw(13_107);
+const DEFAULT_WHEEL_WIDTH: Fixed = Fixed::from_raw(40_000);
 
 /// Half the width of each wheel: of its mesh, from the first vertex to the last.
 #[must_use]
@@ -34,8 +34,8 @@ pub fn wheel_half_widths(models: &CarModels) -> [Fixed; WHEELS] {
     })
 }
 
-/// How far a ribbon has got (`+0x560`, values as in the game).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How far a ribbon has got (values as in the game).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RibbonState {
     /// No mark being laid.
@@ -49,7 +49,7 @@ pub enum RibbonState {
 }
 
 /// A wheel's strip of quads.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct Ribbon {
     /// Where its vertices and quads are.
     pub trail: Trail,
@@ -120,15 +120,21 @@ impl Rolling {
             Self::Forward
         }
     }
+
+    /// Each wheel's.
+    pub(crate) fn of_wheels(parts: &[Part; PARTS]) -> [Self; WHEELS] {
+        std::array::from_fn(|w| Self::of(parts[w].spin))
+    }
 }
 
-/// The marks of a human's car; the others leave none.
-#[derive(Clone, Debug)]
+/// A car's marks: in the race a human's, for the display a computer driver's too
+/// ([`crate::FollowedTrails`]).
+#[derive(Clone, Debug, Hash)]
 pub struct SkidMarks {
     /// One ribbon per wheel.
     pub ribbons: [Ribbon; WHEELS],
     half_widths: [Fixed; WHEELS],
-    /// The sector of the last tick (part `+0x20`).
+    /// The sector of the last tick.
     last_sector: [Option<usize>; WHEELS],
 }
 
@@ -152,6 +158,24 @@ impl SkidMarks {
                 .iter()
                 .map(|quad| quad.map(|corner| ribbon.trail.vertices[usize::from(corner)]))
         })
+    }
+
+    /// Whether there is a mark to see.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.quads().any(|[from, _, to, _]| from != to)
+    }
+
+    /// Lays a tick's marks, with the rolling before the spin's update.
+    pub(crate) fn lay(
+        &mut self,
+        parts: &[Part; PARTS],
+        car_side: FixedVec3,
+        before: [Rolling; WHEELS],
+    ) {
+        for (w, rolling) in before.into_iter().enumerate() {
+            self.update_wheel(w, &parts[w], car_side, rolling);
+        }
     }
 
     fn update_wheel(&mut self, w: usize, part: &Part, car_side: FixedVec3, before: Rolling) {
@@ -187,12 +211,8 @@ impl SkidMarks {
 impl Car {
     /// Lays the marks of this tick, with the rolling before the spin's update.
     pub(crate) fn lay_skid_marks(&mut self, before: [Rolling; WHEELS]) {
-        let Some(marks) = &mut self.skid_marks else {
-            return;
-        };
-        let side = self.rot[1];
-        for (w, rolling) in before.into_iter().enumerate() {
-            marks.update_wheel(w, &self.parts[w], side, rolling);
+        if let Some(marks) = &mut self.skid_marks {
+            marks.lay(&self.parts, self.rot[1], before);
         }
     }
 }

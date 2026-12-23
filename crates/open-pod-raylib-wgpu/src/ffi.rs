@@ -25,8 +25,8 @@ pub use crate::audio::{
     UpdateAudioStream,
 };
 use crate::core::{self, Edited};
-use crate::gpu::WINDOW;
 use crate::gpu::program::Location;
+use crate::gpu::{UVS, WINDOW};
 use crate::resources::set_uniform;
 use crate::shapes;
 pub use crate::types::{
@@ -160,11 +160,11 @@ pub struct Model {
     pub materials: *mut Material,
 }
 
-/// Replaces a vertex attribute of a mesh from its first vertex (0 positions, 1 texture
-/// coordinates, 3 colours).
+/// Replaces a vertex attribute of a mesh (0 positions, 1 texture coordinates, 3 colours) or its
+/// indices (6), from the first; the texture coordinates from any (`offset`, in bytes).
 ///
 /// # Safety
-/// `data` holds `size` bytes: the whole attribute (`offset` 0), as every caller gives it.
+/// `data` holds `size` bytes.
 pub unsafe fn UpdateMeshBuffer(
     mesh: Mesh,
     index: c_int,
@@ -173,19 +173,63 @@ pub unsafe fn UpdateMeshBuffer(
     offset: c_int,
 ) {
     const SIZES: [usize; 4] = [12, 8, 12, 4];
-    if size == 0 {
+    const INDICES: usize = 6;
+    if size == 0 && index as usize != INDICES {
         return;
     }
-    let attribute = index as usize;
-    let whole = (SIZES.get(attribute))
-        .is_some_and(|bytes| bytes * mesh.vertexCount as usize == size as usize);
-    if offset != 0 || !whole {
-        log::error!("mesh buffer {index}: only a whole attribute can be replaced");
+    let bytes: &[u8] = if size == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller's word.
+        unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size as usize) }
+    };
+    let (attribute, from) = (index as usize, offset as usize);
+    if attribute == INDICES && from == 0 {
+        core::with(|core| core.gpu.write_indices(mesh.vaoId, bytes));
         return;
     }
+    let all = SIZES
+        .get(attribute)
+        .map(|size| size * mesh.vertexCount as usize);
+    let fits = if attribute == UVS {
+        all.is_some_and(|all| from + bytes.len() <= all)
+    } else {
+        from == 0 && all == Some(bytes.len())
+    };
+    if !fits {
+        log::error!("mesh buffer {index}: {size} bytes at {offset} do not fit it");
+        return;
+    }
+    core::with(|core| core.gpu.write_mesh(mesh.vaoId, attribute, bytes, from));
+}
+
+/// The faces culling leaves out, as rlgl numbers them.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum rlCullMode {
+    RL_CULL_FACE_FRONT = 0,
+    RL_CULL_FACE_BACK = 1,
+}
+
+pub unsafe fn rlSetCullFace(mode: c_int) {
+    let front = mode == rlCullMode::RL_CULL_FACE_FRONT as c_int;
+    core::with(|core| core.rl.cull_front = front);
+}
+
+/// The program [`rlSetUniformMatrices`] writes to.
+pub unsafe fn rlEnableShader(id: u32) {
+    core::with(|core| core.rl.enabled = id);
+}
+
+/// Sets an array of matrices of the program enabled.
+///
+/// # Safety
+/// `matrices` holds `count`.
+pub unsafe fn rlSetUniformMatrices(location: c_int, matrices: *const Matrix, count: c_int) {
     // SAFETY: the caller's word.
-    let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size as usize) };
-    core::with(|core| core.gpu.write_mesh(mesh.vaoId, attribute, bytes));
+    let matrices = unsafe { std::slice::from_raw_parts(matrices, count as usize) };
+    let program = core::with(|core| core.rl.enabled);
+    set_uniform(program, location, bytemuck::cast_slice(matrices));
 }
 
 pub unsafe fn rlDrawRenderBatchActive() {

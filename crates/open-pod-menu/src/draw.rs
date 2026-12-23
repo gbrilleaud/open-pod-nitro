@@ -7,11 +7,13 @@ use open_pod_frame::{MenuFrame, Span, SpriteDraw, SpriteMirror, TextDraw};
 use open_pod_hud::{FontId, TextSize};
 
 use crate::front_end::{FrontEnd, poly_variable};
-use crate::handlers::{CARS, CHECKED, DISABLED, SETUP, SHOWN};
+use crate::menu_id::MenuId;
+
 use crate::{focus, graph, results};
+use open_pod_formats::menu::OptionState;
 
 /// The car menu's texts: font 2, the setup values in their boxes, the car's name over the
-/// picture, the player's name in the Players box.
+/// image, the player's name in the Players box.
 const CAR_FONT: FontId = FontId(2);
 const VALUE_BOXES: [Frame; 5] = [
     Frame {
@@ -48,16 +50,16 @@ const VALUE_BOXES: [Frame; 5] = [
 /// A value stands this far below the middle of its box, plus half its height.
 const VALUE_DROP: i32 = 2;
 /// The car's name: centred on x 401, standing on 90 plus half its height.
-const CAR_NAME_AT: (i32, i32) = (0x191, 0x5A);
+const CAR_NAME_AT: (i32, i32) = (401, 90);
 /// The player's name: centred on x 91, standing on 340 plus half its height.
-const PLAYER_NAME_AT: (i32, i32) = (0x5B, 0x154);
+const PLAYER_NAME_AT: (i32, i32) = (91, 340);
 /// The cursor line's room.
-const CURSOR_ROOM: usize = 0x20;
+const CURSOR_ROOM: usize = 32;
 /// A label keeps this far from its frame's side.
 const LABEL_MARGIN: i32 = 5;
 
 impl FrontEnd {
-    /// The frame to draw. Poly buttons keep the picture they last showed, as the game stores it in
+    /// The frame to draw. Poly buttons keep the image they last showed, as the game stores it in
     /// the option.
     pub fn frame(&mut self) -> MenuFrame {
         if self.help == crate::help::Help::Shown {
@@ -82,11 +84,10 @@ impl FrontEnd {
         for index in 0..self.menus[self.current].options.len() {
             self.update_poly(index);
             let option = self.option(index);
-            if option.state < DISABLED && option.state != SHOWN {
+            if option.state == OptionState::Hidden {
                 continue;
             }
             let light = self.light(index);
-            let lit = light == Light::Lit;
             let at = |id: i32| SpriteDraw {
                 id,
                 x: option.frame.left,
@@ -95,36 +96,11 @@ impl FrontEnd {
                 part: None,
                 size: None,
             };
-            let picture = match &option.kind {
-                OptionKind::Image { images } => image_picture(*images, option.state, light),
-                OptionKind::SubMenuImage { images, .. } => {
-                    if option.state < CHECKED {
-                        Some(images[usize::from(lit)])
-                    } else {
-                        lit.then_some(images[1])
-                    }
-                }
-                OptionKind::CheckBox { checked, images } => match (checked, lit) {
-                    (true, true) | (false, false) => (option.state < CHECKED).then_some(images[0]),
-                    (true, false) | (false, true) => Some(images[1]),
-                },
-                OptionKind::Poly(poly) => Some(poly.default_image),
-                OptionKind::ImageEditBox { images, set, .. } => {
-                    (option.state < CHECKED).then(|| {
-                        if *set || index == self.focus {
-                            images[1]
-                        } else {
-                            images[0]
-                        }
-                    })
-                }
-                _ => None,
-            };
-            // With models, the car's model stands in its picture's place.
-            let model = menu == crate::handlers::CARS
-                && index == crate::handlers::cars::PICTURE
-                && self.car_models();
-            if let Some(id) = picture.filter(|&id| id >= 0 && !model) {
+            let image = self.option_image(index, light);
+            // With models, the car's model stands in its image's place.
+            let model =
+                menu == MenuId::Cars && index == crate::handlers::cars::IMAGE && self.car_models();
+            if let Some(id) = image.filter(|&id| id >= 0 && !model) {
                 frame.sprites.push(at(id));
             }
 
@@ -147,7 +123,7 @@ impl FrontEnd {
             }
         }
 
-        if menu == SETUP {
+        if menu == MenuId::Setup {
             frame.spans = graph::spans(&self.setup());
         }
         self.draw_border(&mut frame.spans);
@@ -158,13 +134,45 @@ impl FrontEnd {
         frame
     }
 
+    /// The image an option shows, by its kind, state and light; `None` for none.
+    fn option_image(&self, index: usize, light: Light) -> Option<i32> {
+        let option = self.option(index);
+        let lit = light == Light::Lit;
+        match &option.kind {
+            OptionKind::Image { images } => button_image(*images, option.state, light),
+            OptionKind::SubMenuImage { images, .. } => {
+                if option.state == OptionState::Checked {
+                    lit.then_some(images[1])
+                } else {
+                    Some(images[usize::from(lit)])
+                }
+            }
+            OptionKind::CheckBox { checked, images } => match (checked, lit) {
+                (true, true) | (false, false) => {
+                    (option.state != OptionState::Checked).then_some(images[0])
+                }
+                (true, false) | (false, true) => Some(images[1]),
+            },
+            OptionKind::Poly(poly) => Some(poly.default_image),
+            OptionKind::ImageEditBox { images, set, .. } => (option.state != OptionState::Checked)
+                .then(|| {
+                    if *set || index == self.focus {
+                        images[1]
+                    } else {
+                        images[0]
+                    }
+                }),
+            _ => None,
+        }
+    }
+
     /// What a menu's frame callback adds: the car menu's texts, the results' pages, the ghost
     /// page's lap digits, the track menu's title and info lines, the records screen.
-    fn menu_extras(&self, menu: i32, frame: &mut MenuFrame) {
-        if menu == CARS {
+    fn menu_extras(&self, menu: MenuId, frame: &mut MenuFrame) {
+        if menu == MenuId::Cars {
             self.car_texts(&mut frame.texts);
         }
-        let race_page = (menu == crate::handlers::RESULTS)
+        let race_page = (menu == MenuId::Results)
             .then_some(self.results.as_ref())
             .flatten()
             .map(|results| {
@@ -181,7 +189,7 @@ impl FrontEnd {
             frame.spans.extend(page.spans);
         }
         frame.sprites.extend(self.ghost_lap_digits(menu));
-        frame.sprites.extend(self.bonus_picture(menu));
+        frame.sprites.extend(self.bonus_image(menu));
         frame.texts.extend(self.track_menu_title(menu));
         frame.texts.extend(self.track_info_texts(menu));
         frame.texts.extend(self.records_texts(menu));
@@ -226,8 +234,8 @@ impl FrontEnd {
             TextDraw {
                 font: CAR_FONT,
                 size: TextSize::Full,
-                x: x - (width >> 1),
-                y: y + (height >> 1),
+                x: x - width / 2,
+                y: y + height / 2,
                 text,
             }
         };
@@ -240,8 +248,8 @@ impl FrontEnd {
             settings.speed,
         ];
         for (value, frame) in values.into_iter().zip(VALUE_BOXES) {
-            let x = (frame.left + frame.right) >> 1;
-            let y = ((frame.top + frame.bottom) >> 1) + VALUE_DROP;
+            let x = i32::midpoint(frame.left, frame.right);
+            let y = i32::midpoint(frame.top, frame.bottom) + VALUE_DROP;
             texts.push(centred(value.to_string(), x, y));
         }
         let car = self.catalog.cars[self.car].name.clone();
@@ -264,7 +272,7 @@ impl FrontEnd {
             .fonts
             .get(draw.font)
             .measure(line.as_bytes(), draw.size);
-        draw.y = option.frame.bottom + (height >> 2);
+        draw.y = option.frame.bottom + height / 4;
         Some(draw)
     }
 
@@ -293,7 +301,7 @@ impl FrontEnd {
         })
     }
 
-    /// A poly button's picture: its value's, or with the light the next value's when the value ends
+    /// A poly button's image: its value's, or with the light the next value's when the value ends
     /// in 0.
     fn update_poly(&mut self, index: usize) {
         let OptionKind::Poly(poly) = &self.option(index).kind else {
@@ -311,23 +319,23 @@ impl FrontEnd {
             .filter(|_| value % 10 == 0)
             .map(|v| (v.value, v.image));
         let own = poly.values[at].image;
-        let picture = if index == self.focus {
+        let image = if index == self.focus {
             match state {
-                1 => Some(match next {
+                OptionState::Selectable => Some(match next {
                     Some((next_value, image)) if lit && next_value == value + 1 => image,
                     _ => own,
                 }),
-                2 if !lit => Some(-1),
-                2 => Some(next.map_or(own, |(_, image)| image)),
+                OptionState::Checked if !lit => Some(-1),
+                OptionState::Checked => Some(next.map_or(own, |(_, image)| image)),
                 _ => None,
             }
         } else {
             Some(own)
         };
-        if let Some(picture) = picture
+        if let Some(image) = image
             && let OptionKind::Poly(poly) = &mut self.option_mut(index).kind
         {
-            poly.default_image = picture;
+            poly.default_image = image;
         }
     }
 }
@@ -350,14 +358,15 @@ enum Light {
     Unlit,
 }
 
-/// An image button's picture by state and light: shown only its first; disabled first or
+/// An image button's image by state and light: shown only its first; disabled first or
 /// second; selectable second or third; pressed third when lit.
-fn image_picture(images: [i32; 3], state: i32, light: Light) -> Option<i32> {
+fn button_image(images: [i32; 3], state: OptionState, light: Light) -> Option<i32> {
+    use OptionState::{Checked, Disabled, Selectable, Shown};
     let lit = light == Light::Lit;
     match (state, lit) {
-        (SHOWN, _) | (0, false) => Some(images[0]),
-        (0, true) | (1, false) => Some(images[1]),
-        (1 | 2, true) => Some(images[2]),
+        (Shown, _) | (Disabled, false) => Some(images[0]),
+        (Disabled, true) | (Selectable, false) => Some(images[1]),
+        (Selectable | Checked, true) => Some(images[2]),
         _ => None,
     }
 }

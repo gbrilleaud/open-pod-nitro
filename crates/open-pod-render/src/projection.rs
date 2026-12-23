@@ -7,12 +7,12 @@
 use open_pod_math::Fixed;
 use open_pod_mesh::light::RenderProfile;
 
-/// The height divisor of the scale (`0x1BD37`, 16.16).
-const HEIGHT_DIVISOR: f32 = Fixed::from_raw(0x1_BD37).to_f32();
+/// The height divisor of the scale.
+const HEIGHT_DIVISOR: f32 = Fixed::from_raw(113_975).to_f32();
 /// The FOV factor of the race's video modes: PODMMX.
-const SOFTWARE_FOV: f32 = Fixed::from_raw(0xD8F0).to_f32();
+const SOFTWARE_FOV: f32 = Fixed::from_raw(55_536).to_f32();
 /// PODX3DFX: it sees more.
-const GLIDE_FOV: f32 = Fixed::from_raw(0xB1E0).to_f32();
+const GLIDE_FOV: f32 = Fixed::from_raw(45_536).to_f32();
 
 /// The vertical view angle of the game's race view.
 #[must_use]
@@ -28,7 +28,7 @@ pub fn game_fov_degrees(profile: RenderProfile) -> f32 {
 mod tests {
     use super::*;
 
-    /// PODMMX's 640×480 scale is 234 (`0xD8F0`), PODX3DFX's 192 (`0xB1E0`): the 3dfx build
+    /// PODMMX's 640×480 scale is 234 (`55_536`), PODX3DFX's 192 (`45_536`): the 3dfx build
     /// sees more, as its recordings show.
     #[test]
     fn each_build_has_its_view_angle() {

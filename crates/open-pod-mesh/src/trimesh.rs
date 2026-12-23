@@ -8,7 +8,7 @@ use crate::{Rgba, TextureAtlas, color, coords};
 /// An indexed triangle mesh in renderer space.
 ///
 /// Every face gets its own vertices, because texture coordinates and colours are per face
-/// corner in the source data.
+/// vertex in the source data.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TriMesh {
     /// Vertex positions.
@@ -20,10 +20,10 @@ pub struct TriMesh {
     /// Vertex colours: the plain face colour (white for textured faces) for unlit meshes,
     /// the 16-bit table encoding of [`build_lit_mesh`] for lit ones.
     ///
-    /// Alpha is a flag, not opacity: 0 marks corners of colour-keyed faces (property
-    /// `0x100`), whose black texels the renderer must discard. [`UNLIT_ALPHA`] and
+    /// Alpha is a flag, not opacity: 0 marks vertices of colour-keyed faces (property
+    /// `256`), whose black texels the renderer must discard. [`UNLIT_ALPHA`] and
     /// [`KEYED_UNLIT_ALPHA`] mark faces the fog skips, [`STIPPLE_ALPHA`] those to stipple. All
-    /// other corners are 255.
+    /// other vertices are 255.
     pub colors: Vec<Rgba>,
     /// Triangle list, counter-clockwise when seen from the front.
     pub indices: Vec<u32>,
@@ -101,6 +101,12 @@ impl TriMesh {
         })
     }
 
+    /// The bounds of its positions, untransformed.
+    #[must_use]
+    pub fn local_bounds(&self) -> Option<(Vec3, Vec3)> {
+        self.bounds(Mat4::IDENTITY)
+    }
+
     /// Splits the mesh into pieces of at most `max_vertices` vertices each, without
     /// splitting a triangle. Renderers with 16-bit indices need this for large meshes.
     pub fn split(&self, max_vertices: usize) -> Vec<TriMesh> {
@@ -158,20 +164,20 @@ impl TriMesh {
     }
 }
 
-/// Converts a POD mesh into a triangle mesh that samples `atlas`, unlit: corners carry the
+/// Converts a POD mesh into a triangle mesh that samples `atlas`, unlit: vertices carry the
 /// plain face colour (white for textured faces).
 pub fn build_mesh(mesh: &Mesh, atlas: &TextureAtlas) -> TriMesh {
     build_with(mesh, atlas, |_, color, _, _| color)
 }
 
-/// One face corner, as seen by the light function of [`build_lit_mesh`].
+/// One face vertex, as seen by the light function of [`build_lit_mesh`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Corner {
+pub struct FaceVertex {
     /// Index of the vertex in the source mesh.
-    pub vertex: usize,
+    pub index: usize,
     /// Position of the vertex (renderer space, mesh-local).
     pub position: Vec3,
-    /// The normal used for the corner (renderer space): the vertex normal on smooth faces,
+    /// The normal used for the vertex (renderer space): the vertex normal on smooth faces,
     /// the face normal otherwise.
     pub normal: Vec3,
 }
@@ -188,27 +194,27 @@ pub const UNLIT_ALPHA: u8 = 170;
 /// [`UNLIT_ALPHA`] for colour-keyed faces.
 pub const KEYED_UNLIT_ALPHA: u8 = 85;
 
-/// Converts a POD mesh like [`build_mesh`], lit by `light(corner)`, the game's light index,
-/// through the 16-bit shading tables (`light::shade`). The shader doubles the corner colour
+/// Converts a POD mesh like [`build_mesh`], lit by `light(vertex)`, the game's light index,
+/// through the 16-bit shading tables (`light::shade`). The shader doubles the vertex colour
 /// `s` and draws `texel·s` up to 1 and `texel + (1 − texel)·(s − 1)` above:
-/// * textured corners are grey `row / 64`, since the whitening depends on the texel;
-/// * colour corners hold the table colour, halved.
+/// * textured vertices are grey `row / 64`, since the whitening depends on the texel;
+/// * colour vertices hold the table colour, halved.
 pub fn build_lit_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
     profile: RenderProfile,
-    light: impl Fn(Corner) -> i32,
+    light: impl Fn(FaceVertex) -> i32,
 ) -> TriMesh {
     use crate::light::{FACTOR_PER_ROW, table_row};
-    lit_with(mesh, atlas, profile, |corner| {
-        [FACTOR_PER_ROW * table_row(light(corner)); 3]
+    lit_with(mesh, atlas, profile, |vertex| {
+        [FACTOR_PER_ROW * table_row(light(vertex)); 3]
     })
 }
 
-/// Converts a POD mesh like [`build_lit_mesh`], every corner on the tinted rows of `factors`
+/// Converts a POD mesh like [`build_lit_mesh`], every vertex on the tinted rows of `factors`
 /// (`light::tint`), one per channel: a car in a repair zone (`light::repair_tint`). With other
 /// factors than plain, for the software look only, and unused so far; the 3dfx look keeps its cars
-/// plain and adds the flash in the shader (`light::repair_glow`).
+/// plain and adds the flash in the shader (`light::repair_emissive`).
 pub fn build_tinted_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
@@ -218,21 +224,37 @@ pub fn build_tinted_mesh(
     lit_with(mesh, atlas, profile, |_| factors)
 }
 
-/// The face loop of [`build_lit_mesh`] and [`build_tinted_mesh`]: `factors(corner)` gives each
-/// channel's shading factor, `0x80` plain, 4 per row of the 16-bit tables.
+/// The vertices of a POD mesh as the light shader takes them, in [`build_lit_mesh`]'s vertex
+/// order: a car part, lit there as it moves.
+pub fn build_lit_vertices(
+    mesh: &Mesh,
+    atlas: &TextureAtlas,
+    profile: RenderProfile,
+) -> Vec<LitVertex> {
+    let mut vertices = Vec::new();
+    build_with(mesh, atlas, |_, color, kind, shading| {
+        let vertex = VertexMaterial::new(profile, color, kind, shading).lit_vertex(profile, 0);
+        vertices.push(vertex);
+        vertex.color
+    });
+    vertices
+}
+
+/// The face loop of [`build_lit_mesh`] and [`build_tinted_mesh`]: `factors(vertex)` gives each
+/// channel's shading factor, `128` plain, 4 per row of the 16-bit tables.
 fn lit_with(
     mesh: &Mesh,
     atlas: &TextureAtlas,
     profile: RenderProfile,
-    factors: impl Fn(Corner) -> [u32; 3],
+    factors: impl Fn(FaceVertex) -> [u32; 3],
 ) -> TriMesh {
-    build_with(mesh, atlas, |corner, color, kind, shading| {
-        let look = CornerLook::new(profile, color, kind, shading);
-        look.color(profile, || factors(corner))
+    build_with(mesh, atlas, |vertex, color, kind, shading| {
+        let material = VertexMaterial::new(profile, color, kind, shading);
+        material.color(profile, || factors(vertex))
     })
 }
 
-/// How a corner takes the light, fixed by its face.
+/// How a vertex takes the light, fixed by its face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Response {
     Lit,
@@ -243,15 +265,15 @@ enum Response {
     Stippled,
 }
 
-/// What a corner's colour is made of besides the light: the face's colour, fill and response.
+/// What a vertex's colour is made of besides the light: the face's colour, fill and response.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct CornerLook {
+struct VertexMaterial {
     color: Rgba,
     kind: FillKind,
     response: Response,
 }
 
-impl CornerLook {
+impl VertexMaterial {
     fn new(profile: RenderProfile, color: Rgba, kind: FillKind, shading: &Shading) -> Self {
         let [r, g, b, _] = color;
         let unlit = match profile {
@@ -272,7 +294,7 @@ impl CornerLook {
         }
     }
 
-    /// The vertex colour on `factors()`, each channel's shading factor; unlit corners stay plain.
+    /// The vertex colour on `factors()`, each channel's shading factor; unlit vertices stay plain.
     fn color(self, profile: RenderProfile, factors: impl FnOnce() -> [u32; 3]) -> Rgba {
         use crate::light::{FACTOR_PER_ROW, PLAIN_FACTOR};
         let [r, g, b, flag] = self.color;
@@ -307,96 +329,124 @@ impl CornerLook {
     }
 }
 
-/// The corners of a game object (object type 4: decorations, animated objects), whose light the
+impl VertexMaterial {
+    /// The vertex as the object shader takes it, `fixed` its light that does not follow the
+    /// view. Vertices the light does not reach keep their colour.
+    fn lit_vertex(self, profile: RenderProfile, fixed: i32) -> LitVertex {
+        let light = match (self.response, self.kind) {
+            (Response::Lit, FillKind::Texture) => VertexLighting::Texture,
+            (Response::Lit, FillKind::Color) => VertexLighting::Color,
+            (Response::Unlit | Response::Stippled, _) => VertexLighting::Fixed,
+        };
+        let color = match light {
+            VertexLighting::Fixed => self.color(profile, || [crate::light::PLAIN_FACTOR; 3]),
+            VertexLighting::Texture | VertexLighting::Color => self.color,
+        };
+        LitVertex {
+            color,
+            fixed,
+            light,
+        }
+    }
+}
+
+/// How the object shader lights a vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VertexLighting {
+    /// Not at all: its colour is final.
+    Fixed,
+    /// A textured vertex: the grey of its table row.
+    Texture,
+    /// A coloured vertex: its colour on its table row.
+    Color,
+}
+
+/// A vertex of a game object as the object shader takes it: its light is computed there at
+/// every draw, as the game does ([`ObjectLight::highlight`] + `fixed`, then the table row).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LitVertex {
+    /// The face colour and flag; with [`VertexLighting::Fixed`] the final colour.
+    pub color: Rgba,
+    /// The light that does not follow the view: the light sources.
+    pub fixed: i32,
+    /// How it takes the light.
+    pub light: VertexLighting,
+}
+
+/// The vertices of a game object (object type 4: decorations, animated objects), whose light the
 /// game computes at every draw: a highlight that follows the view ([`ObjectLight::highlight`])
 /// on top of a fixed part, the light sources. Parallel to its [`TriMesh`]'s vertices.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ViewLit {
+pub struct DynamicLighting {
     profile: RenderProfile,
-    looks: Vec<CornerLook>,
+    materials: Vec<VertexMaterial>,
     fixed: Vec<i32>,
 }
 
-impl ViewLit {
-    /// No corners yet, for `profile`.
+impl DynamicLighting {
+    /// No vertices yet, for `profile`.
     #[must_use]
     pub fn new(profile: RenderProfile) -> Self {
         Self {
             profile,
-            looks: Vec::new(),
+            materials: Vec::new(),
             fixed: Vec::new(),
         }
     }
 
-    /// Appends the corners of `other`, as [`TriMesh::append`] appends its mesh.
-    pub fn append(&mut self, other: &ViewLit) {
-        self.looks.extend_from_slice(&other.looks);
+    /// Appends the vertices of `other`, as [`TriMesh::append`] appends its mesh.
+    pub fn append(&mut self, other: &DynamicLighting) {
+        self.materials.extend_from_slice(&other.materials);
         self.fixed.extend_from_slice(&other.fixed);
     }
 
-    /// The vertex colours of `mesh` (the mesh these corners belong to), placed by `to_world`, for
-    /// a camera looking along the unit `view`.
+    /// The vertices as the object shader takes them, parallel to the mesh's vertices.
     #[must_use]
-    pub fn colors(
-        &self,
-        mesh: &TriMesh,
-        to_world: Mat4,
-        light: ObjectLight,
-        view: Vec3,
-    ) -> Vec<Rgba> {
-        use crate::light::{FACTOR_PER_ROW, table_row};
-        let profile = self.profile;
-        self.looks
-            .iter()
-            .zip(&self.fixed)
-            .zip(&mesh.normals)
-            .map(|((look, &fixed), &normal)| {
-                look.color(profile, || {
-                    let normal = to_world.transform_vector3(normal).normalize_or_zero();
-                    [FACTOR_PER_ROW * table_row(light.highlight(normal, view) + fixed); 3]
-                })
-            })
+    pub fn lit_vertices(&self) -> Vec<LitVertex> {
+        (self.materials.iter().zip(&self.fixed))
+            .map(|(material, &fixed)| material.lit_vertex(self.profile, fixed))
             .collect()
     }
 }
 
-/// Converts a game object like [`build_lit_mesh`], placed by `to_world`, with its corners for
-/// [`ViewLit::colors`]: `fixed(corner)` is the light that does not follow the view. The mesh's
-/// own colours take the light without a view (`ObjectLight::index`), as the viewers show it.
+/// Converts a game object like [`build_lit_mesh`], placed by `to_world`, with its vertices for
+/// the object shader ([`DynamicLighting::lit_vertices`]): `fixed(vertex)` is the light that does not
+/// follow the view. The mesh's own colours take the light without a view (`ObjectLight::index`),
+/// as the viewers show it.
 pub fn build_view_lit_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
     profile: RenderProfile,
     light: ObjectLight,
     to_world: Mat4,
-    fixed: impl Fn(Corner) -> i32,
-) -> (TriMesh, ViewLit) {
+    fixed: impl Fn(FaceVertex) -> i32,
+) -> (TriMesh, DynamicLighting) {
     use crate::light::{FACTOR_PER_ROW, table_row};
-    let mut lit = ViewLit::new(profile);
-    let tri = build_with(mesh, atlas, |corner, color, kind, shading| {
-        let look = CornerLook::new(profile, color, kind, shading);
-        let corner_fixed = fixed(corner);
-        lit.looks.push(look);
-        lit.fixed.push(corner_fixed);
-        look.color(profile, || {
+    let mut lit = DynamicLighting::new(profile);
+    let tri = build_with(mesh, atlas, |vertex, color, kind, shading| {
+        let material = VertexMaterial::new(profile, color, kind, shading);
+        let fixed_light = fixed(vertex);
+        lit.materials.push(material);
+        lit.fixed.push(fixed_light);
+        material.color(profile, || {
             let normal = to_world
-                .transform_vector3(corner.normal)
+                .transform_vector3(vertex.normal)
                 .normalize_or_zero();
-            [FACTOR_PER_ROW * table_row(light.index(normal) + corner_fixed); 3]
+            [FACTOR_PER_ROW * table_row(light.index(normal) + fixed_light); 3]
         })
     });
     (tri, lit)
 }
 
-/// Converts the mirror faces of a sector for the 3dfx blend: the corner colour is its light
+/// Converts the mirror faces of a sector for the 3dfx blend: the vertex colour is its light
 /// (`light::mirror_light`), from which the shader takes the grey it adds to the halved texel.
 pub fn build_mirror_mesh(
     mesh: &Mesh,
     atlas: &TextureAtlas,
-    light: impl Fn(Corner) -> i32,
+    light: impl Fn(FaceVertex) -> i32,
 ) -> TriMesh {
-    build_with(mesh, atlas, |corner, [.., flag], _, _| {
-        let light = crate::light::mirror_light(light(corner));
+    build_with(mesh, atlas, |vertex, [.., flag], _, _| {
+        let light = crate::light::mirror_light(light(vertex));
         [light, light, light, flag]
     })
 }
@@ -418,17 +468,17 @@ pub fn build_shadow_mesh(mesh: &Mesh, atlas: &TextureAtlas) -> TriMesh {
     })
 }
 
-/// The face loop shared by [`build_mesh`] and [`lit_with`]; `color_of` gives a corner's
+/// The face loop shared by [`build_mesh`] and [`lit_with`]; `color_of` gives a vertex's
 /// vertex colour from the face colour (alpha = colour-key flag).
 fn build_with(
     mesh: &Mesh,
     atlas: &TextureAtlas,
-    mut color_of: impl FnMut(Corner, Rgba, FillKind, &Shading) -> Rgba,
+    mut color_of: impl FnMut(FaceVertex, Rgba, FillKind, &Shading) -> Rgba,
 ) -> TriMesh {
     const WHITE: Rgba = [255, 255, 255, 255];
     let mut out = TriMesh::default();
     for face in mesh.faces.iter().filter(|f| f.property.is_visible()) {
-        let corners = face.indices.as_slice();
+        let vertices = face.indices.as_slice();
         let face_normal = coords::to_render(face.normal).normalize_or_zero();
         let smooth = face.shading.is_smooth();
 
@@ -440,7 +490,7 @@ fn build_with(
         if face.property.is_transparent() {
             color[3] = 0;
         }
-        let base = corners
+        let base = vertices
             .iter()
             .enumerate()
             .map(|(k, &vi)| {
@@ -456,8 +506,8 @@ fn build_with(
                     .and_then(|(page, uv)| atlas.uv(page, uv[k]))
                     .unwrap_or_else(|| atlas.white_uv());
                 let position = coords::to_render(mesh.vertices[vi]);
-                let corner = Corner {
-                    vertex: vi,
+                let vertex = FaceVertex {
+                    index: vi,
                     position,
                     normal,
                 };
@@ -465,7 +515,7 @@ fn build_with(
                     position,
                     normal,
                     uv,
-                    color_of(corner, color, kind, &face.shading),
+                    color_of(vertex, color, kind, &face.shading),
                 )
             })
             .collect::<Vec<_>>();
@@ -473,7 +523,7 @@ fn build_with(
         // Quads are split as a fan (0,1,2) + (0,2,3). Each triangle is then oriented by the
         // stored face normal instead of trusting a winding convention: the renderer culls
         // clockwise triangles, and the files do not document their order.
-        for tri in [[0, 1, 2], [0, 2, 3]].into_iter().take(corners.len() - 2) {
+        for tri in [[0, 1, 2], [0, 2, 3]].into_iter().take(vertices.len() - 2) {
             let [a, b, c] = tri.map(|k| base[k]);
             let [pa, pb, pc] = [a, b, c].map(|i| out.positions[i as usize]);
             let facing = (pb - pa).cross(pc - pa).dot(face_normal);
@@ -485,6 +535,30 @@ fn build_with(
         }
     }
     out
+}
+
+/// Whether a ray from `origin` along `direction` meets the box `(lo, hi)` ahead of it, or
+/// starts inside: the slab test. A cheap check before the triangles.
+#[must_use]
+pub(crate) fn ray_intersects_aabb(origin: Vec3, direction: Vec3, (lo, hi): (Vec3, Vec3)) -> bool {
+    let (mut near, mut far) = (0.0_f32, f32::INFINITY);
+    for axis in 0..3 {
+        let (o, d) = (origin[axis], direction[axis]);
+        if d == 0.0 {
+            // Parallel to this slab: inside it, or never.
+            if o < lo[axis] || o > hi[axis] {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((lo[axis] - o) / d, (hi[axis] - o) / d);
+        near = near.max(a.min(b));
+        far = far.min(a.max(b));
+        if near > far {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -517,7 +591,7 @@ mod tests {
                 FaceIndices::Quad(order),
                 v(0., 0., normal_z),
                 Shading::Flat,
-                FaceFill::Color(0xFF_0000),
+                FaceFill::Color(16_711_680),
             )],
             vertex_normals: vec![v(0., 0., 1.); 4],
             radius: Fixed::ONE,
@@ -556,11 +630,11 @@ mod tests {
 
     #[test]
     fn faces_without_the_visible_bit_are_skipped() {
-        // ALDERON sector 36: grey collision walls with property 0x60 (bit 0 clear).
+        // ALDERON sector 36: grey collision walls with property 96 (bit 0 clear).
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         let mut hidden = mesh.faces[0].clone();
-        hidden.property = FaceProperty(0x60);
+        hidden.property = FaceProperty(96);
         mesh.faces.push(hidden);
         assert_eq!(build_mesh(&mesh, &atlas).triangle_count(), 2);
     }
@@ -578,9 +652,9 @@ mod tests {
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Gouraud;
-        mesh.faces[0].property = FaceProperty(0x101);
+        mesh.faces[0].property = FaceProperty(257);
         let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |c| {
-            if c.vertex == 0 { 0x1000 } else { 0x7FFF }
+            if c.index == 0 { 4096 } else { 32_767 }
         });
         // Colour faces: the table colour, halved for the shader. Row 16 halves red; row 63
         // whitens it (255, 247, 247).
@@ -589,8 +663,8 @@ mod tests {
     }
 
     #[test]
-    fn textured_corners_carry_the_row_as_grey() {
-        // Row / 64: the shader doubles it, so 32 (light 0x2000) is the plain texel.
+    fn textured_vertices_carry_the_row_as_grey() {
+        // Row / 64: the shader doubles it, so 32 (light 8192) is the plain texel.
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::TexturedGouraud;
@@ -598,7 +672,7 @@ mod tests {
             page: 0,
             uv: [[0, 0]; 4],
         };
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(tri.colors[0], [128, 128, 128, 255]);
     }
 
@@ -608,18 +682,18 @@ mod tests {
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Gouraud;
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x7FFF);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 32_767);
         assert_eq!(tri.colors[0], [128, 62, 62, 255]);
     }
 
     #[test]
     fn podmmx_clears_the_colour_of_shadow_faces() {
         // The loader zeroes the colour word, so any flat face is stippled (FRAZER's
-        // 0x100800 in the reference recording).
+        // (16, 8, 0) in the reference recording).
         let atlas = TextureAtlas::from_chapter(None);
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
-        mesh.faces[0].fill = FaceFill::Color(0x10_08_00);
+        mesh.faces[0].fill = FaceFill::Color(1_050_624);
         let tri = build_shadow_mesh(&mesh, &atlas);
         assert_eq!(tri.colors[0], [0, 0, 0, STIPPLE_ALPHA]);
 
@@ -637,12 +711,12 @@ mod tests {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
         for profile in [RenderProfile::Software, RenderProfile::Glide] {
-            let tri = build_lit_mesh(&mesh, &atlas, profile, |_| 0x7FFF);
+            let tri = build_lit_mesh(&mesh, &atlas, profile, |_| 32_767);
             assert_eq!(tri.colors[0], [128, 0, 0, UNLIT_ALPHA]);
         }
 
-        mesh.faces[0].property = FaceProperty(0x101);
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x7FFF);
+        mesh.faces[0].property = FaceProperty(257);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 32_767);
         assert_eq!(tri.colors[0], [128, 0, 0, KEYED_UNLIT_ALPHA]);
     }
 
@@ -653,14 +727,14 @@ mod tests {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
         mesh.faces[0].shading = Shading::Flat;
         mesh.faces[0].fill = FaceFill::Color(0);
-        let mmx = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let mmx = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(mmx.colors[0], [0, 0, 0, STIPPLE_ALPHA]);
-        let glide = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x2000);
+        let glide = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 8192);
         assert_eq!(glide.colors[0], [0, 0, 0, UNLIT_ALPHA]);
 
         // A black Gouraud face is lit and solid.
         mesh.faces[0].shading = Shading::Gouraud;
-        let lit = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 0x2000);
+        let lit = build_lit_mesh(&mesh, &atlas, RenderProfile::Software, |_| 8192);
         assert_eq!(lit.colors[0][3], 255);
     }
 
@@ -674,7 +748,7 @@ mod tests {
             page: 0,
             uv: [[0, 0]; 4],
         };
-        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 0x1000);
+        let tri = build_lit_mesh(&mesh, &atlas, RenderProfile::Glide, |_| 4096);
         assert_eq!(tri.colors[0], [128, 128, 128, UNLIT_ALPHA]);
     }
 
@@ -705,6 +779,33 @@ mod tests {
         assert!(tri.ray_hits(above, Vec3::NEG_Y));
         assert!(!tri.ray_hits(above, Vec3::Y));
         assert!(!tri.ray_hits(Vec3::new(3.0, 1.0, -0.5), Vec3::NEG_Y));
+    }
+
+    #[test]
+    fn a_ray_meets_a_box_ahead_only() {
+        let unit = (Vec3::ZERO, Vec3::ONE);
+        let above = Vec3::new(0.5, 3.0, 0.5);
+        assert!(ray_intersects_aabb(above, Vec3::NEG_Y, unit));
+        assert!(!ray_intersects_aabb(above, Vec3::Y, unit), "behind");
+        assert!(
+            !ray_intersects_aabb(Vec3::new(3.0, 3.0, 0.5), Vec3::NEG_Y, unit),
+            "beside"
+        );
+        assert!(
+            ray_intersects_aabb(Vec3::splat(0.5), Vec3::X, unit),
+            "from inside"
+        );
+        // Along an axis: the other slabs only hold the origin.
+        assert!(ray_intersects_aabb(
+            Vec3::new(-2.0, 0.5, 0.5),
+            Vec3::X,
+            unit
+        ));
+        assert!(!ray_intersects_aabb(
+            Vec3::new(-2.0, 1.5, 0.5),
+            Vec3::X,
+            unit
+        ));
     }
 
     #[test]
@@ -740,6 +841,127 @@ mod tests {
         assert_eq!(TriMesh::default().bounds(Mat4::IDENTITY), None);
     }
 
+    /// The light shader's colour (`open_pod_render`'s `LIT_VS`), in its integer steps: lit by
+    /// `index` + the vertex's fixed light.
+    fn shader_color(vertex: LitVertex, profile: RenderProfile, index: i32) -> Rgba {
+        let row = (index + vertex.fixed).clamp(0, 16_382) >> 8;
+        shader_factors(vertex, profile, [4 * row; 3])
+    }
+
+    /// [`shader_color`] on per-channel shading factors, 4 per row: also the repair tint.
+    fn shader_factors(vertex: LitVertex, profile: RenderProfile, factors: [i32; 3]) -> Rgba {
+        let [red, green, blue, flag] = vertex.color;
+        let channel = |value: u8, factor: i32| -> u8 {
+            let value = i32::from(value);
+            let row = factor / 4;
+            let shaded = match profile {
+                RenderProfile::Glide if row < 32 => value * 8 * row / 255,
+                RenderProfile::Glide => value + 4 * (row - 32),
+                RenderProfile::Software if factor < 128 => (value * factor) >> 7,
+                RenderProfile::Software => value + (((255 - value) * (factor - 128)) >> 7),
+            };
+            ((shaded.min(255) + 1) / 2) as u8
+        };
+        let [f0, f1, f2] = factors;
+        match vertex.light {
+            VertexLighting::Fixed => vertex.color,
+            VertexLighting::Texture => {
+                let grey = |factor: i32| ((255 * factor + 128) / 256) as u8;
+                [grey(f0), grey(f1), grey(f2), flag]
+            }
+            VertexLighting::Color => [
+                channel(red, f0),
+                channel(green, f1),
+                channel(blue, f2),
+                flag,
+            ],
+        }
+    }
+
+    #[test]
+    fn the_light_shader_tints_every_vertex_as_the_tables() {
+        let colors = [[0, 0, 0, 255], [200, 100, 50, 255], [9, 99, 201, 0]];
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            for kind in [FillKind::Texture, FillKind::Color] {
+                for shading in [Shading::Gouraud, Shading::TexturedGouraud] {
+                    for color in colors {
+                        let material = VertexMaterial::new(profile, color, kind, &shading);
+                        let vertex = material.lit_vertex(profile, 0);
+                        for level in 0..=8 {
+                            for number in 1..=8 {
+                                let factors = crate::light::repair_tint(level, number);
+                                let tables = material.color(profile, || factors);
+                                let shader =
+                                    shader_factors(vertex, profile, factors.map(|f| f as i32));
+                                assert_eq!(
+                                    shader, tables,
+                                    "{profile:?} {material:?} {level} {number}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A car part's shader vertices line up with its lit mesh, vertex by vertex.
+    #[test]
+    fn a_parts_shader_vertices_follow_its_lit_mesh() {
+        let atlas = TextureAtlas::from_chapter(None);
+        let mesh = lit_square();
+        let light = |vertex: FaceVertex| (vertex.position.x * 9000.0) as i32 + 3000;
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            let lit = build_lit_mesh(&mesh, &atlas, profile, light);
+            let vertices = build_lit_vertices(&mesh, &atlas, profile);
+            let colors: Vec<Rgba> = (vertices.iter().zip(&lit.positions))
+                .map(|(&vertex, &position)| {
+                    let index = light(FaceVertex {
+                        index: 0,
+                        position,
+                        normal: Vec3::ZERO,
+                    });
+                    shader_color(vertex, profile, index)
+                })
+                .collect();
+            assert_eq!(colors, lit.colors, "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn the_object_shader_lights_every_vertex_as_the_tables() {
+        use crate::light::{FACTOR_PER_ROW, table_row};
+        const FIXED: i32 = 700;
+        let colors = [
+            [0, 0, 0, 255],
+            [200, 100, 50, 255],
+            [255, 255, 255, 0],
+            [9, 99, 201, 0],
+        ];
+        let shadings = [
+            Shading::Flat,
+            Shading::Gouraud,
+            Shading::Texture,
+            Shading::TexturedGouraud,
+        ];
+        for profile in [RenderProfile::Software, RenderProfile::Glide] {
+            for kind in [FillKind::Texture, FillKind::Color] {
+                for shading in &shadings {
+                    for color in colors {
+                        let material = VertexMaterial::new(profile, color, kind, shading);
+                        let vertex = material.lit_vertex(profile, FIXED);
+                        for index in (-2000..18_000).step_by(37) {
+                            let tables =
+                                material.color(profile, || [FACTOR_PER_ROW * table_row(index); 3]);
+                            let shader = shader_color(vertex, profile, index - FIXED);
+                            assert_eq!(shader, tables, "{profile:?} {material:?} at {index}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A Gouraud copy of [`square`], lit by the light.
     fn lit_square() -> Mesh {
         let mut mesh = square(1.0, [0, 1, 2, 3]);
@@ -747,7 +969,7 @@ mod tests {
         mesh
     }
 
-    /// An object's corners follow the view: looking down on a floor under a light from above
+    /// An object's vertices follow the view: looking down on a floor under a light from above
     /// mirrors the light into the eye, looking along it does not.
     #[test]
     fn an_objects_light_follows_the_view() {
@@ -758,11 +980,16 @@ mod tests {
         for profile in [RenderProfile::Software, RenderProfile::Glide] {
             let (tri, lit) =
                 build_view_lit_mesh(&mesh, &atlas, profile, light, Mat4::IDENTITY, |_| FIXED);
+            let vertices = lit.lit_vertices();
             let colors = [Vec3::NEG_Y, Vec3::X].map(|view| {
-                let expected = build_lit_mesh(&mesh, &atlas, profile, |corner| {
-                    light.highlight(corner.normal, view) + FIXED
+                let expected = build_lit_mesh(&mesh, &atlas, profile, |vertex| {
+                    light.highlight(vertex.normal, view) + FIXED
                 });
-                let colors = lit.colors(&tri, Mat4::IDENTITY, light, view);
+                let colors: Vec<Rgba> = (vertices.iter().zip(&tri.normals))
+                    .map(|(&vertex, &normal)| {
+                        shader_color(vertex, profile, light.highlight(normal, view))
+                    })
+                    .collect();
                 assert_eq!(colors, expected.colors, "{profile:?}");
                 colors
             });

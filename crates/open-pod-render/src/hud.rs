@@ -22,7 +22,7 @@ use raylib::prelude::*;
 
 use crate::{Filtering, GpuTexture, RenderError, SpriteShader, Viewport};
 
-/// Palette index 0 is see-through.
+/// Palette index 0 is transparent.
 const TRANSPARENT: u8 = 0;
 
 /// Glyph pages by chapter name and page index, with how many texels a glyph's texel spans on

@@ -10,7 +10,9 @@ use open_pod_math::Fixed;
 use open_pod_pbdf::{BlockSize, PbdfFile, PbdfKey, Reader};
 
 pub use models::{CarLod, CarModels, ChassisPiece, DamageState, ModelPart};
-pub use params::{CAR_PARAMS_SIZE, CarParams, CarPart, GEAR_SLOTS, PartParams, Transmission};
+pub use params::{
+    CAR_PARAMS_SIZE, CarParams, CarPart, GEAR_SLOTS, Gear, PartParams, Transmission, WHEELS, Zone,
+};
 pub use settings::CarSettings;
 pub use sounds::{CarSound, CarSounds};
 
@@ -18,9 +20,9 @@ use crate::common::Light;
 use crate::{AssetVariant, FormatError, Parse, ParseContext, Result};
 
 /// PBDF key of car files (both variants).
-pub const CAR_KEY: PbdfKey = PbdfKey(0x0F2E);
+pub const CAR_KEY: PbdfKey = PbdfKey(3886);
 /// PBDF block size of car files.
-pub const CAR_BLOCK_SIZE: usize = 0x4000;
+pub const CAR_BLOCK_SIZE: usize = 16_384;
 
 /// A complete car: physics parameters, models, sounds and setup values.
 #[derive(Clone, Debug, PartialEq, Eq)]

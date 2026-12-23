@@ -66,7 +66,8 @@ impl GhostCar {
     }
 
     /// Its pose as of the newest tick.
-    pub(crate) fn latest_pose(&self) -> CarPose {
+    #[cfg(test)]
+    fn latest_pose(&self) -> CarPose {
         self.pose.1
     }
 
@@ -239,6 +240,7 @@ mod tests {
     use open_pod_physics::DamageMode;
 
     use super::*;
+    use crate::fixtures::FRAME;
     use crate::session::PLAYER;
     use crate::session::Session;
 
@@ -246,8 +248,6 @@ mod tests {
     /// run.
     #[test]
     fn a_finished_run_is_the_next_runs_ghost() {
-        /// A 60 Hz frame.
-        const FRAME: u64 = 16_667;
         const MOST_FRAMES: usize = 8 * 60 * 60;
         let Some(real) = locate_data_dir(None) else {
             eprintln!("no game data: skipped");

@@ -3,23 +3,24 @@
 
 use anyhow::Result;
 use open_pod_formats::AssetVariant;
-use open_pod_formats::common::{Mesh, TextureChapter};
+use open_pod_formats::common::TextureChapter;
 use open_pod_formats::track::Track;
 use open_pod_frame::ScreenLayout;
 use open_pod_hud::TextSize;
 use open_pod_menu::Split;
 use open_pod_mesh::chrome::ChromeMap;
 use open_pod_mesh::coords::from_pod_f32;
-use open_pod_mesh::light::{PLAIN_FACTOR, PLAIN_LIGHT, RenderProfile, repair_glow, repair_tint};
+use open_pod_mesh::light::{PLAIN_FACTOR, RenderProfile, repair_emissive, repair_tint};
 use open_pod_mesh::{
-    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LightMode, LitPoint, PartKind,
-    SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene, build_lit_mesh,
-    build_tinted_mesh, sign_frame, trail_mesh, trail_positions, trail_white,
+    BodyDamage, CarLighting, CarPose, CarRig, Headlight, LayerKind, LightMode, LitVertex, PartKind,
+    SceneOptions, SignPlace, SignPlayer, TextureAtlas, TrackScene, VehicleScene,
+    build_lit_vertices, sign_frame, trail_mesh, trail_positions, trail_white,
 };
 use open_pod_physics::{AnimationPlayer, CameraMode, Car, PLUME_QUADS, RIBBON_QUADS, WHEELS};
 use open_pod_render::{
-    BloomLook, CarLook, FlareView, GpuBloom, GpuParticles, GpuScene, GpuSkidMarks, GpuSky,
-    GpuSmoke, GpuTrack, LensFlare, Occluders, PlacedLamp, Viewport, nearest_placed_lamps,
+    BloomLook, CarLight, CarLook, ClipPlanes, Culling, FlareView, Frustum, GpuBloom, GpuParticles,
+    GpuScene, GpuSkidMarks, GpuSky, GpuSmoke, GpuTrack, HdModel, LensFlare, Occluders, PartLight,
+    PlacedLamp, SpecularView, Viewport, nearest_placed_lamps,
 };
 use raylib::prelude::*;
 
@@ -30,29 +31,78 @@ use crate::hud::{GameHud, Label};
 use crate::look;
 use crate::rear_view::RearView;
 use crate::session::{PLAYER, Session};
+use crate::trails::ShownTrails;
+
+/// A car's skid marks and smoke on the GPU, with what was last uploaded.
+struct GpuTrails {
+    skid_marks: GpuSkidMarks,
+    smoke: GpuSmoke,
+    uploaded: ShownTrails,
+}
+
+impl GpuTrails {
+    fn new(rl: &mut RaylibHandle, thread: &RaylibThread) -> Result<Self> {
+        Ok(Self {
+            skid_marks: GpuSkidMarks::upload(rl, thread, &trail_mesh(RIBBON_QUADS * WHEELS))?,
+            smoke: GpuSmoke::upload(rl, thread, &trail_mesh(PLUME_QUADS * WHEELS))?,
+            uploaded: ShownTrails::default(),
+        })
+    }
+
+    /// Uploads `shown` where it changed; what shows nothing is not drawn and needs none.
+    fn update(&mut self, shown: &ShownTrails) {
+        if self.uploaded.marks != shown.marks {
+            self.uploaded.marks.clone_from(&shown.marks);
+            if !shown.marks.is_empty() {
+                let positions = trail_positions(shown.marks.iter().copied());
+                self.skid_marks.set_positions(&positions);
+            }
+        }
+
+        if self.uploaded.smoke != shown.smoke {
+            self.uploaded.smoke.clone_from(&shown.smoke);
+            if !shown.smoke.is_empty() {
+                let quads = shown.smoke.iter();
+                let positions = trail_positions(quads.clone().map(|quad| quad.map(|(at, _)| at)));
+                let colors = trail_white(quads.map(|quad| quad.map(|(_, alpha)| alpha)));
+                self.smoke.update(&positions, &colors);
+            }
+        }
+    }
+
+    fn draw_marks(&self, d: &mut impl RaylibDraw3D) {
+        if !self.uploaded.marks.is_empty() {
+            self.skid_marks.draw(d);
+        }
+    }
+
+    fn draw_smoke(&self, d: &mut impl RaylibDraw3D) {
+        if !self.uploaded.smoke.is_empty() {
+            self.smoke.draw(d);
+        }
+    }
+}
 
 /// What is on screen.
-pub(crate) struct Graphics<'a> {
+pub(crate) struct RaceRenderer {
     scene: TrackScene,
     track: GpuTrack,
     sky: GpuSky,
     /// The humans' cars, by human.
-    humans: Vec<CarGraphics<'a>>,
+    humans: Vec<CarGraphics>,
     /// The computer drivers' cars, by rival.
-    rivals: Vec<CarGraphics<'a>>,
+    rivals: Vec<CarGraphics>,
     /// The ghosts' cars, by ghost.
-    ghosts: Vec<CarGraphics<'a>>,
-    /// The humans' skid marks and smoke, by human.
-    trails: Vec<(GpuSkidMarks, GpuSmoke)>,
-    /// The tick the skid marks and smoke were last moved for.
+    ghosts: Vec<CarGraphics>,
+    /// The cars' skid marks and smoke, by racer.
+    trails: Vec<GpuTrails>,
+    /// The tick they were last moved for.
     trails_tick: Option<u32>,
     /// Open-Pod Nitro: the sprite of the nitro's flame and smoke.
     particles: GpuParticles,
     lighting: CarLighting,
     profile: RenderProfile,
-    /// The tick and the human whose view the cars were last lit for.
-    lit_for: Option<(u32, usize)>,
-    /// By human, the sector their view was last drawn from; kept while the car is in none.
+    /// By view, the sector it was last drawn from; kept while the car is in none.
     viewed: Vec<Option<usize>>,
     /// How two humans' views share the screen.
     split: Split,
@@ -66,7 +116,7 @@ pub(crate) struct Graphics<'a> {
     bloom_fade: Vec<f32>,
     /// The time the animations were last advanced to.
     clock_seconds: f32,
-    /// By human, their view's wrong-way sign.
+    /// By view, its wrong-way sign.
     signs: Vec<SignPlayer>,
     /// `RETRO`'s mirror, for one view.
     pub(crate) rear: RearView,
@@ -74,30 +124,28 @@ pub(crate) struct Graphics<'a> {
     pub(crate) headlights: Headlights,
 }
 
-/// One car on screen: its scene, how its parts sit, and what its vertex light is built from.
-struct CarGraphics<'a> {
+/// One car on screen: its scene, lit by the light shader, and how its parts sit.
+struct CarGraphics {
     scene: GpuScene,
     rig: CarRig,
-    meshes: Vec<(PartKind, &'a Mesh)>,
     atlas: TextureAtlas,
     /// `DURAL`'s chrome.
     chrome: Option<ChromeMap>,
 }
 
-/// Where a view looks from, in renderer space: the eye and the view direction.
+/// Where a view looks from, in renderer space: the eye and the view direction; its frustum.
 #[derive(Clone, Copy)]
-struct Look {
+struct ViewParams {
     eye: glam::Vec3,
     forward: glam::Vec3,
+    frustum: Frustum,
 }
 
 /// What lights every car of a frame.
 #[derive(Clone, Copy)]
-struct SceneLight<'a> {
+struct LightingContext<'a> {
     lighting: &'a CarLighting,
     profile: RenderProfile,
-    /// The camera's forward direction.
-    view: glam::Vec3,
     /// The headlights burning, by racer.
     headlights: &'a [(usize, Headlight)],
     /// Open-Pod Nitro: the track's placed lights, if they light the cars, and its sectors.
@@ -105,29 +153,14 @@ struct SceneLight<'a> {
     scene: &'a TrackScene,
 }
 
-/// Open-Pod Nitro: the light index the placed lights add at a point of a car standing in
-/// `sector`: those of the sectors seen from it, their colour taken as grey (a car's corner has
-/// one light index). The shader's measure 1 is the plain light.
-fn placed_on_car<'p>(
-    placed: &'p [PlacedLamp],
-    scene: &'p TrackScene,
-    sector: Option<usize>,
-) -> impl Fn(LitPoint) -> i32 + 'p {
-    let seen = move |s| sector.is_none_or(|c| scene.draws(c, s));
-    let near: Vec<&PlacedLamp> = placed.iter().filter(|l| l.shines_in(seen)).collect();
-    move |point: LitPoint| {
-        let light: glam::Vec3 = (near.iter())
-            .map(|lamp| lamp.light_at(point.position, point.normal))
-            .sum();
-        (light.element_sum() / 3.0 * PLAIN_LIGHT) as i32
-    }
-}
+/// Open-Pod Nitro: how near to a car the placed lights' light comes for it to take them.
+const CAR_REACH: f32 = 10.0;
 
-impl<'a> CarGraphics<'a> {
+impl CarGraphics {
     fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
-        car: &'a open_pod_formats::car::Car,
+        car: &open_pod_formats::car::Car,
         profile: RenderProfile,
         look: CarLook,
         chrome: Option<&TextureChapter>,
@@ -141,50 +174,49 @@ impl<'a> CarGraphics<'a> {
         // Open-Pod Nitro: the pack's pictures of this car, if any (`nitro.toml`).
         let pictures = hd.car(&car.models.texture_name, &vehicle.atlas);
         let relief = hd.track.relief;
+        // The light shader lights the body pieces and wheels; the shadows keep their colour.
+        let vertices: Vec<(PartKind, Vec<LitVertex>)> = (CarRig::close_meshes(car).into_iter())
+            .map(|(kind, mesh)| (kind, build_lit_vertices(mesh, &vehicle.atlas, profile)))
+            .collect();
+        let light = PartLight::Shader(&vertices);
         Ok(Self {
             scene: GpuScene::upload_hd(
                 rl,
                 thread,
                 &vehicle,
-                profile,
-                look,
-                pictures.as_ref(),
-                relief,
+                (profile, look),
+                light,
+                pictures
+                    .as_ref()
+                    .map(|textures| HdModel { textures, relief }),
             )?,
             rig: CarRig::new(car),
-            meshes: CarRig::close_meshes(car),
             atlas: vehicle.atlas,
             chrome,
         })
     }
 
-    /// Lights the car as the game does, per vertex where it stands. In a repair zone it is lit flat
-    /// in its racer's colour, by `number`: the 3dfx build adds the colour (`repair_glow`), PODMMX
-    /// takes its tinted rows (`repair_tint`).
-    fn light(
-        &mut self,
-        scene_light: &SceneLight<'_>,
-        car: &Car,
-        pose: &CarPose,
-        body: BodyDamage,
-        number: u8,
-    ) {
-        let SceneLight {
+    /// Lights the car as the game does, per vertex where it stands, for its next draws. In a
+    /// repair zone it is lit flat in its racer's colour, by `number`: the 3dfx build adds the
+    /// colour (`repair_emissive`), PODMMX takes its tinted rows (`repair_tint`).
+    fn light(&mut self, context: &LightingContext<'_>, car: &Car, number: u8) {
+        let LightingContext {
             lighting,
             profile,
-            view,
             headlights,
             placed,
             scene,
-        } = *scene_light;
+        } = *context;
         let level = car.damage.pulse.level();
-        let (glow, tint) = match (car.damage.repairing, profile) {
+        let (emissive, tint) = match (car.damage.repairing, profile) {
             (false, _) => ([0.0; 3], None),
-            (true, RenderProfile::Glide) => (repair_glow(level, number), Some([PLAIN_FACTOR; 3])),
+            (true, RenderProfile::Glide) => {
+                (repair_emissive(level, number), Some([PLAIN_FACTOR; 3]))
+            }
             // The software look: unused, as the game renders only in the 3dfx look.
             (true, RenderProfile::Software) => ([0.0; 3], Some(repair_tint(level, number))),
         };
-        self.scene.set_glow(glow);
+        self.scene.set_emissive(emissive);
         let mode = if car.in_tunnel {
             LightMode::Tunnel
         } else {
@@ -193,78 +225,117 @@ impl<'a> CarGraphics<'a> {
         // The sector the draw loop reads: stored from the rear right wheel's.
         let sources = lighting.sources(car.parts[1].sector);
         // A lamp sits on its car's nose: it lights the others.
-        let lamps = |at| -> i32 {
-            let others = headlights
-                .iter()
-                .filter(|(of, _)| racer_number(*of) != number);
-            others.map(|(_, lamp)| lamp.index_at(at)).sum()
-        };
-        let placed = placed_on_car(placed, scene, car.parts[1].sector);
-        // Only the body pieces in their current state are drawn, so only they are lit.
-        let shown = SceneOptions {
-            body: Some(body),
-            ..SceneOptions::default()
-        };
-        for (kind, mesh) in self.meshes.iter().filter(|(kind, _)| shown.shows(*kind)) {
-            let transform = self.rig.transform(*kind, pose);
-            let lit = match tint {
-                Some(factors) => build_tinted_mesh(mesh, &self.atlas, profile, factors),
-                None => build_lit_mesh(mesh, &self.atlas, profile, |corner| {
-                    let point = LitPoint {
-                        position: transform.transform_point3(corner.position),
-                        normal: transform
-                            .transform_vector3(corner.normal)
-                            .normalize_or_zero(),
-                    };
-                    lighting.index(mode, &sources, point, view)
-                        + lamps(point.position)
-                        + placed(point)
-                }),
-            };
-            self.scene.recolor(*kind, &lit.colors);
-        }
+        let lamps: Vec<Headlight> = (headlights.iter())
+            .filter(|(of, _)| racer_number(*of) != number)
+            .map(|&(_, lamp)| lamp)
+            .collect();
+        self.scene.set_light(&CarLight {
+            lighting,
+            mode,
+            sources: &sources,
+            lamps: &lamps,
+            tint,
+        });
+        // Open-Pod Nitro: the placed lights of the sectors seen from the car's, those whose
+        // light comes this near to it.
+        let sector = car.parts[1].sector;
+        let seen = |s| sector.is_none_or(|c| scene.draws(c, s));
+        let near = nearest_placed_lamps(
+            placed.iter().filter(|lamp| lamp.shines_in(seen)),
+            car.pos.to_glam(),
+            CAR_REACH,
+        );
+        self.scene.set_placed_lamps(&near);
     }
 
-    /// Draws the car as a ghost: see-through by `opacity`, no shadow.
-    fn draw_ghost(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, opacity: u8) {
+    /// Moves the car's parts to `pose`, then through `reflection`; the identity for the car itself.
+    fn place(&mut self, pose: &CarPose, reflection: glam::Mat4) {
         let rig = self.rig;
-        self.scene.place(|kind| rig.transform(kind, pose));
+        self.scene
+            .place(|kind| reflection * rig.transform(kind, pose));
+        self.scene.set_wheels(&rig.wheel_matrices(pose));
+    }
+
+    /// Draws the car as a ghost: alpha-blended by `opacity`, no shadow.
+    fn draw_ghost(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        opacity: u8,
+        params: ViewParams,
+    ) {
+        self.place(pose, glam::Mat4::IDENTITY);
         let options = SceneOptions {
             body: Some(BodyDamage::default()),
             ..SceneOptions::default()
         };
-        self.scene.draw_ghost(d3, &options, opacity);
+        let culling = Culling::Frustum(&params.frustum);
+        self.scene.draw_ghost(d3, &options, opacity, culling);
     }
 
-    fn draw(&mut self, d3: &mut impl RaylibDraw3D, pose: &CarPose, body: BodyDamage, look: Look) {
-        let rig = self.rig;
-        self.scene.place(|kind| rig.transform(kind, pose));
-        let options = SceneOptions {
-            shadow: pose.shadow.is_some(),
-            body: Some(body),
-            ..SceneOptions::default()
-        };
-        self.map_chrome(&options, pose, look);
-        self.scene.draw(d3, &options, open_pod_render::Fill::Solid);
+    fn draw(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        body: BodyDamage,
+        params: ViewParams,
+    ) {
+        self.place(pose, glam::Mat4::IDENTITY);
+        let options = car_options(pose, body);
+        self.map_chrome(&options, pose, glam::Mat4::IDENTITY, params);
+        let culling = Culling::Frustum(&params.frustum);
+        (self.scene).draw(d3, &options, open_pod_render::FillMode::Solid, culling);
     }
 
-    /// `DURAL`'s chrome for this view: each shown chromed part's textured corners on the chrome
+    /// Draws the car as a mirror plane reflects it, no shadow. In full detail: the original
+    /// takes the car's simpler model, which the port shows nowhere in a race.
+    fn draw_reflected(
+        &mut self,
+        d3: &mut impl RaylibDraw3D,
+        pose: &CarPose,
+        body: BodyDamage,
+        reflection: glam::Mat4,
+        params: ViewParams,
+    ) {
+        self.place(pose, reflection);
+        let options = car_options(pose, body);
+        self.map_chrome(&options, pose, reflection, params);
+        let culling = Culling::Frustum(&params.frustum);
+        self.scene.draw_reflected(d3, &options, culling);
+    }
+
+    /// `DURAL`'s chrome for this view: each shown chromed part's textured vertices on the chrome
     /// page, as the view's reflection off them falls.
-    fn map_chrome(&mut self, options: &SceneOptions, pose: &CarPose, look: Look) {
+    fn map_chrome(
+        &mut self,
+        options: &SceneOptions,
+        pose: &CarPose,
+        reflection: glam::Mat4,
+        params: ViewParams,
+    ) {
         let Some(chrome) = &self.chrome else {
             return;
         };
         let rig = self.rig;
-        let view = (look.eye, look.forward);
+        let view = (params.eye, params.forward);
         let mapped = chrome.map(
             &self.atlas,
             |kind| options.shows(kind),
-            |kind| rig.transform(kind, pose),
+            |kind| reflection * rig.transform(kind, pose),
             view,
         );
         for (kind, uvs) in mapped {
             self.scene.set_uvs(kind, &uvs);
         }
+    }
+}
+
+/// The parts of a car shown at `pose`: with its damage, and its shadow if a face lies below.
+fn car_options(pose: &CarPose, body: BodyDamage) -> SceneOptions {
+    SceneOptions {
+        shadow: pose.shadow.is_some(),
+        body: Some(body),
+        ..SceneOptions::default()
     }
 }
 
@@ -275,6 +346,11 @@ pub(crate) fn chrome_variant(car: &open_pod_formats::car::Car) -> AssetVariant {
         _ => AssetVariant::Software,
     }
 }
+
+/// The near clip plane: raylib's 0.01 leaves a 24-bit depth buffer some 20 units coarse at 1800,
+/// where the furthest visible sectors end; 0.1, some 2. The original's 1.305 cuts walls the chase camera
+/// passes.
+const NEAR_PLANE: f64 = 0.1;
 
 /// A ghost fades as the camera comes near: 30 at the camera, 255 from 35 away.
 fn ghost_opacity(distance: f32) -> u8 {
@@ -288,17 +364,40 @@ fn ghost_opacity(distance: f32) -> u8 {
     }
 }
 
-impl<'a> Graphics<'a> {
+/// Open-Pod Nitro: the nitros' flames and smoke, and the sparks and debris of the hits and
+/// scrapes.
+fn draw_particles<D: RaylibDraw3D>(
+    particles: &mut GpuParticles,
+    d3: &mut D,
+    session: &Session,
+    view: usize,
+    shot: &Shot,
+) {
+    for nitro in &session.nitros {
+        particles.draw(d3, shot.camera, nitro.sprites(session.blend()));
+    }
+    let Some(impacts) = &session.impacts else {
+        return;
+    };
+    let sprites = impacts.sprites(session.blend());
+    if shot.own_car == OwnCar::Shown && session.camera(view).mode == CameraMode::Hood {
+        let sprites = sprites.map(|s| crate::impacts::faded_near(s, shot.eye));
+        particles.draw(d3, shot.camera, sprites);
+    } else {
+        particles.draw(d3, shot.camera, sprites);
+    }
+}
+
+impl RaceRenderer {
     /// Builds and uploads the track and the cars in the style's look: the humans' first.
     pub(crate) fn upload(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         track: &Track,
-        cars: Cars<'_, 'a>,
-        setup: &crate::RaceSetup,
+        cars: Cars<'_, '_>,
+        (track_id, split, style): (&str, Split, open_pod_menu::Style),
         hd: &crate::nitro::HdPack,
     ) -> Result<Self> {
-        let (split, style) = (setup.split, setup.style);
         let profile = look::profile(style);
         let scene = TrackScene::from_track(track, profile);
         // Open-Pod Nitro: an HD texture pack's pictures in place of the game's (`nitro.toml`).
@@ -306,12 +405,12 @@ impl<'a> Graphics<'a> {
         gpu_track.set_view(open_pod_render::TrackView::Game);
         let mut sky = GpuSky::upload(rl, thread, &scene.sky, profile, look::sky_style(style))?;
         // Open-Pod Nitro: a pack's sky in place of the track's sky plane.
-        hd.use_sky(rl, thread, &setup.track, &mut sky);
+        hd.use_sky(rl, thread, track_id, &mut sky);
         // Open-Pod Nitro: the panorama in front of it, HD or smoothed.
         let sky_style = look::sky_style(style);
-        hd.use_panorama(rl, thread, &setup.track, &scene.sky, sky_style, &mut sky);
+        hd.use_panorama(rl, thread, track_id, &scene.sky, sky_style, &mut sky);
         // The first car may be chromed: player 1's.
-        let mut upload = |cars: &[&'a open_pod_formats::car::Car], look, first: Option<_>| {
+        let mut upload = |cars: &[&open_pod_formats::car::Car], look, first: Option<_>| {
             cars.iter()
                 .enumerate()
                 .map(|(k, car)| {
@@ -323,18 +422,12 @@ impl<'a> Graphics<'a> {
         let humans = upload(cars.humans, CarLook::Solid, cars.chrome)?;
         let rivals = upload(cars.rivals, CarLook::Solid, None)?;
         let ghosts = upload(cars.ghosts, CarLook::Ghost, None)?;
-        let trails = humans
-            .iter()
-            .map(|_| {
-                Ok((
-                    GpuSkidMarks::upload(rl, thread, &trail_mesh(RIBBON_QUADS * WHEELS))?,
-                    GpuSmoke::upload(rl, thread, &trail_mesh(PLUME_QUADS * WHEELS))?,
-                ))
-            })
+        let trails = (0..humans.len() + rivals.len())
+            .map(|_| GpuTrails::new(rl, thread))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            viewed: vec![None; humans.len()],
-            signs: vec![SignPlayer::default(); humans.len()],
+            viewed: Vec::new(),
+            signs: Vec::new(),
             rear: RearView::default(),
             headlights: Headlights::new(cars.humans.iter().chain(cars.rivals).copied()),
             humans,
@@ -348,7 +441,6 @@ impl<'a> Graphics<'a> {
             particles: GpuParticles::upload(rl, thread)?,
             lighting: CarLighting::new(track),
             profile,
-            lit_for: None,
             split,
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
@@ -389,10 +481,10 @@ impl<'a> Graphics<'a> {
         let Some(bloom) = &mut self.bloom else {
             return;
         };
-        self.bloom_fade.resize(session.views.len(), 0.0);
+        self.bloom_fade.resize(session.viewers.len(), 0.0);
         let step = (dt / BLOOM_FADE).clamp(0.0, 1.0);
-        for (fade, &human) in self.bloom_fade.iter_mut().zip(&session.views) {
-            let car = session.cars.get(session.watched(human));
+        for (view, fade) in self.bloom_fade.iter_mut().enumerate() {
+            let car = session.cars.get(session.watched(view));
             let target = if car.is_some_and(|car| car.in_tunnel) {
                 1.0
             } else {
@@ -421,12 +513,12 @@ impl<'a> Graphics<'a> {
         self.placed = placed;
     }
 
-    /// Relights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
+    /// Lights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
     /// placed lights nearest to its `eye` among those of the sectors drawn from `viewed`.
-    fn relight_track(&mut self, forward: glam::Vec3, eye: glam::Vec3, viewed: Option<usize>) {
+    fn light_track(&mut self, forward: glam::Vec3, eye: glam::Vec3, viewed: Option<usize>) {
         /// How far from the eye a placed light still counts.
         const PLACED_REACH: f32 = 150.0;
-        self.track.relight(&self.scene, forward);
+        self.track.set_object_view(SpecularView::Along(forward));
         if !self.placed.lamps.is_empty() {
             let scene = &self.scene;
             let seen = |s| viewed.is_none_or(|v| scene.draws(v, s));
@@ -436,20 +528,12 @@ impl<'a> Graphics<'a> {
         }
     }
 
-    /// Lights the cars for the newest tick, seen by `human`: the game does it per vertex as they
-    /// move, for each view. The light of a tick is drawn until the next, which is too small a
-    /// step to blend.
-    fn light_cars(&mut self, session: &Session, human: usize) {
-        if self.lit_for == Some((session.ticks, human)) {
-            return;
-        }
-        self.lit_for = Some((session.ticks, human));
-        let headlights = self.headlights.burning(session.latest_poses());
-        let light = SceneLight {
-            headlights: &headlights,
+    /// Lights the cars for this frame, as they are drawn, with the `headlights` burning.
+    fn light_cars(&mut self, session: &Session, headlights: &[(usize, Headlight)]) {
+        let light = LightingContext {
+            headlights,
             lighting: &self.lighting,
             profile: self.profile,
-            view: from_pod_f32(session.latest_view_forward(human)),
             placed: if self.placed.cars {
                 &self.placed.lamps
             } else {
@@ -457,53 +541,40 @@ impl<'a> Graphics<'a> {
             },
             scene: &self.scene,
         };
-        for (human, graphics) in self.humans.iter_mut().enumerate() {
-            graphics.light(
-                &light,
-                &session.cars[human],
-                &session.latest_car_pose(human),
-                session.body_damage(human),
-                racer_number(human),
-            );
-        }
         let first_rival = session.humans.len();
-        for (k, ((graphics, (pose, body)), car)) in self
-            .rivals
-            .iter_mut()
-            .zip(session.latest_rival_poses())
-            .zip(&session.cars[first_rival..])
-            .enumerate()
-        {
-            let number = racer_number(first_rival + k);
-            graphics.light(&light, car, &pose, body, number);
+        for (racer, (graphics, car)) in self.humans.iter_mut().zip(&session.cars).enumerate() {
+            graphics.light(&light, car, racer_number(racer));
+        }
+        let rivals = self.rivals.iter_mut().zip(&session.cars[first_rival..]);
+        for (k, (graphics, car)) in rivals.enumerate() {
+            graphics.light(&light, car, racer_number(first_rival + k));
         }
         for (graphics, ghost) in self.ghosts.iter_mut().zip(&session.ghosts.cars) {
-            let pose = ghost.latest_pose();
-            graphics.light(
-                &light,
-                ghost.car(),
-                &pose,
-                BodyDamage::default(),
-                racer_number(PLAYER),
-            );
+            graphics.light(&light, ghost.car(), racer_number(PLAYER));
         }
     }
 
-    /// Moves the humans' skid marks and smoke to the state of the session's tick.
+    /// The cars' highlight for a camera looking along `forward`, for the next draws.
+    fn view_cars(&mut self, forward: glam::Vec3) {
+        let cars = self
+            .humans
+            .iter_mut()
+            .chain(&mut self.rivals)
+            .chain(&mut self.ghosts);
+        for graphics in cars {
+            graphics.scene.set_view(SpecularView::Along(forward));
+        }
+    }
+
+    /// Moves the cars' skid marks and smoke to the state of the session's tick.
     pub(crate) fn update_trails(&mut self, session: &Session) {
         if self.trails_tick == Some(session.ticks) {
             return;
         }
         self.trails_tick = Some(session.ticks);
 
-        for (human, (skid_marks, smoke)) in self.trails.iter_mut().enumerate() {
-            let marks = session.skid_mark_quads(human).iter().copied();
-            skid_marks.set_positions(&trail_positions(marks));
-
-            let quads = session.smoke_quads(human);
-            let positions = trail_positions(quads.iter().map(|quad| quad.map(|(at, _)| at)));
-            let colors = trail_white(quads.iter().map(|quad| quad.map(|(_, alpha)| alpha)));
-            smoke.update(&positions, &colors);
+        for (trails, shown) in self.trails.iter_mut().zip(session.trails()) {
+            trails.update(shown);
         }
     }
 
@@ -511,8 +582,12 @@ impl<'a> Graphics<'a> {
     /// Moves the scene to `seconds`; the time since the last frame. Only the viewed sectors and
     /// those they see are drawn, and only their animations run.
     fn animate(&mut self, session: &Session, seconds: f32) -> f32 {
-        for (viewed, &human) in self.viewed.iter_mut().zip(&session.views) {
-            *viewed = session.viewed_sector(human).or(*viewed);
+        // One of each per view: the demo's views watch no human's car.
+        let views = session.viewers.len();
+        self.viewed.resize(views, None);
+        self.signs.resize(views, SignPlayer::default());
+        for (view, viewed) in self.viewed.iter_mut().enumerate() {
+            *viewed = session.viewed_sector(view).or(*viewed);
         }
         let (scene, viewed) = (&self.scene, &self.viewed);
         let seen_by = |v: Option<usize>, s| v.is_none_or(|v| scene.draws(v, s));
@@ -543,68 +618,18 @@ impl<'a> Graphics<'a> {
         let Overlays { hud, labels } = overlays;
         stats.mark(Scene::Race, Phase::Update);
         let screen = (rl.get_screen_width(), rl.get_screen_height());
-        let layout = ScreenLayout::of(session.views.len(), self.split);
+        let layout = ScreenLayout::of(session.viewers.len(), self.split);
         let viewports = open_pod_render::views(layout, screen);
 
         let dt = self.animate(session, seconds);
         let headlights = self.headlights.burning(session.shown_poses().into_iter());
-        let lamps: Vec<Headlight> = headlights.into_iter().map(|(_, lamp)| lamp).collect();
+        let lamps: Vec<Headlight> = headlights.iter().map(|&(_, lamp)| lamp).collect();
         self.track.set_headlights(&lamps);
+        self.light_cars(session, &headlights);
 
         let fov = open_pod_render::game_fov_degrees(self.profile);
-        // The sign stands for a view of the screen's height or half of it.
-        let place = match (session.views.len(), self.split) {
-            (1, _) | (_, Split::Vertical) => SignPlace::Alone,
-            (_, Split::Horizontal) => SignPlace::Split,
-        };
-        let timing = self.scene.wrong_way.as_ref().map(|sign| sign.timing);
-        let signs = &mut self.signs;
-        let shots: Vec<Shot> = viewports
-            .iter()
-            .zip(&session.views)
-            .enumerate()
-            .map(|(k, (&viewport, &human))| {
-                let view = session.view(human);
-                let eye = from_pod_f32(view.pos.to_array());
-                let forward = from_pod_f32(view.forward.to_array());
-                let axes = [view.right, view.up, view.forward].map(|v| from_pod_f32(v.to_array()));
-                let sign = timing
-                    .and_then(|t| signs[k].frame(t, session.heading(human), dt))
-                    .map(|frame| (place, (sign_frame(eye, axes, place), frame)));
-                let camera = Camera3D::perspective(
-                    open_pod_render::convert::vec3(eye),
-                    open_pod_render::convert::vec3(eye + forward),
-                    open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
-                    viewport.fov_degrees(fov, screen.1),
-                );
-                let flare = LensFlare::find(
-                    rl,
-                    FlareView {
-                        camera,
-                        size: viewport.size(),
-                        forward,
-                    },
-                    &self.scene,
-                    &self.sky,
-                    self.profile,
-                    Occluders::Track,
-                );
-                let own_car = if session.shows_car(human) {
-                    OwnCar::Shown
-                } else {
-                    OwnCar::Hidden
-                };
-                Shot {
-                    viewport,
-                    frustum: Frustum::View,
-                    camera,
-                    eye,
-                    position: view.pos,
-                    own_car,
-                    flare,
-                    sign,
-                }
-            })
+        let shots: Vec<Shot> = (viewports.iter().enumerate())
+            .map(|(k, &viewport)| self.view_shot(rl, session, k, viewport, screen.1, dt))
             .collect();
         let rear = self.rear_shot(session, screen, fov);
         let names = match labels {
@@ -615,37 +640,85 @@ impl<'a> Graphics<'a> {
         let clear = open_pod_render::convert::color(self.scene.sky.clear);
         let mut d = rl.begin_drawing(thread);
         d.clear_background(clear);
-        for (k, (shot, &human)) in shots.iter().zip(&session.views).enumerate() {
+        for (k, shot) in shots.iter().enumerate() {
             // Cars and objects in this view's light (their highlight follows its camera).
-            self.light_cars(session, human);
-            let forward = from_pod_f32(session.latest_view_forward(human));
-            self.relight_track(forward, shot.eye, self.viewed[k]);
-            self.draw_view(
-                &mut d,
-                session,
-                Viewer { human, view: k },
-                shot,
-                screen,
-                seconds,
-            );
+            let forward = camera_forward(&shot.camera);
+            self.view_cars(forward);
+            self.light_track(forward, shot.eye, self.viewed[k]);
+            self.draw_view(&mut d, session, k, shot, screen, seconds);
         }
         if let Some((frame, shot)) = &rear {
-            d.draw_rectangle(frame.x, frame.y, frame.width, frame.height, Color::BLACK);
-            self.draw_view(
-                &mut d,
-                session,
-                Viewer {
-                    human: session.views[0],
-                    view: 0,
-                },
-                shot,
-                screen,
-                seconds,
-            );
+            // The box: black, and its depth cleared, so the views' depth does not hide the
+            // mirror's picture (a scissored clear).
+            d.begin_scissor_mode(frame.x, frame.y, frame.width, frame.height)
+                .clear_background(Color::BLACK);
+            self.draw_view(&mut d, session, 0, shot, screen, seconds);
         }
         self.draw_bloom(&mut d, thread, session, &viewports, dt);
         hud.draw(&mut d, &viewports, session, &names);
         stats.mark(Scene::Race, Phase::Draw);
+    }
+
+    /// A view's shot: its camera, lens flare, wrong-way sign and whether its own car shows.
+    fn view_shot(
+        &mut self,
+        rl: &mut RaylibHandle,
+        session: &Session,
+        k: usize,
+        viewport: Viewport,
+        screen_height: i32,
+        dt: f32,
+    ) -> Shot {
+        let fov = open_pod_render::game_fov_degrees(self.profile);
+        // The sign stands for a view of the screen's height or half of it.
+        let place = match (session.viewers.len(), self.split) {
+            (1, _) | (_, Split::Vertical) => SignPlace::Alone,
+            (_, Split::Horizontal) => SignPlace::Split,
+        };
+        let timing = self.scene.wrong_way.as_ref().map(|sign| sign.timing);
+        let view = session.view(k);
+        let eye = from_pod_f32(view.pos.to_array());
+        let forward = from_pod_f32(view.forward.to_array());
+        let axes = [view.right, view.up, view.forward].map(|v| from_pod_f32(v.to_array()));
+        let sign = timing
+            .and_then(|t| self.signs[k].frame(t, session.heading(k), dt))
+            .map(|frame| (place, (sign_frame(eye, axes, place), frame)));
+        let camera = Camera3D::perspective(
+            open_pod_render::convert::vec3(eye),
+            open_pod_render::convert::vec3(eye + forward),
+            open_pod_render::convert::vec3(from_pod_f32(view.up.to_array())),
+            viewport.fov_degrees(fov, screen_height),
+        );
+        // Only what this view draws hides the sun; all of it before a sector is known.
+        let occluders =
+            (self.viewed.get(k).copied().flatten()).map_or(Occluders::Track, Occluders::SeenFrom);
+        let flare = LensFlare::find(
+            rl,
+            FlareView {
+                camera,
+                size: viewport.size(),
+                forward,
+            },
+            &self.scene,
+            &self.sky,
+            self.profile,
+            occluders,
+        );
+        let own_car = if session.shows_car(k) {
+            OwnCar::Shown
+        } else {
+            OwnCar::Hidden
+        };
+        Shot {
+            viewport,
+            projection: Projection::View,
+            camera,
+            eye,
+            position: view.pos,
+            own_car,
+            flare,
+            sign,
+        }
     }
 
     /// `RETRO`'s mirror with one view: the whole screen's picture squeezed into its box, the car
@@ -656,10 +729,10 @@ impl<'a> Graphics<'a> {
         screen: (i32, i32),
         fov: f32,
     ) -> Option<(Viewport, Shot)> {
-        let mirror = (session.views.len() == 1)
+        let mirror = (session.viewers.len() == 1)
             .then(|| self.rear.mirror(screen))
             .flatten()?;
-        let view = session.rear_view(session.views[0]);
+        let view = session.rear_view(0);
         let eye = from_pod_f32(view.pos.to_array());
         let forward = from_pod_f32(view.forward.to_array());
         let camera = Camera3D::perspective(
@@ -670,7 +743,7 @@ impl<'a> Graphics<'a> {
         );
         let shot = Shot {
             viewport: mirror.view,
-            frustum: Frustum::Squeezed(screen.0 as f32 / screen.1.max(1) as f32),
+            projection: Projection::Squeezed(screen.0 as f32 / screen.1.max(1) as f32),
             camera,
             eye,
             position: view.pos,
@@ -681,53 +754,74 @@ impl<'a> Graphics<'a> {
         Some((mirror.frame, shot))
     }
 
-    /// One human's view, the `view`th: the world, then the flare over it.
+    /// The `view`th view: the world, then the flare over it.
     fn draw_view(
         &mut self,
         d: &mut RaylibDrawHandle<'_>,
         session: &Session,
-        follow: Viewer,
+        view: usize,
         shot: &Shot,
         screen: (i32, i32),
         seconds: f32,
     ) {
-        let Viewer { human, view } = follow;
         let (scene, viewed) = (&self.scene, self.viewed[view]);
         let drawn = |s| viewed.is_none_or(|v| scene.draws(v, s));
         let camera = shot.camera;
-        let look = Look {
+        let aspect = match shot.projection {
+            Projection::View => shot.viewport.aspect(),
+            Projection::Squeezed(aspect) => aspect,
+        };
+        let params = ViewParams {
             eye: shot.eye,
-            forward: glam::Vec3::new(
-                camera.target.x - camera.position.x,
-                camera.target.y - camera.position.y,
-                camera.target.z - camera.position.z,
-            )
-            .normalize_or_zero(),
+            forward: camera_forward(&camera),
+            frustum: Frustum::new(&camera, aspect),
         };
         {
             let mut d3 = d.begin_mode3D(shot.camera);
-            match shot.frustum {
-                Frustum::View => shot.viewport.project(&shot.camera, screen.1),
-                Frustum::Squeezed(aspect) => {
-                    shot.viewport
-                        .project_squeezed(&shot.camera, aspect, screen.1);
-                }
-            }
+            let clip = ClipPlanes {
+                near: NEAR_PLANE,
+                far: ClipPlanes::raylib().far.max(f64::from(scene.draw_distance)),
+            };
+            (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1, clip);
             self.sky.draw(&mut d3, shot.eye, seconds);
-            self.track
-                .draw(&mut d3, |_| true, drawn, open_pod_render::Fill::Solid);
-            for (skid_marks, _) in &mut self.trails {
-                skid_marks.draw(&mut d3);
+            self.track.draw(
+                &mut d3,
+                |kind| kind != LayerKind::Mirror,
+                drawn,
+                open_pod_render::FillMode::Solid,
+                Culling::Frustum(&params.frustum),
+            );
+            // The cars in the mirror faces: also the one a bonnet camera hides, but no ghosts.
+            let poses = (session.humans.iter().enumerate())
+                .map(|(car, _)| (session.car_pose(car), session.body_damage(car)))
+                .chain(session.rival_poses());
+            let cars = self.humans.iter_mut().chain(&mut self.rivals).zip(poses);
+            self.track.draw_mirrors(
+                &mut d3,
+                drawn,
+                open_pod_render::FillMode::Solid,
+                Culling::Frustum(&params.frustum),
+                |d3| {
+                    for (graphics, (pose, body)) in cars {
+                        let at = from_pod_f32(pose.chassis);
+                        for reflection in scene.mirrors.reflections(params.eye, at, drawn) {
+                            graphics.draw_reflected(d3, &pose, body, reflection, params);
+                        }
+                    }
+                },
+            );
+            for trails in &self.trails {
+                trails.draw_marks(&mut d3);
             }
             // A bonnet camera hides the car it watches.
-            let hidden = (shot.own_car == OwnCar::Hidden).then(|| session.watched(human));
+            let hidden = (shot.own_car == OwnCar::Hidden).then(|| session.watched(view));
             for (car, graphics) in self.humans.iter_mut().enumerate() {
                 if Some(car) != hidden {
                     graphics.draw(
                         &mut d3,
                         &session.car_pose(car),
                         session.body_damage(car),
-                        look,
+                        params,
                     );
                 }
             }
@@ -739,31 +833,17 @@ impl<'a> Graphics<'a> {
                 .enumerate()
             {
                 if Some(first_rival + k) != hidden {
-                    graphics.draw(&mut d3, &pose, body, look);
+                    graphics.draw(&mut d3, &pose, body, params);
                 }
             }
             for (graphics, pose) in self.ghosts.iter_mut().zip(session.ghost_poses()) {
                 let near = glam::Vec3::from(pose.chassis).distance(shot.position);
-                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near));
+                graphics.draw_ghost(&mut d3, &pose, ghost_opacity(near), params);
             }
-            for (_, smoke) in &mut self.trails {
-                smoke.draw(&mut d3);
+            for trails in &self.trails {
+                trails.draw_smoke(&mut d3);
             }
-            // Open-Pod Nitro: the nitro's flame and smoke.
-            for nitro in &session.nitros {
-                self.particles
-                    .draw(&mut d3, shot.camera, nitro.sprites(session.blend()));
-            }
-            // Open-Pod Nitro: the sparks and debris of the hits and scrapes.
-            if let Some(impacts) = &session.impacts {
-                let sprites = impacts.sprites(session.blend());
-                if shot.own_car == OwnCar::Shown && session.camera(human).mode == CameraMode::Hood {
-                    let sprites = sprites.map(|s| crate::impacts::faded_near(s, shot.eye));
-                    self.particles.draw(&mut d3, shot.camera, sprites);
-                } else {
-                    self.particles.draw(&mut d3, shot.camera, sprites);
-                }
-            }
+            draw_particles(&mut self.particles, &mut d3, session, view, shot);
             if let Some((place, sign)) = shot.sign {
                 self.track.draw_wrong_way(&mut d3, &self.scene, place, sign);
             }
@@ -778,23 +858,21 @@ impl<'a> Graphics<'a> {
     }
 }
 
+/// Where `camera` looks, unit length.
+fn camera_forward(camera: &Camera3D) -> glam::Vec3 {
+    let (to, from) = (camera.target, camera.position);
+    glam::Vec3::new(to.x - from.x, to.y - from.y, to.z - from.z).normalize_or_zero()
+}
+
 /// What a frame draws over the views.
 pub(crate) struct Overlays<'h> {
     pub(crate) hud: &'h mut GameHud,
     pub(crate) labels: Labels,
 }
 
-/// A view and the human it follows.
-#[derive(Clone, Copy)]
-struct Viewer {
-    human: usize,
-    /// Its place among the views.
-    view: usize,
-}
-
 /// How a view's picture fills it.
 #[derive(Clone, Copy, PartialEq)]
-enum Frustum {
+enum Projection {
     /// Square pixels.
     View,
     /// A view of this width over height squeezed in.
@@ -816,11 +894,10 @@ const LABEL_NEAREST: f32 = 1.0;
 
 /// `LABEL`'s names: every other racer in front of the camera, at its chassis' place on the screen.
 fn label_points<'s>(rl: &RaylibHandle, session: &'s Session, shot: &Shot) -> Vec<Label<'s>> {
-    let viewer = session.views[0];
-    let view = session.view(viewer);
+    let view = session.view(0);
     let (width, height) = shot.viewport.size();
     session
-        .others(viewer)
+        .others(session.watched(0))
         .into_iter()
         .filter_map(|(name, place)| {
             let depth = (place - view.pos).dot(view.forward);
@@ -846,7 +923,7 @@ fn label_points<'s>(rl: &RaylibHandle, session: &'s Session, shot: &Shot) -> Vec
 /// A view as this frame draws it.
 struct Shot {
     viewport: Viewport,
-    frustum: Frustum,
+    projection: Projection,
     camera: Camera3D,
     /// The camera's place, in raylib axes and in POD axes.
     eye: glam::Vec3,

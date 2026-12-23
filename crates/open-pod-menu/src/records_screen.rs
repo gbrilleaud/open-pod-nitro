@@ -13,29 +13,22 @@
 use open_pod_formats::track::TrackDirection;
 use open_pod_hud::{TextSize, time};
 use open_pod_math::Fixed;
-use open_pod_physics::Difficulty;
+use open_pod_options::Difficulty;
 
 use crate::front_end::FrontEnd;
+use crate::function::Function;
 use crate::handlers::Flow;
+use crate::menu_id::MenuId;
 use crate::results::FONT;
 use open_pod_frame::TextDraw;
 
-/// The menu.
-pub(crate) const RECORDS_SCREEN: i32 = 35;
-
-const INIT_ECRAN_RECORDS: u16 = 242;
-const QUIT_ECRAN_RECORDS: u16 = 243;
-const MENU_RECORDS_NEXT: u16 = 244;
-const ACCES_AU_RECORDS_TA: u16 = 247;
-const ACCES_AU_RECORDS_MAIN: u16 = 248;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 5] = [
-    INIT_ECRAN_RECORDS,
-    QUIT_ECRAN_RECORDS,
-    MENU_RECORDS_NEXT,
-    ACCES_AU_RECORDS_TA,
-    ACCES_AU_RECORDS_MAIN,
+pub(crate) const FUNCTIONS: [Function; 5] = [
+    Function::InitRecords,
+    Function::RecordsQuit,
+    Function::RecordsNext,
+    Function::RecordsFromTimeAttack,
+    Function::RecordsFromMainMenu,
 ];
 
 /// Tracks a page.
@@ -43,15 +36,15 @@ pub const TRACKS_PER_PAGE: usize = 6;
 /// Records a track.
 pub const COLUMNS: usize = 3;
 
-/// The page's places: rows `0x34` apart, the track's name from x `0x2D`, each record's holder and
-/// time right-aligned at `0x10D` plus its column's offset, 7 pixels a character.
-const ROW_STEP: i32 = 0x34;
-const TRACK_X: i32 = 0x2D;
-const TRACK_Y: i32 = 0x73;
-const HOLDER_Y: i32 = 0x6A;
-const TIME_Y: i32 = 0x7C;
-const RIGHT_EDGE: i32 = 0x10D;
-const COLUMN_OFFSETS: [i32; COLUMNS] = [0, 0x94, 0x11A];
+/// The page's places: rows `52` apart, the track's name from x `45`, each record's holder and
+/// time right-aligned at `269` plus its column's offset, 7 pixels a character.
+const ROW_STEP: i32 = 52;
+const TRACK_X: i32 = 45;
+const TRACK_Y: i32 = 115;
+const HOLDER_Y: i32 = 106;
+const TIME_Y: i32 = 124;
+const RIGHT_EDGE: i32 = 269;
+const COLUMN_OFFSETS: [i32; COLUMNS] = [0, 148, 282];
 const CHARACTER_WIDTH: i32 = 7;
 
 /// Where the screen was opened from.
@@ -108,24 +101,24 @@ impl FrontEnd {
         self.records.rows = rows;
     }
 
-    pub(crate) fn run_records_screen(&mut self, function: u16) -> Option<Flow> {
+    pub(crate) fn run_records_screen(&mut self, function: Function) -> Option<Flow> {
         match function {
             // The flag the screen reads; the button opens menu 35.
-            ACCES_AU_RECORDS_TA => self.records.origin = RecordsOrigin::TimeAttack,
-            ACCES_AU_RECORDS_MAIN => self.records.origin = RecordsOrigin::Main,
+            Function::RecordsFromTimeAttack => self.records.origin = RecordsOrigin::TimeAttack,
+            Function::RecordsFromMainMenu => self.records.origin = RecordsOrigin::Main,
             // The first page.
-            INIT_ECRAN_RECORDS => {
+            Function::InitRecords => {
                 self.records.page = 0;
                 self.ask_records();
                 return Some(Flow::Continue);
             }
             // Back where it was opened from.
-            QUIT_ECRAN_RECORDS => {
+            Function::RecordsQuit => {
                 self.back();
                 return Some(Flow::Handled);
             }
             // The next page, after the last the first.
-            MENU_RECORDS_NEXT => {
+            Function::RecordsNext => {
                 let next = self.records.page + 1;
                 let more = next * TRACKS_PER_PAGE < self.listed_tracks();
                 self.records.page = if more { next } else { 0 };
@@ -178,9 +171,9 @@ impl FrontEnd {
 
     /// The page's texts on menu 35: each track's name, then per record its holder and, when it has
     /// one, its time.
-    pub(crate) fn records_texts(&self, menu: i32) -> Vec<TextDraw> {
+    pub(crate) fn records_texts(&self, menu: MenuId) -> Vec<TextDraw> {
         let mut texts = Vec::new();
-        if menu != RECORDS_SCREEN {
+        if menu != MenuId::Records {
             return texts;
         }
         let first = self.records.page * TRACKS_PER_PAGE;

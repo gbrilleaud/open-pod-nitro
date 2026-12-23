@@ -16,7 +16,9 @@ use open_pod_formats::car::Car;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{SceneOptions, VehicleScene};
 use open_pod_nitro::TexturePack;
-use open_pod_render::{CarLook, GpuScene, HdTextures, OrbitCamera, ReliefLook, draw};
+use open_pod_render::{
+    CarLook, Culling, GpuScene, HdModel, HdTextures, OrbitCamera, PartLight, ReliefLook, draw,
+};
 use raylib::prelude::*;
 
 use crate::app_state::AppState;
@@ -157,10 +159,12 @@ impl Hd {
             rl,
             thread,
             scene,
-            profile,
-            look,
-            pictures.as_ref(),
-            self.look,
+            (profile, look),
+            PartLight::Baked,
+            pictures.as_ref().map(|textures| HdModel {
+                textures,
+                relief: self.look,
+            }),
         )?)
     }
 }
@@ -238,7 +242,7 @@ fn render(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     entry: &CarEntry,
-    shown: &Shown,
+    shown: &mut Shown,
     state: &AppState,
 ) {
     let mut d = rl.begin_drawing(thread);
@@ -249,8 +253,8 @@ fn render(
             draw::ground_grid(&mut d3, GRID_SIZE);
             draw::axes(&mut d3, 1.0);
         }
-        if let Ok((_, gpu)) = &shown.content {
-            gpu.draw(&mut d3, &state.scene, state.fill());
+        if let Ok((_, gpu)) = &mut shown.content {
+            gpu.draw(&mut d3, &state.scene, state.fill(), Culling::Off);
         }
     }
     let info = match &shown.content {

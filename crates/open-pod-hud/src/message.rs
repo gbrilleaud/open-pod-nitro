@@ -20,37 +20,37 @@ pub(crate) struct Timing {
 
 /// The lap counter's message: 4 s, shown 0.1 s, hidden 0.01 s, about a frame.
 pub(crate) const LAP: Timing = Timing {
-    duration: Fixed::from_raw(0x4_0000),
-    on: Fixed::from_raw(0x199A),
-    off: Fixed::from_raw(0x28F),
+    duration: Fixed::from_int(4),
+    on: Fixed::from_raw(6554),
+    off: Fixed::from_raw(655),
 };
 
 /// The gap messages: 4 s, shown 0.25 s, hidden 0.01 s.
 pub(crate) const GAP: Timing = Timing {
-    duration: Fixed::from_raw(0x4_0000),
-    on: Fixed::from_raw(0x4000),
-    off: Fixed::from_raw(0x28F),
+    duration: Fixed::from_int(4),
+    on: Fixed::from_raw(16_384),
+    off: Fixed::from_raw(655),
 };
 
 /// The race-over message: as good as for ever, shown 0.25 s, hidden 0.1 s.
 pub(crate) const RACE_OVER: Timing = Timing {
-    duration: Fixed::from_raw(0x5F5_E100),
-    on: Fixed::from_raw(0x4000),
-    off: Fixed::from_raw(0x199A),
+    duration: Fixed::from_raw(100_000_000),
+    on: Fixed::from_raw(16_384),
+    off: Fixed::from_raw(6554),
 };
 
 /// A network race's notice, who left or arrived: 3 s, shown 0.25 s, hidden 0.1 s.
 pub(crate) const NOTICE: Timing = Timing {
-    duration: Fixed::from_raw(0x3_0000),
-    on: Fixed::from_raw(0x4000),
-    off: Fixed::from_raw(0x199A),
+    duration: Fixed::from_int(3),
+    on: Fixed::from_raw(16_384),
+    off: Fixed::from_raw(6554),
 };
 
 /// A new lap record's holder: 3 s, shown 0.1 s, hidden 0.1 s.
 pub(crate) const LAP_RECORD: Timing = Timing {
-    duration: Fixed::from_raw(0x3_0000),
-    on: Fixed::from_raw(0x199A),
-    off: Fixed::from_raw(0x199A),
+    duration: Fixed::from_int(3),
+    on: Fixed::from_raw(6554),
+    off: Fixed::from_raw(6554),
 };
 
 /// A message running.
@@ -114,8 +114,7 @@ impl TimedMessage {
 mod tests {
     use super::*;
 
-    /// 1/60 s.
-    const FRAME: Fixed = Fixed::from_raw(0x444);
+    const FRAME: Fixed = open_pod_physics::TICK_DT;
 
     #[test]
     fn the_lap_message_hides_a_frame_every_tenth_of_a_second_for_four_seconds() {

@@ -125,7 +125,7 @@ pub struct Ray {
     pub to: Vec2,
 }
 
-/// Ray colour: constant `0x7f7f7f` scaled by the vertex alpha, 192 at the sun, 0 at the tip.
+/// Ray colour: constant grey 127 scaled by the vertex alpha, 192 at the sun, 0 at the tip.
 pub const RAY_GREY: f32 = 127.0 / CHANNEL;
 /// See [`RAY_GREY`].
 pub const RAY_START_ALPHA: f32 = 192.0 / CHANNEL;

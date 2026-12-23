@@ -13,7 +13,7 @@ const FRENCH: usize = 1;
 
 fn film_path(name: &str) -> Option<PathBuf> {
     let Some(root) = locate_data_dir(None) else {
-        eprintln!("POD data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
         return None;
     };
     Some(GameData::new(DirSource::new(root)).film_path(name).unwrap())
@@ -197,7 +197,7 @@ fn music_path() -> Option<PathBuf> {
         .find(|dir| dir.is_dir())
         .and_then(|dir| GameData::new(DirSource::new(dir)).music_path());
     if found.is_none() {
-        eprintln!("GOG data not found; skipping real-data test");
+        eprintln!("no game data: skipped");
     }
     found
 }

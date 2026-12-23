@@ -21,19 +21,19 @@ const STEP: Fixed = Fixed::from_int(20);
 /// The map's left edge.
 const LEFT: i32 = 15;
 /// The spin: π/2 per second up to 2π.
-const SPIN_RATE: Fixed = Fixed::from_raw(0x1_9220);
-const FULL_TURN: Fixed = Fixed::from_raw(0x6_487F);
+const SPIN_RATE: Fixed = Fixed::from_raw(102_944);
+const FULL_TURN: Fixed = Fixed::from_raw(411_775);
 /// Brightness: falls by `1000 · gap / lap length`, down to this.
-const DIMMEST: i32 = 0x50;
-const BRIGHTEST: i32 = 0xFF;
+const DIMMEST: i32 = 80;
+const BRIGHTEST: i32 = 255;
 /// The falloff without a lap length.
-const DEFAULT_FALLOFF: i32 = 0x36B0;
+const DEFAULT_FALLOFF: i32 = 14_000;
 const FALLOFF: i64 = 1000 << 32;
 /// During the spin: brightness from the height on screen.
-const SPIN_BRIGHTNESS: i32 = 0x9B;
-const SPIN_FALLOFF: i64 = 0x64_0000;
+const SPIN_BRIGHTNESS: i32 = 155;
+const SPIN_FALLOFF: i64 = 6_553_600;
 /// Lines while markers are on.
-const MARKED: [u8; 3] = [0xDC, 0, 0];
+const MARKED: [u8; 3] = [220, 0, 0];
 /// Racer markers sit this far off the car.
 const MARKER_SHIFT: i32 = 7;
 
@@ -142,7 +142,7 @@ impl TrackMap {
     }
 
     /// The bounds and the scale: a quarter of the screen each way, the smaller. Bounds start at
-    /// `0x7FFFFFFF` for the minimum and at 0 for the maximum, as the game's.
+    /// `i32::MAX` for the minimum and at 0 for the maximum, as the game's.
     fn build(&mut self) {
         let mut min = [Fixed::from_raw(i32::MAX); 2];
         let mut max = [Fixed::ZERO; 2];
@@ -221,7 +221,7 @@ impl TrackMap {
             lines.push(LineDraw {
                 from: self.at(*a),
                 to: self.at(*b),
-                color: [0xFF; 3],
+                color: [255; 3],
             });
         }
         let marks = if self.markers {

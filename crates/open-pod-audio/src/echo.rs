@@ -8,7 +8,7 @@
 
 use crate::ramp::Ramp;
 
-/// The game's delays at its rate, in frames: 0x4000 and 0x2000 bytes of 16-bit stereo.
+/// The game's delays at its rate, in frames: 16384 and 8192 bytes of 16-bit stereo.
 const LONG_DELAY: f32 = 4096.0;
 const SHORT_DELAY: f32 = 2048.0;
 const GAME_RATE: f32 = 22050.0;

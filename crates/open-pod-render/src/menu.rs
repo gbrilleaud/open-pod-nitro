@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The front end on screen: a menu frame's pictures, texts and graph rows on the 640×480
+//! The front end on screen: a menu frame's images, texts and graph rows on the 640×480
 //! screen, scaled to the window's height and centred.
 
 use std::collections::HashMap;
 
 use open_pod_formats::hud::FontFile;
+use open_pod_formats::image::MenuImage;
 use open_pod_formats::menu;
-use open_pod_formats::picture::Picture;
-use open_pod_frame::{MenuFrame, Part, SpriteMirror, Tint};
+use open_pod_frame::{MenuFrame, Part, SpriteDraw, SpriteMirror, Tint};
 use open_pod_hud::{HudFonts, OPAQUE};
 use open_pod_mesh::RgbaImage;
 use raylib::prelude::*;
@@ -17,17 +17,17 @@ use crate::{Filtering, GlyphPages, GpuHud, GpuTexture, RenderError, SpriteShader
 const SCREEN_WIDTH: f32 = menu::SCREEN_WIDTH as f32;
 const SCREEN_HEIGHT: f32 = menu::SCREEN_HEIGHT as f32;
 
-/// Open-Pod Nitro: a larger picture to draw instead of a menu picture, a whole number of times
+/// Open-Pod Nitro: a larger picture to draw instead of a menu image, a whole number of times
 /// its size, opaque; none to keep the game's. The layout stays in the game's pixels: only the
 /// resolution changes.
-pub type HdPictures = Box<dyn FnMut(&Picture) -> Option<RgbaImage>>;
+pub type HdPictures = Box<dyn FnMut(&MenuImage) -> Option<RgbaImage>>;
 
-/// The front end's pictures and glyph pages in GPU memory.
+/// The front end's images and glyph pages in GPU memory.
 pub struct GpuMenu {
     glyphs: GpuHud,
     /// Track and car previews by sprite id: they stay loaded.
     previews: HashMap<i32, Sprite>,
-    /// The current menu's screen file: its id and pictures.
+    /// The current menu's screen file: its id and images.
     screen: Option<(i32, HashMap<i32, Sprite>)>,
     sprites: SpriteShader,
     /// Open-Pod Nitro's larger pictures, if any.
@@ -48,7 +48,7 @@ impl GpuMenu {
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         fonts: &FontFile,
-        previews: impl IntoIterator<Item = (i32, &'a Picture)>,
+        previews: impl IntoIterator<Item = (i32, &'a MenuImage)>,
     ) -> Result<Self, RenderError> {
         Self::upload_with(rl, thread, fonts, &GlyphPages::default(), None, previews)
     }
@@ -61,11 +61,11 @@ impl GpuMenu {
         fonts: &FontFile,
         glyphs: &GlyphPages,
         mut hd: Option<HdPictures>,
-        previews: impl IntoIterator<Item = (i32, &'a Picture)>,
+        previews: impl IntoIterator<Item = (i32, &'a MenuImage)>,
     ) -> Result<Self, RenderError> {
         let previews = previews
             .into_iter()
-            .map(|(id, picture)| Ok((id, sprite(rl, thread, picture, &mut hd)?)))
+            .map(|(id, image)| Ok((id, sprite(rl, thread, image, &mut hd)?)))
             .collect::<Result<_, RenderError>>()?;
         Ok(Self {
             glyphs: GpuHud::upload_with(rl, thread, fonts, glyphs)?,
@@ -88,12 +88,12 @@ impl GpuMenu {
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         menu: i32,
-        pictures: &[Picture],
+        images: &[MenuImage],
     ) -> Result<(), RenderError> {
         let hd = &mut self.hd;
-        let textures = pictures
+        let textures = images
             .iter()
-            .map(|picture| Ok((i32::from(picture.id), sprite(rl, thread, picture, hd)?)))
+            .map(|image| Ok((i32::from(image.id), sprite(rl, thread, image, hd)?)))
             .collect::<Result<_, RenderError>>()?;
         self.screen = Some((menu, textures));
         Ok(())
@@ -121,52 +121,19 @@ impl GpuMenu {
                 continue;
             };
             let raw = picture.texture.raw();
-            let part = sprite.part.unwrap_or(Part {
-                x: 0,
-                y: 0,
-                width: picture.size.0,
-                height: picture.size.1,
-            });
-            // A negative width flips the part left to right.
-            let width = match sprite.mirror {
-                SpriteMirror::None => part.width as f32,
-                SpriteMirror::Horizontal => -(part.width as f32),
-            };
+            let (source, target) = sprite_rects(sprite, picture.size, (left, top, scale));
+            // Open-Pod Nitro: a larger picture's texels.
             let k = picture.texels;
             let source = Rectangle::new(
-                part.x as f32 * k,
-                part.y as f32 * k,
-                width * k,
-                part.height as f32 * k,
-            );
-            let (to_width, to_height) = sprite.size.unwrap_or((part.width, part.height));
-            let target = Rectangle::new(
-                left + sprite.x as f32 * scale,
-                top + sprite.y as f32 * scale,
-                to_width as f32 * scale,
-                to_height as f32 * scale,
+                source.x * k,
+                source.y * k,
+                source.width * k,
+                source.height * k,
             );
             d.draw_texture_pro(raw, source, target, Vector2::zero(), 0.0, white);
         }
 
-        // A tint keeps some bits of each pixel and sets others: approximated by multiplying by the
-        // kept bits, then adding the set ones.
-        let rect = |tint: &Tint| {
-            Rectangle::new(
-                left + tint.left as f32 * scale,
-                top + tint.top as f32 * scale,
-                tint.width as f32 * scale,
-                tint.height as f32 * scale,
-            )
-        };
-        let solid = |[red, green, blue]: [u8; 3]| Color::new(red, green, blue, OPAQUE);
-        for tint in &frame.tints {
-            let mut multiplied = d.begin_blend_mode(BlendMode::BLEND_MULTIPLIED);
-            multiplied.draw_rectangle_rec(rect(tint), solid(tint.keep));
-            drop(multiplied);
-            let mut added = d.begin_blend_mode(BlendMode::BLEND_ADDITIVE);
-            added.draw_rectangle_rec(rect(tint), solid(tint.add));
-        }
+        draw_tints(d, &frame.tints, (left, top, scale));
 
         for text in &frame.texts {
             let at = (text.font, text.x, text.y, text.size);
@@ -212,7 +179,7 @@ impl GpuMenu {
 fn sprite(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
-    picture: &Picture,
+    picture: &MenuImage,
     hd: &mut Option<HdPictures>,
 ) -> Result<Sprite, RenderError> {
     let size = (
@@ -240,15 +207,69 @@ fn sprite(
     })
 }
 
-/// A picture as a crisp texture: the game blits them unscaled.
+/// Where a sprite comes from in its image of the game's size, and where it goes on screen, placed by
+/// `(left, top, scale)`.
+fn sprite_rects(
+    sprite: &SpriteDraw,
+    (image_width, image_height): (i32, i32),
+    (left, top, scale): (f32, f32, f32),
+) -> (Rectangle, Rectangle) {
+    let part = sprite.part.unwrap_or(Part {
+        x: 0,
+        y: 0,
+        width: image_width,
+        height: image_height,
+    });
+    // A negative width flips the part left to right.
+    let width = match sprite.mirror {
+        SpriteMirror::None => part.width as f32,
+        SpriteMirror::Horizontal => -(part.width as f32),
+    };
+    let source = Rectangle::new(part.x as f32, part.y as f32, width, part.height as f32);
+    let (to_width, to_height) = sprite.size.unwrap_or((part.width, part.height));
+    let target = Rectangle::new(
+        left + sprite.x as f32 * scale,
+        top + sprite.y as f32 * scale,
+        to_width as f32 * scale,
+        to_height as f32 * scale,
+    );
+    (source, target)
+}
+
+/// A tint keeps some bits of each pixel and sets others: approximated by multiplying by the kept
+/// bits, then adding the set ones.
+fn draw_tints(
+    d: &mut impl RaylibBlendModeExt,
+    tints: &[Tint],
+    (left, top, scale): (f32, f32, f32),
+) {
+    let rect = |tint: &Tint| {
+        Rectangle::new(
+            left + tint.left as f32 * scale,
+            top + tint.top as f32 * scale,
+            tint.width as f32 * scale,
+            tint.height as f32 * scale,
+        )
+    };
+    let solid = |[red, green, blue]: [u8; 3]| Color::new(red, green, blue, OPAQUE);
+    for tint in tints {
+        let mut multiplied = d.begin_blend_mode(BlendMode::BLEND_MULTIPLIED);
+        multiplied.draw_rectangle_rec(rect(tint), solid(tint.keep));
+        drop(multiplied);
+        let mut added = d.begin_blend_mode(BlendMode::BLEND_ADDITIVE);
+        added.draw_rectangle_rec(rect(tint), solid(tint.add));
+    }
+}
+
+/// An image as a crisp texture: the game blits them unscaled.
 fn texture(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
-    picture: &Picture,
+    source: &MenuImage,
 ) -> Result<GpuTexture, RenderError> {
-    let mut image = RgbaImage::filled(picture.width, picture.height, [0; 4]);
-    if picture.width > 0 {
-        for (y, row) in picture.pixels.chunks_exact(picture.width).enumerate() {
+    let mut image = RgbaImage::filled(source.width, source.height, [0; 4]);
+    if source.width > 0 {
+        for (y, row) in source.pixels.chunks_exact(source.width).enumerate() {
             for (pixel, &[r, g, b]) in image.row_mut(y).iter_mut().zip(row) {
                 *pixel = [r, g, b, OPAQUE];
             }

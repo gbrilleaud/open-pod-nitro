@@ -3,7 +3,7 @@
 //!
 //! The menus are `BETAMNU.BIN`'s: [`FrontEnd`] keeps the current menu and focus, takes the player's
 //! input, runs the functions behind the options and says what a frame shows, as sprite ids, texts
-//! and rows on the 640×480 screen. A renderer draws them with the menu's `.IMG` pictures and
+//! and rows on the 640×480 screen. A renderer draws them with the menu's `.IMG` images and
 //! `FNT_MENU.BP3`.
 //!
 //! ```text
@@ -14,6 +14,7 @@
 //! ```
 
 mod attack_results;
+mod attract;
 mod car_swap;
 mod championship;
 mod championship_files;
@@ -27,6 +28,7 @@ mod draw;
 mod edit;
 mod focus;
 mod front_end;
+mod function;
 mod ghost_menu;
 mod graph;
 mod graphics;
@@ -37,6 +39,7 @@ mod help;
 mod loading;
 mod lobby;
 mod menu_codes;
+mod menu_id;
 mod multi_player;
 mod navigation;
 mod net_lobby;
@@ -56,21 +59,23 @@ mod turns;
 
 pub use championship_files::ChampionshipRequest;
 pub use choice::{
-    CarChoice, CarFinish, CarLists, Carry, Catalog, ChampionshipRace, Dolby, GhostChoice,
-    GhostLine, Grid, Intro, MAX_VOLUME, MirrorUnlocks, MusicPlayer, Outcome, OwnGhost, RaceChoice,
-    RaceTrack, SecondCar, Settings, Showing, SoundSettings, Start, Stereo, TEST_TRACK, TrackChoice,
+    CarChoice, CarFinish, CarLists, Carry, Catalog, ChampionshipRace, ChampionshipSaves,
+    DemoChoice, Dolby, GhostChoice, GhostLine, Grid, Intro, MAX_VOLUME, MirrorUnlocks, MusicPlayer,
+    Outcome, OwnGhost, RaceChoice, RaceTrack, SecondCar, Settings, Showing, SoundSettings, Start,
+    Stereo, TEST_TRACK, TrackChoice,
 };
 pub use control_texts::ControlTexts;
-pub use controls::{PLAYER_PICTURE_MENU, PLAYER_PICTURES};
+pub use controls::{PLAYER_IMAGE_MENU, PLAYER_IMAGES};
 pub use edit::EditKey;
 pub use front_end::{Action, FrontEnd, MenuInput};
 pub use ghost_menu::GhostTransfer;
-pub use graphics::{BORROWED_PICTURES, ModelKind, ModelView};
+pub use graphics::{BORROWED_IMAGES, ModelKind, ModelView};
 pub use graphics_settings::{
     AssetGroups, Assets, CarView, FrameRate, GraphicsSettings, Resolution, Style, VSync,
     WindowMode, resolutions,
 };
 pub use loading::{LOADING_MS, LOADING_SCREEN, LoadingBar, loading_done, loading_frame};
+pub use menu_id::MenuId;
 pub use net_lobby::{LobbyShare, Seats, Stage};
 pub use open_pod_frame::{MenuFrame, Part, Span, Split, SpriteDraw, SpriteMirror, TextDraw, Tint};
 pub use records_screen::{

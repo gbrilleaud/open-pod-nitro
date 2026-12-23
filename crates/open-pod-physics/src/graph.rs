@@ -20,12 +20,12 @@ const MAX_VISITED: usize = 99;
 /// Height counts this many times in the distance.
 const HEIGHT_FACTOR: u32 = 2;
 /// A car has moved this far when its graph position is looked at again.
-const CHECK_DISTANCE: Fixed = Fixed::from_raw(0x9_FFFF);
+const CHECK_DISTANCE: Fixed = Fixed::from_raw(655_359);
 /// The grid is searched among points this close to the line.
 const START_DISTANCE: Fixed = Fixed::from_int(500);
 
 /// Where a car is on the track graph: an arc and a point on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GraphPosition {
     /// The arc.
     pub arc: usize,
@@ -330,7 +330,7 @@ impl Graph {
         self.source.length
     }
 
-    /// An arc's reference points that have a lap distance (`+0x10`, `+0x18`).
+    /// An arc's reference points that have a lap distance.
     pub(crate) fn arc_points(&self, arc: usize) -> &[FixedVec3] {
         let arc = &self.arcs[arc];
         &arc.points[..arc.distances.len().min(arc.points.len())]
@@ -346,7 +346,7 @@ impl Graph {
         &self.source.arcs[arc].trails
     }
 
-    /// A node's lap distance (`+0x1C`).
+    /// A node's lap distance.
     pub(crate) fn node_distance(&self, node: usize) -> Fixed {
         self.source
             .nodes
@@ -362,7 +362,7 @@ impl Graph {
             .map_or(&[][..], |n| &n.incoming[..])
     }
 
-    /// The neighbour records of a node's chain (`+0x20`, next at `+0x8`), as indices.
+    /// The neighbour records of a node's chain, as indices.
     pub(crate) fn neighbour_chain(&self, node: usize) -> Vec<usize> {
         let mut chain = Vec::new();
         let mut at = self.source.nodes.get(node).and_then(|n| n.neighbour);

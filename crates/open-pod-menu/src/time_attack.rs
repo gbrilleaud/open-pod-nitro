@@ -6,69 +6,42 @@
 //! ```
 
 use open_pod_formats::menu::OptionKind;
-use open_pod_physics::RunKind;
+use open_pod_options::RunKind;
 
 use crate::attack_results;
 use crate::choice::Outcome;
-use crate::front_end::{FrontEnd, TOP_MENU};
-use crate::handlers::{CARS, CHECKED, Flow, Function, HIDDEN, SELECTABLE, SHOWN};
+use crate::front_end::FrontEnd;
+use crate::function::Function;
+use crate::handlers::Flow;
+use crate::menu_id::MenuId;
 use crate::results::{self, Page};
+use open_pod_formats::menu::OptionState;
 use open_pod_frame::{SpriteDraw, SpriteMirror};
 
-/// The menu.
-pub(crate) const TIME_ATTACK: i32 = 18;
-
-const CHOIX_TIME_ATTACK_FREE: u16 = 14;
-const CHOIX_TIME_ATTACK_3LAPS: u16 = 15;
-const CHOIX_TIME_ATTACK_GHOST: u16 = 77;
-const TIME_ATTACK_GHOST_MODE: u16 = 155;
-const TIME_ATTACK_CHOIX_GHOST: u16 = 156;
-pub(crate) const CHOIX_MENU_TIME_ATTACK: u16 = 154;
-const TIME_ATTACK_MENU_PREC: u16 = 192;
-const INSTALLE_CHOIX_TIME_ATTACK: u16 = 193;
-const TIME_ATTACK_GHOST_LOAD: u16 = 194;
-const TIME_ATTACK_GHOST_EXPORT: u16 = 195;
-const TIME_ATTACK_GO: u16 = 256;
-const FC_INIT_TAFREE: u16 = 148;
-const FC_INIT_TA3LAPS: u16 = 149;
-const FC_TAFREE_OK: u16 = 152;
-const FC_TA3LAPS_OK: u16 = 153;
-const FC_TA3LAPS_CONTINUE: u16 = 259;
-const FC_INIT_GHOST: u16 = 147;
-const FC_GHOST_OK: u16 = 151;
-const FC_GHOST_CONTINUE: u16 = 197;
-const FC_GHOST_LAP: u16 = 196;
-
 /// The functions of this module.
-pub(crate) const FUNCTIONS: [u16; 20] = [
-    FC_INIT_GHOST,
-    TIME_ATTACK_GHOST_LOAD,
-    TIME_ATTACK_GHOST_EXPORT,
-    FC_GHOST_LAP,
-    FC_GHOST_OK,
-    FC_GHOST_CONTINUE,
-    CHOIX_TIME_ATTACK_FREE,
-    CHOIX_TIME_ATTACK_3LAPS,
-    CHOIX_TIME_ATTACK_GHOST,
-    TIME_ATTACK_GHOST_MODE,
-    TIME_ATTACK_CHOIX_GHOST,
-    CHOIX_MENU_TIME_ATTACK,
-    TIME_ATTACK_MENU_PREC,
-    INSTALLE_CHOIX_TIME_ATTACK,
-    TIME_ATTACK_GO,
-    FC_INIT_TAFREE,
-    FC_INIT_TA3LAPS,
-    FC_TAFREE_OK,
-    FC_TA3LAPS_OK,
-    FC_TA3LAPS_CONTINUE,
+pub(crate) const FUNCTIONS: [Function; 20] = [
+    Function::InitGhostResults,
+    Function::GhostLoad,
+    Function::GhostExport,
+    Function::GhostResultsLap,
+    Function::GhostResultsOk,
+    Function::GhostResultsContinue,
+    Function::TimeAttackFree,
+    Function::TimeAttackThreeLaps,
+    Function::TimeAttackGhost,
+    Function::GhostMode,
+    Function::ChooseGhost,
+    Function::TimeAttackMenu,
+    Function::TimeAttackBack,
+    Function::OpenTimeAttack,
+    Function::TimeAttackGo,
+    Function::InitFreeResults,
+    Function::InitThreeLapsResults,
+    Function::FreeResultsOk,
+    Function::ThreeLapsResultsOk,
+    Function::ThreeLapsResultsContinue,
 ];
 
-/// The results' menus: free practice; three laps, page 0 then the others. The ghost run's results
-/// (`FC_INIT_GHOST`).
-pub(crate) const GHOST_RESULTS: i32 = 5;
-pub(crate) const FREE_RESULTS: i32 = 6;
-pub(crate) const THREE_LAPS_RESULTS: i32 = 7;
-pub(crate) const THREE_LAPS_MORE: i32 = 3;
 /// Their page variables, OK's poly variables: 0, 10, 100.
 pub(crate) const FREE_PAGE_VARIABLE: usize = 37;
 pub(crate) const THREE_LAPS_PAGE_VARIABLE: usize = 38;
@@ -78,13 +51,13 @@ const GHOST_PAGE_BUTTONS: std::ops::RangeInclusive<usize> = 1..=4;
 /// The ghost results' lap buttons (options 1–3), each pressed or not by its poly variable.
 const GHOST_LAP_BUTTONS: std::ops::RangeInclusive<usize> = 1..=3;
 const GHOST_LAP_VARIABLES: [usize; 3] = [39, 40, 41];
-/// The ghost results' statistics picture.
-const GHOST_STATISTICS_PICTURE: i32 = 10;
+/// The ghost results' statistics image.
+const GHOST_STATISTICS_IMAGE: i32 = 10;
 pub(crate) const RECORDS_PAGE: i32 = 10;
 pub(crate) const ALL_TIME_PAGE: i32 = 100;
-/// Free practice's statistics picture, the screen file's second: pages 10 and 100 stand on it, page
+/// Free practice's statistics image, the screen file's second: pages 10 and 100 stand on it, page
 /// 0 on the grid.
-const FREE_STATISTICS_PICTURE: i32 = 3;
+const FREE_STATISTICS_IMAGE: i32 = 3;
 
 /// Menu 18's GO.
 pub(crate) const GO_OPTION: usize = options::GO;
@@ -130,12 +103,12 @@ impl AttackRun {
         }
     }
 
-    /// Its button's pictures, raised and chosen.
-    fn pictures(self) -> ([i32; 2], [i32; 2]) {
+    /// Its button's images, raised and chosen.
+    fn images(self) -> ([i32; 2], [i32; 2]) {
         match self {
-            Self::ThreeLaps => ([0xB9, 0xBA], [0xBB; 2]),
-            Self::Free => ([0xBC, 0xBD], [0xBE; 2]),
-            Self::Ghosts => ([0xBF, 0xC0], [0xC1; 2]),
+            Self::ThreeLaps => ([185, 186], [187; 2]),
+            Self::Free => ([188, 189], [190; 2]),
+            Self::Ghosts => ([191, 192], [193; 2]),
         }
     }
 
@@ -151,31 +124,31 @@ impl AttackRun {
 impl FrontEnd {
     /// Time Attack's functions; `None` for others.
     pub(crate) fn run_time_attack(&mut self, function: Function) -> Option<Flow> {
-        match function.0 {
-            CHOIX_MENU_TIME_ATTACK => {
+        match function {
+            Function::TimeAttackMenu => {
                 // On to the tracks, as a single race goes.
                 self.start_time_attack();
                 return Some(Flow::Continue);
             }
-            INSTALLE_CHOIX_TIME_ATTACK => {
+            Function::OpenTimeAttack => {
                 self.init_time_attack();
                 return Some(Flow::Continue);
             }
-            CHOIX_TIME_ATTACK_3LAPS => self.choose_run(AttackRun::ThreeLaps),
-            CHOIX_TIME_ATTACK_FREE => self.choose_run(AttackRun::Free),
-            CHOIX_TIME_ATTACK_GHOST => self.choose_run(AttackRun::Ghosts),
-            TIME_ATTACK_GHOST_MODE => self.switch_ghost_view(),
-            TIME_ATTACK_CHOIX_GHOST => self.toggle_rank(),
-            TIME_ATTACK_GHOST_LOAD => self.import_ghosts(),
-            TIME_ATTACK_GHOST_EXPORT => self.export_ghosts(),
-            TIME_ATTACK_GO => {
+            Function::TimeAttackThreeLaps => self.choose_run(AttackRun::ThreeLaps),
+            Function::TimeAttackFree => self.choose_run(AttackRun::Free),
+            Function::TimeAttackGhost => self.choose_run(AttackRun::Ghosts),
+            Function::GhostMode => self.switch_ghost_view(),
+            Function::ChooseGhost => self.toggle_rank(),
+            Function::GhostLoad => self.import_ghosts(),
+            Function::GhostExport => self.export_ghosts(),
+            Function::TimeAttackGo => {
                 self.settle_ghosts();
                 self.first_turn();
-                self.menu_mut(CARS).previous = TIME_ATTACK;
-                self.enter(CARS);
+                self.menu_mut(MenuId::Cars).previous = MenuId::TimeAttack.id();
+                self.enter(MenuId::Cars);
             }
-            TIME_ATTACK_MENU_PREC => self.back(),
-            FC_INIT_TAFREE => {
+            Function::TimeAttackBack => self.back(),
+            Function::InitFreeResults => {
                 let page = &mut self.poly[FREE_PAGE_VARIABLE];
                 *page = if *page == ALL_TIME_PAGE {
                     RECORDS_PAGE
@@ -184,9 +157,9 @@ impl FrontEnd {
                 };
                 return Some(Flow::Continue);
             }
-            FC_INIT_TA3LAPS => {
+            Function::InitThreeLapsResults => {
                 // Back on page 0's menu, a page back.
-                if self.menu_id() == THREE_LAPS_RESULTS {
+                if self.menu_id() == MenuId::ThreeLapsResults {
                     let page = &mut self.poly[THREE_LAPS_PAGE_VARIABLE];
                     *page = match *page {
                         RECORDS_PAGE => 0,
@@ -196,8 +169,8 @@ impl FrontEnd {
                 }
                 return Some(Flow::Continue);
             }
-            FC_TAFREE_OK => self.turn_free_results(),
-            FC_INIT_GHOST => {
+            Function::FreeResultsOk => self.turn_free_results(),
+            Function::InitGhostResults => {
                 // Page 0 with its buttons; from page 100 back to 10.
                 let page = &mut self.poly[GHOST_PAGE_VARIABLE];
                 if *page == ALL_TIME_PAGE {
@@ -205,23 +178,23 @@ impl FrontEnd {
                 } else {
                     *page = 0;
                     for option in GHOST_PAGE_BUTTONS {
-                        self.set_state(option, SELECTABLE);
+                        self.set_state(option, OptionState::Selectable);
                     }
                     self.choose_ghost_results_lap(1);
                 }
                 return Some(Flow::Continue);
             }
             // The lap of the button pressed heads page 0.
-            FC_GHOST_LAP => {
+            Function::GhostResultsLap => {
                 if GHOST_LAP_BUTTONS.contains(&self.focus) {
                     self.choose_ghost_results_lap(self.focus);
                 }
             }
-            FC_GHOST_OK => self.turn_ghost_results(),
-            FC_TA3LAPS_OK => return Some(self.turn_three_laps_results()),
+            Function::GhostResultsOk => self.turn_ghost_results(),
+            Function::ThreeLapsResultsOk => return Some(self.turn_three_laps_results()),
             // Race again at once (menu mode 1); with two players the turn passes.
-            FC_TA3LAPS_CONTINUE | FC_GHOST_CONTINUE => {
-                if function.0 == FC_TA3LAPS_CONTINUE {
+            Function::ThreeLapsResultsContinue | Function::GhostResultsContinue => {
+                if function == Function::ThreeLapsResultsContinue {
                     self.pass_turn();
                 } else {
                     self.ghost_turn();
@@ -242,8 +215,8 @@ impl FrontEnd {
     }
 
     /// The `LAP n` digits over page 0's rows, the chosen lap's first.
-    pub(crate) fn ghost_lap_digits(&self, menu: i32) -> Vec<SpriteDraw> {
-        if menu != GHOST_RESULTS || self.poly[GHOST_PAGE_VARIABLE] != 0 {
+    pub(crate) fn ghost_lap_digits(&self, menu: MenuId) -> Vec<SpriteDraw> {
+        if menu != MenuId::GhostResults || self.poly[GHOST_PAGE_VARIABLE] != 0 {
             return Vec::new();
         }
         attack_results::lap_order(self.ghost_results_lap)
@@ -268,7 +241,7 @@ impl FrontEnd {
             RECORDS_PAGE => *page = ALL_TIME_PAGE,
             _ => {
                 *page = 0;
-                self.enter(TOP_MENU);
+                self.enter(MenuId::Main);
             }
         }
     }
@@ -278,7 +251,7 @@ impl FrontEnd {
         match self.poly[GHOST_PAGE_VARIABLE] {
             0 => {
                 for option in GHOST_PAGE_BUTTONS {
-                    self.set_state(option, HIDDEN);
+                    self.set_state(option, OptionState::Hidden);
                 }
                 self.poly[GHOST_PAGE_VARIABLE] = RECORDS_PAGE;
             }
@@ -286,7 +259,7 @@ impl FrontEnd {
             _ => {
                 self.poly[GHOST_PAGE_VARIABLE] = 0;
                 self.restart_turns();
-                self.enter(TIME_ATTACK);
+                self.enter(MenuId::TimeAttack);
             }
         }
     }
@@ -303,31 +276,33 @@ impl FrontEnd {
             RECORDS_PAGE => *page = ALL_TIME_PAGE,
             _ => {
                 *page = 0;
-                self.enter(TIME_ATTACK);
+                self.enter(MenuId::TimeAttack);
             }
         }
         Flow::Handled
     }
 
     /// The page a Time Attack results menu shows, by its page variable.
-    pub(crate) fn attack_page(&self, menu: i32) -> Option<Page> {
+    pub(crate) fn attack_page(&self, menu: MenuId) -> Option<Page> {
         let results = self.results.as_ref()?;
         let run = results.attack.as_ref()?;
         let track = &self.track_title();
         let fonts = &self.fonts;
         let texts = &self.result_texts;
         let page = match menu {
-            THREE_LAPS_RESULTS | THREE_LAPS_MORE => match self.poly[THREE_LAPS_PAGE_VARIABLE] {
-                0 => attack_results::three_laps(fonts, track, &results.player, run),
-                RECORDS_PAGE => attack_results::records(fonts, texts, track, run),
-                _ => results::records(fonts, texts, track, results),
-            },
-            GHOST_RESULTS => match self.poly[GHOST_PAGE_VARIABLE] {
+            MenuId::ThreeLapsResults | MenuId::ThreeLapsMore => {
+                match self.poly[THREE_LAPS_PAGE_VARIABLE] {
+                    0 => attack_results::three_laps(fonts, track, &results.player, run),
+                    RECORDS_PAGE => attack_results::records(fonts, texts, track, run),
+                    _ => results::records(fonts, texts, track, results),
+                }
+            }
+            MenuId::GhostResults => match self.poly[GHOST_PAGE_VARIABLE] {
                 0 => attack_results::ghost(fonts, &results.player, run, self.ghost_results_lap),
                 RECORDS_PAGE => attack_results::records(fonts, texts, track, run),
                 _ => results::records(fonts, texts, track, results),
             },
-            FREE_RESULTS => match self.poly[FREE_PAGE_VARIABLE] {
+            MenuId::FreeResults => match self.poly[FREE_PAGE_VARIABLE] {
                 0 => attack_results::free(fonts, track, &results.player, run),
                 RECORDS_PAGE => attack_results::records(fonts, texts, track, run),
                 _ => attack_results::best_laps(fonts, texts, track, run),
@@ -338,22 +313,24 @@ impl FrontEnd {
     }
 
     /// The background a results page puts in place of its menu's, if any.
-    pub(crate) fn results_background(&self, menu: i32) -> Option<i32> {
+    pub(crate) fn results_background(&self, menu: MenuId) -> Option<i32> {
         match menu {
-            FREE_RESULTS => (self.poly[FREE_PAGE_VARIABLE] != 0).then_some(FREE_STATISTICS_PICTURE),
-            GHOST_RESULTS => {
-                (self.poly[GHOST_PAGE_VARIABLE] != 0).then_some(GHOST_STATISTICS_PICTURE)
+            MenuId::FreeResults => {
+                (self.poly[FREE_PAGE_VARIABLE] != 0).then_some(FREE_STATISTICS_IMAGE)
+            }
+            MenuId::GhostResults => {
+                (self.poly[GHOST_PAGE_VARIABLE] != 0).then_some(GHOST_STATISTICS_IMAGE)
             }
             _ => None,
         }
     }
 
     /// The results menu of the run just ended.
-    pub(crate) fn results_menu(&self) -> Option<i32> {
+    pub(crate) fn results_menu(&self) -> Option<MenuId> {
         match self.mode {
-            GameMode::TimeAttack(Some(AttackRun::ThreeLaps)) => Some(THREE_LAPS_RESULTS),
-            GameMode::TimeAttack(Some(AttackRun::Free)) => Some(FREE_RESULTS),
-            GameMode::TimeAttack(Some(AttackRun::Ghosts)) => Some(GHOST_RESULTS),
+            GameMode::TimeAttack(Some(AttackRun::ThreeLaps)) => Some(MenuId::ThreeLapsResults),
+            GameMode::TimeAttack(Some(AttackRun::Free)) => Some(MenuId::FreeResults),
+            GameMode::TimeAttack(Some(AttackRun::Ghosts)) => Some(MenuId::GhostResults),
             GameMode::SingleRace | GameMode::TimeAttack(None) | GameMode::Championship => None,
         }
     }
@@ -364,13 +341,13 @@ impl FrontEnd {
         self.drop_run();
         self.mode = GameMode::TimeAttack(None);
         self.one_player();
-        let menu = self.menu_mut(TIME_ATTACK);
-        let mut set = |option: usize, state: i32| menu.options[option].state = state;
+        let menu = self.menu_mut(MenuId::TimeAttack);
+        let mut set = |option: usize, state: OptionState| menu.options[option].state = state;
         // The original's states: 2 for the buttons.
-        set(options::TRACK, SHOWN);
-        set(options::RECORDS, CHECKED);
-        set(options::BACK, CHECKED);
-        set(options::GO, HIDDEN);
+        set(options::TRACK, OptionState::Shown);
+        set(options::RECORDS, OptionState::Checked);
+        set(options::BACK, OptionState::Checked);
+        set(options::GO, OptionState::Hidden);
         for option in options::LINES {
             menu.options[option].label.text.clear();
         }
@@ -388,7 +365,7 @@ impl FrontEnd {
             GameMode::TimeAttack(Some(AttackRun::ThreeLaps | AttackRun::Ghosts))
         ) {
             for option in options::TWO_PLAYERS {
-                self.set_state(option, HIDDEN);
+                self.set_state(option, OptionState::Hidden);
             }
         }
         self.refresh_ghosts();
@@ -398,12 +375,12 @@ impl FrontEnd {
     fn choose_run(&mut self, run: AttackRun) {
         self.drop_run();
         self.mode = GameMode::TimeAttack(Some(run));
-        self.set_pictures(run.option(), run.pictures().1);
+        self.set_images(run.option(), run.images().1);
         match run {
             AttackRun::Ghosts => self.offer_ghosts(),
             AttackRun::ThreeLaps | AttackRun::Free => self.withdraw_ghosts(),
         }
-        self.set_state(options::GO, CHECKED);
+        self.set_state(options::GO, OptionState::Checked);
         self.focus_on(options::GO);
         self.offer_two_players(run);
     }
@@ -419,9 +396,9 @@ impl FrontEnd {
         };
         for option in options::TWO_PLAYERS {
             let state = if shown == Some(option) {
-                SELECTABLE
+                OptionState::Selectable
             } else {
-                HIDDEN
+                OptionState::Hidden
             };
             self.set_state(option, state);
             if let OptionKind::CheckBox { checked, .. } = &mut self.option_mut(option).kind {
@@ -434,17 +411,17 @@ impl FrontEnd {
     /// The chosen kind's button raised again.
     fn drop_run(&mut self) {
         if let GameMode::TimeAttack(Some(run)) = self.mode {
-            let raised = run.pictures().0;
-            let option = &mut self.menu_mut(TIME_ATTACK).options[run.option()];
+            let raised = run.images().0;
+            let option = &mut self.menu_mut(MenuId::TimeAttack).options[run.option()];
             if let OptionKind::Image { images } = &mut option.kind {
                 images[1..].copy_from_slice(&raised);
             }
         }
     }
 
-    fn set_pictures(&mut self, option: usize, pictures: [i32; 2]) {
+    fn set_images(&mut self, option: usize, new: [i32; 2]) {
         if let OptionKind::Image { images } = &mut self.option_mut(option).kind {
-            images[1..].copy_from_slice(&pictures);
+            images[1..].copy_from_slice(&new);
         }
     }
 }

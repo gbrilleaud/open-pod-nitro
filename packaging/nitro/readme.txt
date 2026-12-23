@@ -12,6 +12,12 @@ Ce n'est pas un produit Ubisoft. Les données du jeu (pistes, voitures, sons,
 textures) viennent de VOTRE copie de POD : elles ne sont jamais fournies avec
 Nitro. Les textures HD sont fabriquées à partir d'elles, sur votre machine.
 
+Base : Open-Pod 1.3.0. En réseau, toutes les machines doivent avoir la même
+version : 1.3.0 ne joue pas avec 1.2.6 ni plus ancien. Nouveautés d'Open-Pod
+1.3.0 : course de démonstration après deux minutes sans rien toucher au menu
+principal (une touche l'arrête), voitures reflétées dans les sols miroirs,
+traces de pneus et fumée des adversaires, classement à jour dès un dépassement.
+
 Code source : https://github.com/gbrilleaud/open-pod-nitro (licence GPL-3.0).
 
 

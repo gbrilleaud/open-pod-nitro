@@ -2,6 +2,51 @@
 
 Each release's section is its release notes on GitHub.
 
+## 1.3.0
+
+Adds an attract mode, which starts automatically when the game is left idle on the main menu. Also
+new: bug fixes and performance improvements.
+
+**Network and internet games need this version on every machine:** 1.3.0 can't play with 1.2.6 or older.
+
+### Attract mode
+
+* After two minutes on the main menu, a demo race of computer drivers starts. Further waits show
+  the credits, then the records. Any key or click ends the demo race.
+
+### Race
+
+* An overtake shows in the ranking at once, also when a car falls back.
+* Computer drivers take hidden shortcuts only once they are open.
+* Computer drivers no longer shift into reverse during the countdown.
+
+### Menus
+
+* A name typed into an empty setup slot replaces the "...".
+* Championship: going back from the next track to the standings no longer counts a race too many.
+* The mouse no longer highlights the track and car previews, where keys and gamepad got stuck.
+* `settings.toml`: `championship_saves = "every_race"` offers Save after every race of a simple
+  or custom championship, not only after races 4, 8 and 12.
+
+### Camera and graphics
+
+* A car put back on the track has the camera behind it at once.
+* `RETRO`: the scenery no longer hides parts of the rear-view mirror.
+* Split screen is side by side by default.
+* Computer drivers' cars leave skid marks and tyre smoke too, not only the players'.
+* 3dfx and Optimized styles: distant parts of the track are no longer cut off at the far plane.
+  This does *not* resolve pop-in, as the rendering still follows the original's track sector
+  visibility rules to avoid severe rendering issues.
+* The cars' shadows flicker less on the road.
+* 3dfx and Optimized styles: mirroring floors and walls reflect the cars (`SEWER`, `PLANT21`,
+  `LOON`, `SPIN`), as in the original's 3dfx version.
+
+### Performance
+
+* Cars and objects are lit on the graphics card, and what is out of view is not drawn. The graphics
+  stay the same, apart from tiny differences in the light.
+* Network races no longer lose about 2 ms once a second to a check that all machines agree.
+
 ## 1.2.6
 
 Internet games are easier to join. Also new: the `FOX` cheat, and smaller fixes.

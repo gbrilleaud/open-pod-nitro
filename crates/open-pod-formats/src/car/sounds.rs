@@ -25,7 +25,7 @@ pub enum CarSound {
     SkidRoofStop,
 }
 
-/// Sound assignments (0x24 bytes).
+/// Sound assignments (36 bytes).
 ///
 /// No bank name is stored: the game derives it from the car's file name (`<CAR>.MEG`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

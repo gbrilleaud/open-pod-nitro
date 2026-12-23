@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use open_pod_input::{
     Action, Bindings, Command, Direction, Key, Pad, PadAxis, PadButton, Player, Snapshot, Source,
 };
-use open_pod_physics::{AnalogControls, Axis, Input};
+use open_pod_options::{AnalogControls, Axis, Input};
 
 /// Keys down, and those pressed this frame.
 #[derive(Default)]
@@ -127,7 +127,7 @@ fn commands() {
         bindings.command(Player::One, &held),
         Command {
             held: Input::ACCELERATE | Input::LEFT,
-            presses: 0,
+            presses: Input::NONE,
             ..Command::default()
         }
     );
@@ -169,7 +169,7 @@ fn a_source_drives_one_action() {
     );
     assert_eq!(
         bindings.command(Player::One, &Keys::down(&[Key::UP])).held,
-        0
+        Input::NONE
     );
 }
 
@@ -281,7 +281,7 @@ fn triggers_at_rest_are_released() {
         (button(PadButton::LeftTrigger), 0.03),
     ]));
     let command = bindings.command(Player::One, &resting);
-    assert_eq!(command.held, 0);
+    assert_eq!(command.held, Input::NONE);
     assert_eq!(amount(command.analog.throttle), 0.0);
     assert_eq!(amount(command.analog.brake), 0.0);
 

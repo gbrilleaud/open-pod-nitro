@@ -74,7 +74,7 @@ fn wall_touch(part: &Part, vel: FixedVec3) -> Option<Touch> {
 pub fn car_touch(a: &Car, b: &Car) -> Option<Touch> {
     let (pa, pb) = (a.pose(), b.pose());
     let contact = overlap(&a.hull.prism, &pa, &b.hull.prism, &pb)?;
-    if zones(&a.hull, &pa, &contact) == 0 || zones(&b.hull, &pb, &contact) == 0 {
+    if zones(&a.hull, &pa, &contact).is_none() || zones(&b.hull, &pb, &contact).is_none() {
         return None;
     }
     // The overlap's normal goes from A to B; the touch's, from the obstacle (B) to A.
