@@ -449,9 +449,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      (32 images pour 37 pistes, 90 Mo) et 37 `[[panorama]]` ajoutés à `NITRO\SKIES\pack.toml`,
      `panorama_hd` / `panorama_smooth` écrits dans `SAVES\nitro.toml`, readme joueur mis à jour ;
      copies `.avant-panoramas` de ces quatre fichiers. Lecture des 37 bandes installées vérifiée
-     (test jetable, non commité). Limite : les 72 `[[sky]]` du pack ont `panorama = false`, donc la
-     bande n'apparaît qu'en ciel dynamique, sur une piste sans `[[sky]]`, ou en passant
-     `panorama = true` ; à trancher par Guillaume à l'essai en course (jeu non lancé ici).
+     (test jetable, non commité). Le 23/12, à la demande de Guillaume, les 73 `[[sky]]` du pack
+     installé passent à `panorama = true` (ancienne valeur en commentaire, copies
+     `.avant-bandes-actives` de `pack.toml` et du readme) ; 36 de ces pistes ont une bande HD, les
+     autres n'ont pas de bande. À juger à l'essai en course (jeu non lancé ici) : CITY, BEACH,
+     EVEREST, ICEBERG, RAYWAY et POMPEII Platinum ont une bande opaque jusqu'en haut, qui cache le
+     bas du ciel du pack.
      Fusions à surveiller : `GpuSky` gagne `has_panorama`, `smooth_panorama`, `use_hd_panorama` ;
      `Manifest` gagne `panoramas` ; `SkySettings` perd son `Default` dérivé.
   17. voitures retexturées par Qwen-Image, style « tôle rouillée » (17/12/2026,
