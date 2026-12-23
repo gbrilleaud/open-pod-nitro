@@ -1,7 +1,8 @@
 # Interface HD : images des menus et cockpit en course
 
 Statut : **implémenté, testé, pack généré et vu en jeu sur captures** (14/12/2026, POD Gold GOG,
-2560×1440). Désactivé par défaut. Branche `feature/nitro-menus-hud`.
+2560×1440). Désactivé par défaut. Branche `feature/nitro-menus-hud`. Troisième pack « Qwen »
+(repeint, couleurs du jeu) le 20/12/2026 : voir plus bas.
 
 ## Ce que le jeu dessine, et comment
 
@@ -130,6 +131,50 @@ surtout l'initialisation Vulkan de chacun des 191 lots ; `interface-assemble` ~5
 
 Décision de Guillaume (14/12/2026) : **garder les deux**, sans modèle par défaut ; on choisit en
 pointant `[interface] pack` vers `anime/` ou `x4plus/`.
+
+## Pack Qwen : interface repeinte, couleurs du jeu (20/12/2026)
+
+Statut : **généré, installé et vu en jeu sur captures** (menus 0, 3 et 24, course sur Beltane,
+2560×1440). Pas encore vu en mouvement par Guillaume. Troisième pack, à côté des deux packs
+ESRGAN, qui sont gardés : `nitro-work\packs\ui-qwen\qwen` (209 Mo, 777 images sur 792, 8 pages
+sur 8), installé dans `POD-Nitro\NITRO\INTERFACE\qwen`.
+
+Méthode (scripts hors dépôt `nitro-work\ui-qwen-work\` : `ui_qwen.py`, `textmask.py`,
+`keep.json`) :
+
+- **Point de départ** : la sortie Real-ESRGAN `anime`, repeinte par Qwen-Image 2512 (GGUF Q8,
+  ComfyUI local) en img2img. Denoise : cockpit 0,45, fonds 0,45, boutons 0,4, images 0,35.
+- **Verrou de couleur** : `sortie = qwen − flou(qwen) + flou(esrgan)`, avec un flou gaussien de
+  1,5 texel du jeu. Les couleurs et les aplats restent ceux du jeu ; Qwen n'apporte que le
+  détail (rouille, vis, rivets, soudures, plaques).
+- **Écritures protégées** : Qwen réécrit tout texte en charabia, même à faible denoise. Ces
+  zones gardent donc l'image ESRGAN :
+  - plaques claires des boutons ;
+  - encre rouge, verte et orange, cette dernière seulement sur fond sombre (sinon la rouille y
+    passe) ;
+  - traits clairs sur fond sombre ;
+  - écrans noirs ;
+  - boîtes manuelles (`keep.json` : titres, logo, petites lignes du cockpit) ;
+  - pour le cockpit, le masque `glyph-text` exporté par `nitro-pack interface-export` (boîtes
+    des lettres et chiffres des polices qui écrivent ; `ui_pack::text_masks`).
+- **Boutons** : 466 petites images, que Qwen gère mal seules (moins de 512 px, formats
+  allongés). Elles sont regroupées dans 26 planches de 1280², sur fond noir et espacées de
+  24 px, puis redécoupées. Un essai sans Qwen redécoupe à l'identique (écart 0).
+- **Non repeints** : icônes minuscules, écrans presque noirs, portraits des pilotes et pages
+  des polices. Ils gardent l'ESRGAN `anime`. `interface-assemble` a écarté deux boutons repeints
+  (écart > 0,08) : ils ont repris leur version ESRGAN.
+
+Coût : 149 travaux Qwen (4 pages de cockpit, 34 fonds, 26 planches, 85 images), environ 3 min
+chacun sur RTX 5070, soit ~7 h.
+
+Constats (captures `nitro-captures\ui-qwen-*.png`) :
+
+- **Cockpit** : cadres en laiton avec vis et usinage, chiffres et lettres intacts, sans halo.
+- **Menus** : plus de matière (fissures, rivets, plaques soudées). Les libellés restent
+  identiques à ceux du pack ESRGAN.
+- **Aperçus des voitures** : plus de détail, mais Qwen invente parfois de petits décors (numéros
+  sur la carrosserie).
+- **Cartes des circuits** : presque inchangées (le tracé vert est protégé).
 
 ## Résultats et captures
 

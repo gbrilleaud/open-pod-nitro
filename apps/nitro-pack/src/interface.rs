@@ -19,8 +19,8 @@ use open_pod_nitro::png_io::{read_png, write_png, write_png_rgb};
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest};
 use open_pod_nitro::ui_pack::{
     ALPHA_DIR, GLYPH_DIR, GlyphPageEntry, INTERFACE_EXPORT, InterfaceExport, PICTURE_DIR,
-    PictureEntry, alpha_mask, bleed, deviation, font_file_pages, glyph_page_hash, picture_hash,
-    with_alpha,
+    PictureEntry, TEXT_DIR, alpha_mask, bleed, deviation, font_file_pages, glyph_page_hash,
+    picture_hash, text_masks, with_alpha,
 };
 
 use crate::{NOTICE, file_stem};
@@ -86,6 +86,10 @@ pub(crate) fn export(data: &GameData<DirSource>, root: &Path, out: &Path) -> Res
         ("menu", data.load_menu_fonts().context("menu fonts")?),
     ];
     for (file, fonts) in &fonts {
+        for ((chapter, page), mask) in text_masks(fonts) {
+            let name = format!("{file}_{}_{page:02}.png", file_stem(&chapter));
+            write_png_rgb(&out.join(TEXT_DIR).join(&name), &mask)?;
+        }
         for ((chapter, page), image) in font_file_pages(fonts) {
             let name = format!("{file}_{}_{page:02}.png", file_stem(&chapter));
             write_png(
