@@ -1,414 +1,438 @@
-# open-pod
+# Open-Pod Nitro
 
-open-pod aims to re-implement [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
-Death, 1997) in Rust: using the original's data, it replicates the graphics, menus, game modes,
-physics and AI as closely as possible, while adapting it to modern systems.
-
-open-pod is not affiliated with or endorsed by the rights holder of POD. It contains none of the
-original game's code or data: it needs a copy of the game to play.
-[GOG](https://www.gog.com/game/pod_gold) and the
-[Ubisoft Store](https://www.ubisoft.com/games/pod-gold-edition) sell POD Gold. The original
-16-track POD works as well.
-
-Disclaimer: open-pod was built with AI assistance. It was initially intended only as a private
-experiment, but I thought that others might enjoy the result.
-
-`car-viewer` and `track-viewer` are interactive 3-D viewers for the car models and the tracks.
+Open-Pod Nitro is a community variant of **[Open-Pod](https://github.com/wberger/open-pod)**, the
+Rust re-implementation of [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
+Death, 1997). It keeps Open-Pod's game and adds a catch-up nitro, HD textures with relief, dynamic
+skies, sparks, your own music, split screen for up to four players and a Vulkan renderer.
 
 <p align="center">
-  <img src="screenshots/race.jpg" alt="A race on POMPEII"><br>
-  <em>POMPEII: the sky reaches the horizon, without the 3dfx version's hard edges</em>
+  <img src="screenshots/nitro-race.jpg" alt="A race on ALDERON, sparks flying from a collision"><br>
+  <em>ALDERON with HD textures, the HD interface, the vector font and the new sparks</em>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><img src="screenshots/flare.jpg" alt="The lens flare on VEITLAND"></td>
-    <td width="33%"><img src="screenshots/graphics.jpg" alt="The graphics options"></td>
-    <td width="33%"><img src="screenshots/split.jpg" alt="Split screen, side by side"></td>
-  </tr>
-  <tr>
-    <td align="center"><em>The lens flare on VEITLAND</em></td>
-    <td align="center"><em>The graphics options</em></td>
-    <td align="center"><em>Split screen, side by side</em></td>
-  </tr>
-</table>
+## Thank you, Open-Pod
 
-## Improvements over the original
+**Nitro exists only because Open-Pod does.** Huge thanks to
+[Wolfgang Berger](https://github.com/wberger), its author, and to everyone who has contributed to it. The
+faithful physics and AI, the menus, the game modes, the network play, the file formats: all of
+that is their work, and it is remarkable. Nitro only builds on top of it.
 
-- **Platforms:** a native 64-bit program for Linux, Windows and macOS, written in Rust on
-  raylib.
-- **Frame-rate-independent physics:** the original runs one physics step per frame, so the
-  game runs too fast at high frame rates. The port steps the physics at a fixed rate, the
-  original's pace, whatever the frame rate. The same inputs give the same race at 60 or 240 Hz.
-- **Display:** windowed, borderless or fullscreen at any resolution, with V-Sync and an
-  optional frame limit. Frames between physics ticks are interpolated.
-- **Graphics styles:** Software (the MMX version's files), 3dfx, or Optimized (the richer
-  file of each). The 3dfx sky's hard edges are faded out, and faulty car shadows in the data
-  are corrected. Distant parts of the track are not cut off at the far plane (3dfx, Optimized),
-  and every car leaves skid marks and tyre smoke, not only the players'.
-- **Network:** a new rollback implementation for LAN and peer-to-peer internet play.
-  Internet games use the public servers of [iroh](https://www.iroh.computer) (run by n0) to
-  connect, and to pass the encrypted game traffic on when no direct connection is possible.
-- **Split screen:** side by side in addition to top / bottom, for better use of widescreen
-  monitors.
-- **Sound:** no skipped, cut-off or crackling sounds, and lower latency.
-- **Controls:** two players can share one keyboard; analogue gamepad support.
+- If you want POD as close as possible to the original, play
+  **[Open-Pod](https://github.com/wberger/open-pod)**.
+- If you like what you see here, go and give [the original project](https://github.com/wberger/open-pod) a star.
+- Problems with Nitro belong [here](https://github.com/gbrilleaud/open-pod-nitro), not in
+  Open-Pod's issue tracker.
+
+Open-Pod in turn thanks [Nico Bendlin](https://nicode.net/) and
+[Syroot](https://gitlab.com/Syroot) for documenting POD's data formats. So do we.
+
+## Before you start
+
+- **You need your own copy of POD.** Nothing of the original game is included.
+  [GOG](https://www.gog.com/game/pod_gold) and the
+  [Ubisoft Store](https://www.ubisoft.com/games/pod-gold-edition) sell POD Gold.
+- **No HD pack is included either.** HD images are derived from the game's own, so they cannot be
+  distributed. Nitro gives you the tools to make them from your copy. The screenshots here use
+  such locally made packs.
+- Nitro is not affiliated with or endorsed by the rights holder of POD, nor by Open-Pod's author.
+- Like Open-Pod, Nitro is built with AI assistance.
+
+Based on Open-Pod 1.3.0. Nitro has so far been tested on Windows only; Linux and macOS are
+untested.
+
+## Contents
+
+- [What Nitro adds](#what-nitro-adds)
+- [Installation](#installation)
+- [Controls](#controls)
+- [Configuration: nitro.toml](#configuration-nitrotoml)
+- [Building](#building)
+- [Documentation](#documentation)
+- [Licence and credits](#licence-and-credits)
+
+For everything that comes from Open-Pod (game modes, network play, basic options, cheats,
+troubleshooting, viewers), see
+**[Open-Pod's README](https://github.com/wberger/open-pod#readme)**.
+
+## What Nitro adds
+
+### Catch-up nitro
+
+<img src="screenshots/nitro-boost.jpg" alt="The nitro firing, with flame and smoke at the exhaust" width="720">
+
+A gauge beside the damage display fills once your car has taken 10 % damage, or from the start in
+a race without damage. When it blinks cyan, fire it: a kick of 15 km/h, then two seconds of extra
+thrust and torque, with flame, smoke and a gas-bottle hiss. The car can go past its top speed.
+
+- Single races and championships, with a gauge for each split-screen player.
+- Not in time attack or network races.
+- Times from a race with the nitro enabled do not count as records.
+
+### HD textures with relief
+
+<img src="screenshots/nitro-hd-textures.jpg" alt="BELTANE with the original textures on the left and HD textures on the right">
+
+*Left: the original textures. Right: HD textures made by the game from the same data.*
+
+HD textures come with lit bumps, parallax depth, darkened hollows and reflections, each with its
+own strength setting. There are two ways to get them:
+
+- **Let the game make them.** *Options → Graphics* has a button that upscales the tracks and cars of
+  your copy with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), in the
+  background while you are in the menus. It takes about ten minutes on an RTX 5070, once. It needs a
+  Vulkan graphics card and the `realesrgan-ncnn-vulkan` program
+  ([details](docs/nitro/hd-generation.md)).
+- **Use a pack.** A pack is a folder with a `pack.toml` and PNG images. The `nitro-pack` tool
+  exports the original pages and assembles packs ([format and tools](docs/nitro/hd-texture-packs.md)).
+
+A pack always comes first, page by page; generated textures fill the gaps. Upscaling guesses
+details, so some roads stay blurry, and paint may be read as relief.
+
+### HD interface and vector font
+
+- **HD interface:** a pack can replace the images of the menus and the race HUD with versions four
+  times finer, in the same places. You make it with `nitro-pack`; the game does not generate it
+  yet ([guide](docs/nitro/interface-hd.md)).
+- **Vector font:** the texts of the menus and HUD can be drawn with the sharp Saira font, which is
+  included. Labels painted into the menu images are not affected
+  ([details](docs/nitro/fonts.md)).
+
+### Skies and horizon bands
+
+A pack can give each track a panoramic sky (an equirectangular PNG, the layout of HDRI skies) and
+an HD version of the band of mountains and buildings on the horizon. Without an HD band, the
+original one gets a smooth outline instead of blocky steps. Skies can live in a pack of their own.
+They replace the game's sky in races, not in the menus' previews, and they do not move
+([guide](docs/nitro/skies.md)).
+
+### Dynamic skies
+
+<img src="screenshots/nitro-dynamic-sky.jpg" alt="ALDERON under a red dynamic sky" width="720">
+
+An alternative to sky images: a sky computed live, with drifting clouds, sun, stars and haze, in
+the colours of each track's original sky. Some tracks have thunderstorms, or "emissions" inspired
+by *S.T.A.L.K.E.R.*: the sky turns red and pulses. Every value can be changed per track
+([guide](docs/nitro/dynamic-sky.md)). There is no rain or thunder sound yet, and lightning does not light the track.
+
+### Track lights and glow
+
+<img src="screenshots/nitro-lamp-shadows.jpg" alt="A dark BELTANE tunnel, without lamp shadows on the left and with them on the right">
+
+*A tunnel on BELTANE: lamps without shadows on the left, with ray-traced shadows on the right.*
+
+- **Placed lights** light the road, walls and cars. Seven POD Gold tracks have usable lamps in their
+  own data (BANK, BELTANE, GALLERIA, ROC, SEWER, WEST, ZED), though the effect is slight on some.
+  You can write lamp files for any track.
+- **Lamp shadows** are ray-traced. They need the OpenGL 4.3 or Vulkan program.
+- **Glow** surrounds bright lights, by default only in tunnels and very dark views.
+
+### Sparks and debris
+
+Hits throw sparks from the point of contact, with debris and dust when they are hard. Scraping along a wall
+or another car leaves a continuous stream. There are three styles and an adjustable amount. The effect is
+purely visual: handling and damage are unchanged ([details](docs/nitro/impacts.md)).
+
+### Impact sounds and your own music
+
+- **Sounds:** deep thuds for hits, a grinding noise for scrapes and a hiss for the nitro, all
+  synthesised by the game, with an adjustable bass level ([details](docs/nitro/sounds.md)).
+- **Music:** a different track for each circuit. Create `NITRO/MUSIC` beside the program and drop in
+  a file named after the circuit, such as `BELTANE.mp3`. MP3, OGG, Opus, FLAC, M4A and WAV work.
+  Nitro includes no music.
+
+### Gamepads
+
+The nitro (**B**) and the next camera (**Y** or **Back**) work on a pad without any setup. Pads 3 and 4 are
+fully bound for players 3 and 4. For players 1 and 2, bind the driving under *Options → Controls*,
+as in Open-Pod; a button you bind to driving stays with driving.
+
+### Hood view
+
+<img src="screenshots/nitro-hood.jpg" alt="The hood view on CITY, under a dynamic sky" width="720">
+
+One more camera, just ahead of the windscreen, with the car's bodywork in sight. Its place is
+computed for each car. **F2** steps through the cameras.
+
+### Split screen for up to four players
+
+<img src="screenshots/nitro-four-players.jpg" alt="Four players on BELTANE, one in each quarter of the screen">
+
+Under *Multi Player*, press **SPLIT** repeatedly for 2, 3 or 4 players. Each has their own car, view, HUD,
+controls and nitro, in single races and championships. With three, the last quarter stays black.
+
+- Network games still take at most two players per machine.
+- The menus can only name and set up the controls of players 1 and 2. Players 3 and 4 use
+  `controls.toml`.
+- Four views have been run, but driving with four real pads has not been tested yet.
+
+### OpenGL 3.3, OpenGL 4.3 or Vulkan
+
+The game can be built as three programs that sit side by side. Always start `open-pod`; it hands
+over to the one chosen in `nitro.toml`, and falls back to OpenGL if that one is missing or cannot run.
+
+| Program | Renderer | Lamp shadows |
+|---|---|---|
+| `open-pod` | OpenGL 3.3, as in Open-Pod (default) | no |
+| `open-pod-gl43` | OpenGL 4.3 (not on macOS) | yes |
+| `open-pod-vulkan` | Vulkan, through [wgpu](https://wgpu.rs) | yes, optionally on the card's ray-tracing units (experimental) |
+
+The picture is otherwise the same. The Vulkan program has been tested on one NVIDIA card; driving
+with a pad and network play are untested there ([details](docs/nitro/vulkan.md)).
+
+### POD Platinum tracks and cars
+
+Nitro loads the 45 tracks and 43 cars that the fan-made POD Platinum adds, if you copy them from your own
+installation into a **copy** of `DATA`. They are not included. The added cars appear in the car swap
+screen. Features of Platinum's modified executable (PodKit) are not carried over
+([installation guide](docs/nitro/platinum.md)).
 
 ## Installation
 
-### 1. Get the binaries
+Nitro has no binary release yet: [build it](#building) from source. Then:
 
-Download them from the [releases](https://github.com/wberger/open-pod/releases):
+1. Make a folder for Nitro and copy the game's `DATA` folder into it. Never work in your original installation.
+2. Put the programs you built beside `DATA`, with FFmpeg's libraries (`*.dll` on Windows).
+3. Optionally add `Track02.mp3` from your copy of the game for the race music, and
+   `realesrgan-ncnn-vulkan` with its `models` in a `realesrgan` folder for HD textures.
+4. Start it with a save folder of its own:
 
-| System | Package | Contents |
-|---|---|---|
-| Linux | `open-pod-x86_64.AppImage` | one file; needs glibc 2.35+ (Ubuntu 22.04 or newer) |
-| Linux | `open-pod-linux-x86_64.tar.gz` | the same program as a plain file, licences |
-| Windows | `open-pod-windows-x86_64.zip` | `open-pod.exe`, FFmpeg's DLLs, licences |
-| macOS | `open-pod-macos-arm64.zip` | `open-pod.app` with FFmpeg's libraries; Apple Silicon, macOS 11 or newer |
-
-To build them yourself, see [Building](#building).
-
-### 2. Put them in the game's folder
-
-Copy the AppImage, the archive's contents or `open-pod.app` into the original game's folder,
-beside `DATA`:
-
-```text
-POD GOLD/
-├── DATA/                     the original data (needs BINARY/ inside)
-├── Track02.mp3               race music (GOG, Ubisoft); Track02.wav works too
-├── PODX3Dfx.exe              the original, not used
-└── open-pod-x86_64.AppImage  or open-pod, open-pod.exe + *.dll, open-pod.app
+```sh
+open-pod --data DATA --save-dir SAVES
 ```
 
-Make the AppImage executable: `chmod +x open-pod-x86_64.AppImage`.
+```text
+POD-Nitro/
+├── DATA/                 a copy of your game's data
+├── SAVES/                settings, records and nitro.toml
+├── NITRO/
+│   ├── MUSIC/            your music (optional)
+│   ├── TEXTURES/         your HD texture packs (optional)
+│   ├── INTERFACE/        your HD interface packs (optional)
+│   └── SKIES/            your sky pack (optional)
+├── realesrgan/           the upscaler (optional)
+├── Track02.mp3
+└── open-pod, open-pod-gl43, open-pod-vulkan
+```
 
-On macOS, the app is not notarized by Apple. Before the first start, run
-`xattr -dr com.apple.quarantine open-pod.app` in the game's folder. Otherwise macOS refuses to
-open it until allowed under System Settings → Privacy & Security, then runs it from a temporary
-copy that does not find `DATA` beside it.
+Without `--save-dir`, Nitro uses the same folder as Open-Pod (`%APPDATA%\open-pod` on Windows). A
+separate folder keeps the two from sharing settings and records.
 
-If `DATA` is somewhere else, the game asks for the game's folder at the first start and keeps
-the choice. Or pass `--data /path/to/DATA`, or set `OPEN_POD_DATA_DIR`.
-
-### 3. Start
-
-Run the AppImage, `open-pod`, `open-pod.exe` or `open-pod.app`. The first start is
-borderless at the monitor's resolution with V-Sync on. The logo and intro play first; Escape
-skips them.
+In network races, use the same Nitro build and the same game data on every machine. Playing against Open-Pod
+itself has not been tested.
 
 ## Controls
 
-| Key | Player 1 | Player 2 |
+The driving keys are [Open-Pod's](https://github.com/wberger/open-pod#controls). Nitro adds:
+
+| Action | Player 1 | Player 2 | Players 3 and 4 |
+|---|---|---|---|
+| Nitro | Space, pad B | Enter, pad B | pad B |
+| Next camera | F2, pad Y or Back | Insert, pad Y or Back | pad Y or Back |
+| Drive | bind a pad in the options | bind a pad in the options | RT / LT, left stick, RB / LB for gears |
+
+## Configuration: nitro.toml
+
+Nitro's own settings are in `nitro.toml`, in the save folder beside `settings.toml`: `SAVES/nitro.toml`
+with the installation above. The file does not exist at first; create it with any text editor.
+Every line is optional.
+
+**[`docs/nitro/nitro.toml.example`](docs/nitro/nitro.toml.example)** is a complete file to copy,
+with every setting explained (comments in French).
+
+### A short example
+
+```toml
+[boost]
+kick_kmh = 40.0            # a stronger kick
+charge_seconds = 5.0       # a faster charge
+
+[textures]
+pack = "../NITRO/TEXTURES/my-pack"
+
+[textures.generate]
+enabled = true             # make what the pack lacks
+
+[fonts]
+style = "vector"
+
+[skies]
+mode = "dynamic"
+
+[skies.tracks]
+BELTANE = "original"       # one track with the game's sky
+
+[music]
+default = "My song.mp3"
+
+[music.tracks]
+ZED = { file = "Loud.mp3", volume = 0.6 }
+
+[render]
+engine = "vulkan"
+```
+
+### Good to know
+
+- Write decimals with a point, and paths with `/`. Relative paths start from the save folder, so
+  `../` is the folder above it.
+- An out-of-range number falls back to its default. A misspelt or unknown key makes the game ignore
+  its whole section. The log reports both.
+- Most sections are read again at each race. Restart the game after changing `[render]`, `[fonts]`,
+  or `[interface]` for the menus.
+- Track names are file names: `BELTANE`, `ZED`, `PLANT21`…
+
+### `[boost]`: the catch-up nitro
+
+| Key | Default | Values |
 |---|---|---|
-| Accelerate, brake | Up, Down | I, K |
-| Steer | Left, Right | J, L |
-| Gear up, down | A, Z (the key left of X) | U, O |
-| Next camera | F2 | Insert |
+| `enabled` | `true` | |
+| `key`, `key_player2` | `"Space"`, `"Enter"` | key names as in `controls.toml`; not a key the race uses, and two different keys |
+| `pad_button` | `"B"` | `"A"`, `"X"`, `"LB"`…, or `"none"`; not `"Back"` or `"Start"` |
+| `damage_threshold` | `10` | 0 to 100: % of damage from which the gauge fills |
+| `charge_without_damage` | `true` | fill from the start in a race without damage |
+| `charge_seconds` | `8.0` | above 0, to 600: time to fill, for a car with the top speed below |
+| `reference_kmh` | `300.0` | above 0, to 2000: slower cars charge faster, in proportion |
+| `boost_seconds` | `2.0` | above 0, to 60 |
+| `kick_kmh` | `15.0` | 0 to 200: speed added at once |
+| `thrust_kmh_per_s` | `25.0` | 0 to 200: speed gained per second |
+| `torque_gain` | `0.5` | 0 to 4: 0.5 is +50 % engine torque |
 
-| Key | Action |
-|---|---|
-| Esc / pad Start | pause |
-| Backspace | put player 1's car back on the track |
-| F3 to F9 | HUD: rev counter, dial, radar, damage, ranking, time panel, track map (after `MAP`) |
-| Ctrl+F / V, Ctrl+G / B | move the camera forward / back, up / down (one view only) |
-| Ctrl+E, Ctrl+R | watch the next racer, in view 1 or view 2 (not online) |
-| Ctrl+Y | restart the race (not online) |
-| F1 (menus) | key chart |
+### `[textures]` and `[textures.generate]`: HD textures
 
-The gearbox is automatic unless the car menu sets it to manual. To reverse, stop and then
-change down. Gamepads with an SDL mapping (Xbox, PlayStation and the like) work in the menus
-right away. To drive with one, bind it under Options → Controls.
+| Key | Default | Values |
+|---|---|---|
+| `pack` | none | folder of a texture pack |
+| `relief`, `parallax`, `cavity`, `shine`, `detail` | `1.0` each | 0 (off) to 4; beyond 2 it soon looks overdone |
 
-## Configuration
+| Key in `[textures.generate]` | Default | Values |
+|---|---|---|
+| `enabled` | `false` | the button in the graphics options turns it on |
+| `tool` | none | path of `realesrgan-ncnn-vulkan`, if it is not beside the game or in `realesrgan/` |
+| `model` | `"realesrgan-x4plus"` | a model in the tool's `models` folder |
+| `cache` | `"hd-cache"` | folder for the results |
+| `gpu` | automatic | number of the graphics card |
 
-### In the game
+### `[interface]` and `[fonts]`: menus and HUD
 
-- **Options:** difficulty, damage, number of opponents, player names, music and effects
-  volume, stereo, Dolby surround, and the intro.
-- **Options → Controls:** six actions for each of two players. Choose an action, then press
-  a key, a gamepad button or trigger, or push a stick. Escape cancels.
-- **Options → Graphics:** BACK discards changes, OK applies them.
+| Key | Default | Values |
+|---|---|---|
+| `[interface] pack` | none | folder of an interface pack |
+| `[fonts] style` | `"original"` | `"original"` or `"vector"` |
+| `[fonts] scale` | `4` | 2 to 8: sharpness of the vector font |
 
-  | Row | Values |
-  |---|---|
-  | Mode | windowed, borderless, exclusive fullscreen |
-  | Resolution | common sizes up to the monitor's |
-  | V-Sync | on, off |
-  | FPS limit | none, 60, 120, 240 |
-  | Style | Software (the MMX version's files), 3dfx (the Voodoo version's), Optimized (the richer file of each) |
-  | Split | horizontal (top / bottom), vertical (side by side, the default) |
-  | Car choice | turning 3-D model (the default) or portrait |
+### `[skies]`: skies and horizon
 
-  A style is offered only if its files are present for every track and car.
+| Key | Default | Values |
+|---|---|---|
+| `pack` | none | folder of a sky pack; its skies come before the texture pack's |
+| `mode` | `"pack"` | `"original"`, `"pack"` (the game's sky if no pack has one) or `"dynamic"` |
+| `dynamic` | `"dynamic-skies"` | folder of your own `<TRACK>.toml` dynamic sky settings |
+| `panorama_hd` | `true` | use a pack's HD horizon band |
+| `panorama_smooth` | `true` | smooth the original band |
+| `[skies.tracks]` | empty | `TRACK = "original"`, `"pack"` or `"dynamic"` |
 
-### Save folder
+### `[lighting]` and `[bloom]`: lamps and glow
 
-Settings, controls, records, ghosts, setups and championship saves are kept outside the
-game's folder:
+| Key | Default | Values |
+|---|---|---|
+| `[lighting] enabled` | `true` | |
+| `[lighting] intensity` | `1.0` | 0 to 4 |
+| `[lighting] cars` | `true` | light the cars too |
+| `[lighting] shadows` | `true` | OpenGL 4.3 or Vulkan only |
+| `[lighting] game_lights` | `true` | use the lamps in the track's own data |
+| `[lighting] file` | none | a lamp file, or a folder of `<TRACK>.toml` |
+| `[bloom] enabled` | `true` | |
+| `[bloom] intensity` | `1.0` | 0 to 4 |
+| `[bloom] threshold` | `0.75` | 0.3 to 1: brightness from which a pixel glows |
+| `[bloom] everywhere` | `false` | glow in daylight too |
 
-| System | Folder |
-|---|---|
-| Linux | `~/.local/share/open-pod/` |
-| Windows | `%APPDATA%\open-pod\` |
-| macOS | `~/Library/Application Support/open-pod/` |
+### `[impacts]` and `[sounds]`: hits
 
-You can change it with `--save-dir DIR` or `OPEN_POD_SAVE_DIR`.
+| Key | Default | Values |
+|---|---|---|
+| `[impacts] enabled` | `true` | |
+| `[impacts] intensity` | `1.0` | 0 to 4: amount of particles |
+| `[impacts] style` | `"shards"` | `"shards"`, `"short"` or `"trails"` |
+| `[sounds] enabled` | `true` | |
+| `[sounds] nitro`, `impacts`, `bass` | `1.0` each | 0 (none) to 2 |
 
-| File | Contents |
-|---|---|
-| `settings.toml` | options, graphics, last track, car, cameras, unlocked mirrored tracks, the `DATA` folder chosen at the first start |
-| `controls.toml` | key and gamepad bindings |
-| `RECORDS/`, `FANTOME/`, `Params/`, `ChShip/` | best times, ghosts, car setups, championship saves |
-| `Export/`, `Load/` | exported ghosts, ghosts to import |
-| `BINARY/SCRIPTS/` | the car lists after a car swap |
+### `[music]`: your music
 
-The menus write `settings.toml` and `controls.toml`. You can edit them by hand while the game
-is closed. A broken `settings.toml` falls back to the defaults.
+| Key | Default | Values |
+|---|---|---|
+| `enabled` | `true` | |
+| `folder` | `NITRO/MUSIC` | looked for beside the program, then beside the save folder |
+| `default` | none | file for the circuits without their own |
+| `[music.tracks]` | empty | `TRACK = "file.mp3"`, `{ file = "file.mp3", volume = 0.6 }` (0 to 4) or `"original"` |
 
-## Game modes
+The order is: the circuit's line, a file with the circuit's name, `default`, then the game's own music.
 
-### One player
+### `[render]`: the renderer
 
-**Main menu → One Player**, then one of these:
+| Key | Default | Values |
+|---|---|---|
+| `engine` | `"opengl"` | `"opengl"` or `"vulkan"` |
+| `opengl` | `"3.3"` | `"3.3"` or `"4.3"` |
+| `hardware_rays` | `false` | Vulkan only, experimental: lamp shadows on the card's ray-tracing units |
 
-- **Single Race:** choose a track (or its mirror, once unlocked) and a car, then race against
-  up to seven computer drivers. **Settings** on the car menu opens the car's setup: five
-  values within a budget, saved per car. **Test** drives the setup alone on the test track.
-- **Time Attack:** alone on the track.
-  - **Three laps:** the best total.
-  - **Free practice:** laps without an end.
-  - **Ghost:** race a recorded best lap.
+### Closer to Open-Pod
 
-  The records and ghosts are saved per track and difficulty. Ghosts can be exported and
-  imported.
-- **Championships:**
-  - **Simple:** the first 16 tracks.
-  - **Custom:** up to 16 tracks of your choice.
-  - **Random:** random tracks, random cars, or both.
+Some additions are on by default. To turn them off:
 
-  Points or times add up over the races, and damage carries from race to race. A simple or
-  custom championship can be saved after races 4, 8 and 12, or after every race with
-  `championship_saves = "every_race"` in `settings.toml`. Winning a simple championship
-  unlocks that difficulty's mirrored tracks.
-
-Between cars, **car swap** exchanges a slot for a bonus car.
-
-**Records** on the main menu shows each track's best times.
-
-After two minutes without input on the main menu, a demo race of computer drivers starts.
-
-### Multi player
-
-**Main menu → Multi Player** offers three switches; SPLIT combines with either of the others.
-
-- **SPLIT:** two players on one screen, top / bottom or side by side (Options → Graphics).
-- **NETWORK:** a LAN game. The port box beside it must be the same on every machine.
-- **INTERNET:** a game across the internet, joined with a session key passed by the clipboard.
-
-OK opens the **lobby**, where the host sets up the game:
-
-| Choice | Meaning |
-|---|---|
-| SINGLE | one race; pick a track, ADD it, REVERSE to mirror it |
-| CHPSHIP | a championship: NORMAL, RANDOM (TRACKS, CARS, BOTH) or CUSTOM; POINTS ranks by points or time |
-| DUEL | the humans alone, no computer drivers |
-| levels | difficulty and damage |
-
-Then **CONTINUE**, and each player chooses a car.
-
-**Split screen:** player 1 chooses a car, then player 2. Each player has their own camera,
-HUD and controls. Championship saves are not available.
-
-**Network (LAN):**
-
-1. Every machine needs the same version of the game, and the 3dfx data (`.BL4`, `.BV4`) must
-   be identical on all of them.
-2. Host: NETWORK → OK → type a session name → **CREATE**.
-3. The others: NETWORK → OK. The session appears in the list; click it to join.
-4. In the lobby, players tick ready, chat by typing a message (click names to pick the
-   recipients), and form teams by typing the same word. The host can kick a machine and set
-   the car menu's countdown.
-5. When the countdown reaches 0, the car shown races.
-
-**Internet:**
-
-1. Host: INTERNET → OK → **CREATE**. Within ten seconds the session key is copied to the
-   clipboard, as the lobby says. Send it to the others, e.g. by chat. COPY AGAIN copies it
-   once more.
-2. The others copy the key and open INTERNET → OK. The game reads the clipboard and shows the
-   key; click it to join.
-
-Connections go peer to peer through NATs where possible, and through relays otherwise.
-
-**Teams** (network, by typed words): 2+2, 3+3, 2+2+2, 4+4 or 2+2+2+2. With teams, no computer
-drivers race, and championships rank the teams too.
-
-Up to eight humans in all, two per machine with SPLIT. A machine that leaves, or is silent
-for 5 s, has its players retired. Escape leaves the race and the session.
-
-## Cheats
-
-Type them during a race:
-
-| Code | Effect |
-|---|---|
-| `RACE`*n* | end the race, with racer *n* first |
-| `CHAMP`*n* | as `RACE`*n*, and the championship ends |
-| `HOLIGAN` / `GARAG` | wreck / repair every car |
-| `CRASH` | no damage, no collisions |
-| `RETRO` | rear-view mirror |
-| `MAP`, `LABEL` | F9 steps the map; names over the cars |
-| `SCRSHOTS` | F12 saves a screenshot to the save folder |
-| Tab, `FOX`*n* | racer *n*'s headlights on or off |
-| `BONZAI` | the HUD's debug keys |
-
-`RETRO`, `MAP` and `LABEL` work in one view only. Network races take only `MAP` and `LABEL`.
-
-or in the menus:
-
-| Code | Effect |
-|---|---|
-| `MIROR` | the mirrored tracks, for this session |
-| `ROCKET` | setup budget 400 (on the setup screen) |
-| `DURAL` | chromed car and a strong setup (on the setup screen) |
-| `VALAY` | damage can be turned off at every difficulty (on the options) |
-| `DFMSAVE` | a championship can be saved after any race (on the standings) |
-
-## Troubleshooting
-
-| Problem | Remedy |
-|---|---|
-| "POD data directory not found" | Choose the game's folder in the dialog, put the program beside `DATA`, or use `--data` / `OPEN_POD_DATA_DIR`. `DATA` must contain `BINARY/`. |
-| Linux: the AppImage does not start | Install FUSE 2 (`libfuse2`), or run `./open-pod-x86_64.AppImage --appimage-extract-and-run`, or take the `.tar.gz`. Older than glibc 2.35: not supported. |
-| No race music | `Track02.mp3` or `Track02.wav` must be in the folder holding `DATA`. Without it, the music volume is hidden in the options. |
-| Texts in another language than the system's | A GOG copy has only its own language's texts, POD has no English. Others fall back to English. |
-| A style missing in Graphics | Its files (`.BL3`/`.BV3` or `.BL4`/`.BV4`) are incomplete. |
-| Windows: HDR off, or colors too saturated | Exclusive fullscreen bypasses the desktop. Choose borderless. If it persists on NVIDIA, set "Vulkan/OpenGL present method" to "Prefer layered on DXGI Swapchain" in its control panel. |
-| Stutter, or frames shown unevenly | Keep V-Sync on with the FPS limit at none, or at a divisor of the monitor's rate (60 at 120 Hz). |
-| LAN: sessions do not show | Open UDP ports 1616 and 1617 (or your port and the next) in each machine's firewall, e.g. `sudo ufw allow 1616:1617/udp`. All machines need the same port. |
-| LAN: "The host's game data differs from yours" | The `.BL4` / `.BV4` files differ. Copy the host's `DATA`. |
-| "Network play needs the 3dfx data" | Only the Software files are present; network races run on the 3dfx files. |
-| Internet: no session key appears | Copy the whole key. Bring the game window into focus, since the clipboard is read only then. |
-| A gamepad does nothing in the race | Bind it under Options → Controls. No pad is bound by default. |
-| Controls reset to defaults | `controls.toml` was unreadable (unknown key or action, or a race key like F2 bound). The log says why. |
-| Settings look wrong | Delete `settings.toml` in the save folder; the defaults return. |
-
-**Logs** go to the terminal (Linux) or the console window (Windows). On macOS, start
-`open-pod.app/Contents/MacOS/open-pod` from the Terminal to see them. For more detail, set
-`RUST_LOG=debug`.
+```toml
+[boost]
+enabled = false
+[impacts]
+enabled = false
+[sounds]
+enabled = false
+[lighting]
+enabled = false
+[bloom]
+enabled = false
+[skies]
+mode = "original"
+panorama_hd = false
+panorama_smooth = false
+```
 
 ## Building
 
-### Requirements
-
-* Rust ≥ 1.92 (edition 2024)
-* CMake, a C compiler, clang/libclang and the X11/Wayland development headers. `raylib-sys`
-  builds raylib from source.
-* The FFmpeg 9 development libraries (`libavcodec`, `libavformat`, `libswscale`,
-  `libswresample`, `pkg-config`) for the game's films.
-* The original game's `DATA` folder, which is **not** part of the repository (the GOG and
-  Ubisoft releases have it). Put `open-pod` beside it, or point `OPEN_POD_DATA_DIR` or `--data`
-  at it.
-
-### Commands
+The requirements are [Open-Pod's](https://github.com/wberger/open-pod#building): Rust 1.92 or
+newer, CMake, a C compiler, libclang and the FFmpeg 9 development libraries. On Windows, point
+`LIBCLANG_PATH` at LLVM's `bin` and `FFMPEG_DIR` at a shared FFmpeg build with its headers.
 
 ```sh
-cargo build --workspace
+cargo build --release -p open-pod            # OpenGL 3.3
+packaging/nitro/build-opengl.sh              # all three programs, in target/nitro-opengl (Git Bash on Windows)
+cargo run --release -p nitro-pack -- --help  # the pack tool
+
 cargo test --workspace                       # real-data tests are skipped without game data
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
-
-cargo run --release -p open-pod              # the logo, the intro, the menus
-cargo run --release -p open-pod -- --help    # all options
-
-cargo run -p car-viewer                      # first car, BV3 (software renderer assets)
-cargo run -p car-viewer -- --help            # all options
-
-cargo run -p track-viewer                    # first track, BL3, view behind the grid
-cargo run -p track-viewer -- --help          # all options
 ```
 
-### Car viewer controls
+Nitro's logic is in `crates/open-pod-nitro`, the pack tool in `apps/nitro-pack` and the Vulkan
+layer in `crates/open-pod-raylib-wgpu`. The rest follows
+[Open-Pod's layout](https://github.com/wberger/open-pod#layout), to keep merging its new versions
+easy. Work branches start from `develop`.
 
-| Input | Action |
-|---|---|
-| Right / Left | next / previous car |
-| D | cycle damage state (intact, damaged, wrecked) |
-| L | cycle detail (full model, LOD 1, LOD 2) |
-| M | switch renderer (Software, 3dfx) |
-| W / S | toggle wheels / shadow |
-| F | toggle wireframe |
-| G | toggle grid and axes |
-| I | toggle info panel |
-| R | reset camera |
-| left drag / right drag / wheel | orbit / pan / zoom |
+## Documentation
 
-### Track viewer controls
+These documents are in French.
 
-| Input | Action |
-|---|---|
-| PgDn / PgUp | next / previous track |
-| V / K | forward–reverse direction / AI-line difficulty |
-| M / N | switch renderer / sky style |
-| 1 / 2 | toggle road / decorations |
-| 3 / 4 / 5 | toggle sky / pause animations / game view (field of view; Software: fog and far plane) |
-| G / B / L / Z | toggle starting grid / beacons / AI lines / repair zones |
-| F / I | toggle wireframe / info panel |
-| R / T | start view / top view |
-| W A S D, Q / E | fly; down / up (Shift faster, Ctrl slower) |
-| drag / wheel | look around / jump forward |
+- [`packaging/nitro/readme.txt`](packaging/nitro/readme.txt): the player's manual
+- [`docs/nitro/`](docs/nitro/): one document per feature, with its limits
+- [`ROADMAP-NITRO.md`](ROADMAP-NITRO.md) and [`NITRO-PROGRESS.md`](NITRO-PROGRESS.md): plans and
+  development log
 
-### Layout
+## Licence and credits
 
-```
-crates/open-pod-math     16.16 fixed-point types
-crates/open-pod-pbdf     PBDF container (cipher, offset table), binary reader and writer
-crates/open-pod-formats  pure parsers of the data formats
-crates/open-pod-data     access to the game's DATA directory
-crates/open-pod-mesh     render-agnostic geometry: meshes, texture atlas, car and track scenes
-crates/open-pod-physics  car physics, collisions, race timing and AI, bit for bit
-crates/open-pod-options  the driver's controls and the race's options
-crates/open-pod-audio    the game's sounds and a mixer
-crates/open-pod-input    bindings of keys and pads to driving actions
-crates/open-pod-hud      the in-race HUD, as text draws
-crates/open-pod-frame    what the front end draws, and the split screen's layout
-crates/open-pod-menu     the front end: the original menus as draws
-crates/open-pod-video    the game's films through FFmpeg
-crates/open-pod-net      network races: messages, the UDP link, lockstep with rollback
-crates/open-pod-iroh     network races over the internet through iroh
-crates/open-pod-render   raylib adapter: GPU upload, cameras, drawing
-crates/open-pod-device   raylib adapter: the audio output
-apps/game                the game (open-pod)
-apps/car-viewer          the car viewer
-apps/track-viewer        the track viewer
-```
+GPL-3.0-or-later, like Open-Pod; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-## Acknowledgements
-
-Thanks to [Nico Bendlin](https://nicode.net/) for his early documentation of the POD data formats.
-Decades ago, it gave me the idea of re-implementing POD.
-
-Huge thanks also to [Syroot](https://gitlab.com/Syroot). After I had given up my first prototype,
-his repositories, documenting the data formats in even more detail, revived my interest and
-helped this project greatly.
-
-Their work for the POD community is awesome.
-
-## Reporting issues
-
-Open an [issue](https://github.com/wberger/open-pod/issues/new/choose) and fill in the form:
-the version (`--version`), system, game data, graphics style, steps to reproduce and the log
-(with `RUST_LOG=debug`). One problem per issue; try the latest release first.
-
-## Contributing
-
-`main` holds the releases, `develop` the next one. Branch features off `develop` and open pull
-requests against it. CI runs fmt, clippy, the tests and `cargo deny` on every push and pull
-request; a push to `main` releases the workspace version, with its notes from
-[CHANGELOG.md](CHANGELOG.md).
-
-## Licence
-
-GPL-3.0-or-later; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **[Open-Pod](https://github.com/wberger/open-pod)**, copyright (C) 2026 Wolfgang Berger: the game
+  Nitro is built on.
+- **Saira** (SIL Open Font License), **Real-ESRGAN** and **ncnn**, **FFmpeg**, **raylib** and the
+  Rust crates: see [NOTICE](NOTICE) for their licences.
+- *POD* and its data belong to their rights holder. Bring your own copy, and please do not share
+  packs made from its images.
