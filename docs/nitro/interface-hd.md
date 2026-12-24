@@ -376,12 +376,17 @@ Purement visuel : rien ne touche la simulation, le réseau, les replays ni les f
    carte, classement ; écran partagé (HUD à demi-taille).
 3. Refaire avec `x4plus`, puis sans `[interface]` : rendu identique à open-pod.
 
+## Bords des dessins agrandis
+
+Le filtrage lisse lisait un demi-texel au-delà de la case d'un dessin et ramenait la couleur de son
+voisin sur la page : fins traits d'un pixel au bord des panneaux du HUD, légers cadres autour de
+lettres, avec ou sans pack. `open-pod-render/src/hud.rs` (`clamped`) dessine donc chaque glyphe
+d'une page agrandie en neuf morceaux, dont les bords répètent les derniers texels propres au
+glyphe. Mêmes places et mêmes tailles ; les pages d'origine, non lissées, se dessinent comme avant.
+Les textes des menus passent par le même code.
+
 ## Limites
 
-- De fins traits colorés d'un pixel longent certains panneaux du HUD (à droite du compteur, autour
-  des dégâts). Ils ne viennent pas d'un pack : ils y sont aussi sans pack, avec la police
-  vectorielle. Le filtrage lisse lit un demi-texel au-delà de la case d'un dessin et ramène la
-  couleur du dessin voisin sur la page. Non corrigé.
 - Les images sont devinées par un agrandisseur : textes peints plus nets mais parfois arrondis,
   textures rouillées lissées ; à juger par Guillaume.
 - Tracé de la carte non lissé (traits aliasés, comme l'original) ; un lissage demanderait du MSAA
