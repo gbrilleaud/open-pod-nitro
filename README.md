@@ -50,6 +50,7 @@ untested.
 - [Configuration: nitro.toml](#configuration-nitrotoml)
 - [Building](#building)
 - [Documentation](#documentation)
+- [What a personal pack can do](#what-a-personal-pack-can-do)
 - [Licence and credits](#licence-and-credits)
 
 For everything that comes from Open-Pod (game modes, network play, basic options, cheats,
@@ -445,6 +446,18 @@ These documents are in French, as is [this README's French version](README.fr.md
 - [`docs/nitro/`](docs/nitro/): one document per feature, with its limits
 - [`ROADMAP-NITRO.md`](ROADMAP-NITRO.md) and [`NITRO-PROGRESS.md`](NITRO-PROGRESS.md): plans and
   development log
+
+## What a personal pack can do
+
+Cars and skies redone on my own PC with Qwen-Image, scenery upscaled with Real-ESRGAN. **These
+textures are not distributed**: Nitro lets you load your own. See how to make
+[texture packs](docs/nitro/hd-texture-packs.md) and [sky packs](docs/nitro/skies.md).
+
+<img src="screenshots/nitro-pack-pompeii.jpg" alt="A cream and orange car on POMPEII, under a bright blue sky with white clouds">
+
+<img src="screenshots/nitro-pack-alderon.jpg" alt="A dark car with wide rear wheels on ALDERON's blue road, under a deep red sky">
+
+<img src="screenshots/nitro-pack-city.jpg" alt="Two cars throwing sparks as they touch on CITY, under a blazing orange sky">
 
 ## Licence and credits
 

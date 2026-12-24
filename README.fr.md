@@ -52,6 +52,7 @@ macOS.
 - [Configuration : nitro.toml](#configuration--nitrotoml)
 - [Compiler](#compiler)
 - [Documentation](#documentation)
+- [Ce qu'on peut faire avec un pack personnel](#ce-quon-peut-faire-avec-un-pack-personnel)
 - [Licence et crédits](#licence-et-crédits)
 
 Pour tout ce qui vient d'Open-Pod (modes de jeu, réseau, options de base, codes de triche,
@@ -461,6 +462,18 @@ publie rien.
 - [`docs/nitro/`](docs/nitro/) : un document par fonction, avec ses limites
 - [`ROADMAP-NITRO.md`](ROADMAP-NITRO.md) et [`NITRO-PROGRESS.md`](NITRO-PROGRESS.md) : la feuille de
   route et le journal de développement
+
+## Ce qu'on peut faire avec un pack personnel
+
+Voitures et ciels refaits sur mon PC avec Qwen-Image, décors agrandis avec Real-ESRGAN. **Ces
+textures ne sont pas distribuées** : Nitro permet de charger les vôtres. Voyez comment faire des
+[packs de textures](docs/nitro/hd-texture-packs.md) et des [packs de ciels](docs/nitro/skies.md).
+
+<img src="screenshots/nitro-pack-pompeii.jpg" alt="Une voiture crème et orange sur POMPEII, sous un grand ciel bleu aux nuages blancs">
+
+<img src="screenshots/nitro-pack-alderon.jpg" alt="Une voiture sombre aux larges roues arrière sur la route bleue d'ALDERON, sous un ciel rouge profond">
+
+<img src="screenshots/nitro-pack-city.jpg" alt="Deux voitures se touchent dans une gerbe d'étincelles sur CITY, sous un ciel orange flamboyant">
 
 ## Licence et crédits
 
