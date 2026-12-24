@@ -30,7 +30,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # raylib's GLFW (X11), its OpenGL check, gilrs (libudev), bindgen (libclang). Open-Pod Nitro:
       # the Vulkan build's sound (ALSA).
@@ -46,7 +46,7 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy, rustfmt
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.FFMPEG_OUT }}
           key: ffmpeg-linux-${{ hashFiles('packaging/ffmpeg.sh') }}
@@ -70,7 +70,7 @@ jobs:
       TARGET: x86_64-pc-windows-gnu
       CROSS: x86_64-w64-mingw32-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: System packages
         run: |
@@ -85,7 +85,7 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           targets: ${{ env.TARGET }}
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.FFMPEG_OUT }}
           key: ffmpeg-windows-${{ hashFiles('packaging/ffmpeg.sh') }}
@@ -111,7 +111,7 @@ jobs:
             | xargs -I{} cp {} tests/
           cp "$FFMPEG_DIR"/bin/*.dll tests/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-tests
           path: tests/
@@ -121,7 +121,7 @@ jobs:
     needs: windows-build
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: windows-tests
           path: tests
@@ -139,14 +139,14 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.FFMPEG_OUT }}
           key: ffmpeg-macos-arm64-${{ hashFiles('packaging/ffmpeg.sh') }}
@@ -158,7 +158,7 @@ jobs:
           build_ffmpeg "$PWD/$FFMPEG_OUT"
           echo "FFMPEG_DIR=$PWD/$FFMPEG_OUT/ffmpeg" >> "$GITHUB_ENV"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.PACKAGE_OUT }}/ffmpeg*
           key: ffmpeg-macos-package-${{ hashFiles('packaging/ffmpeg.sh') }}
@@ -179,7 +179,7 @@ jobs:
       - name: Package
         run: OPEN_POD_PACKAGE_OUT=$PWD/$PACKAGE_OUT packaging/macos/build.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-macos
           path: ${{ env.PACKAGE_OUT }}/open-pod-macos-arm64.zip
@@ -188,5 +188,5 @@ jobs:
   deny:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
