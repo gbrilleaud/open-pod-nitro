@@ -127,6 +127,11 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 [interface]
 # pack = "../NITRO/INTERFACE/x4plus"   # dossier du pack (avec pack.toml), absolu ou relatif
                                        #   au dossier de sauvegarde ; sans ligne : d'origine
+# redraw_cockpit = true                # avec un pack : le jeu redessine les mots du compteur
+                                       #   (« KMH », « Rapport ») dans la police de [fonts] et les
+                                       #   pastilles du classement, le compte-tours et le radar en
+                                       #   dessin net ; false : ceux du pack.
+                                       #   Sans ligne : true, sauf si le pack se dit prêt
 
 
 # --------------------------------------------------------------------------------------------
