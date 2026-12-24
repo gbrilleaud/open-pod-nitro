@@ -193,9 +193,50 @@ fn draw_glyphs(
                 placed.width as f32 * scale,
                 placed.height as f32 * scale,
             );
+            if *texels > 1.0 {
+                for (source, target) in clamped(source, target) {
+                    d.draw_texture_pro(page.raw(), source, target, Vector2::zero(), 0.0, tint);
+                }
+                continue;
+            }
             d.draw_texture_pro(page.raw(), source, target, Vector2::zero(), 0.0, tint);
         }
     }
+}
+
+/// Open-Pod Nitro: a glyph of a smooth page cut in nine, so that the filter reads nothing of its
+/// neighbours on the page: the middle as it is, its edges out of the last texels wholly the
+/// glyph's own (what clamping a texture to its edge does, for a part of one).
+fn clamped(source: Rectangle, target: Rectangle) -> impl Iterator<Item = (Rectangle, Rectangle)> {
+    // Half a texel of the smallest mipmap in use. Glyphs lie on whole texels of the game's page,
+    // so the mipmaps down to its size do not mix them.
+    let shrink = (source.width / target.width).max(source.height / target.height);
+    let inset = 0.5 * shrink.log2().ceil().max(0.0).exp2();
+    // Along one axis: where each part starts and how long it is, on the page and on the screen.
+    let parts = move |from: f32, length: f32, to: f32, size: f32| {
+        let inset = inset.min(length / 2.0);
+        let edge = inset * size / length;
+        [
+            (from + inset, 0.0, to, edge),
+            (
+                from + inset,
+                length - 2.0 * inset,
+                to + edge,
+                size - 2.0 * edge,
+            ),
+            (from + length - inset, 0.0, to + size - edge, edge),
+        ]
+    };
+    let across = parts(source.x, source.width, target.x, target.width);
+    let down = parts(source.y, source.height, target.y, target.height);
+    down.into_iter().flat_map(move |(v, high, y, height)| {
+        across.map(|(u, wide, x, width)| {
+            (
+                Rectangle::new(u, v, wide, high),
+                Rectangle::new(x, y, width, height),
+            )
+        })
+    })
 }
 
 /// Layout pixels to screen pixels in a view, for texts placed from the view's corner.
@@ -282,6 +323,36 @@ mod tests {
             scale(view(960, 1080), Seat::SplitFirst),
             960.0 / 400.0
         ));
+    }
+
+    /// A smooth glyph's nine parts cover its place whole, once, at its own scale in the middle,
+    /// and read the page no nearer to its box's edge than half a texel of the mipmap in use.
+    #[test]
+    fn a_smooth_glyph_reads_only_its_own_texels() {
+        let source = Rectangle::new(40.0, 80.0, 56.0, 44.0);
+        for (scale, inset) in [(6.0, 0.5), (3.0, 1.0), (1.5, 2.0)] {
+            let target = Rectangle::new(10.0, 20.0, 14.0 * scale, 11.0 * scale);
+            let parts: Vec<_> = clamped(source, target).collect();
+            assert_eq!(parts.len(), 9);
+            let area: f32 = parts.iter().map(|(_, t)| t.width * t.height).sum();
+            assert!((area - target.width * target.height).abs() < 0.01, "{area}");
+            for (from, _) in &parts {
+                assert!(from.x >= source.x + inset);
+                assert!(from.y >= source.y + inset);
+                assert!(from.x + from.width <= source.x + source.width - inset);
+                assert!(from.y + from.height <= source.y + source.height - inset);
+            }
+            let (from, to) = parts[4];
+            assert!((to.width / from.width - scale / 4.0).abs() < 1e-4);
+            let centre = (from.x - source.x) * scale / 4.0;
+            assert!((to.x - target.x - centre).abs() < 1e-4);
+        }
+        // A glyph too small for the inset still reads its own middle.
+        let dot = Rectangle::new(8.0, 8.0, 4.0, 4.0);
+        for (from, _) in clamped(dot, Rectangle::new(0.0, 0.0, 0.5, 0.5)) {
+            let read = [from.x - 10.0, from.y - 10.0, from.width, from.height];
+            assert!(read.iter().all(|v| v.abs() < 1e-4), "{read:?}");
+        }
     }
 
     /// The middle's messages: the layout's middle on the view's, as wide for a side-by-side

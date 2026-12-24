@@ -699,12 +699,12 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      `pack.toml` dont les versions antérieures refusent les clés inconnues. Module
      `crates/open-pod-nitro/src/cockpit.rs`, accroche dans `apps/game/src/nitro.rs` (`glyph_pages`) ;
      aucun fichier amont touché. Détails : `docs/nitro/interface-hd.md`.
-     Testé : fmt, clippy `-D warnings` ; 1 380 tests sans données, aucun échec. Avec les données du
+     Testé : fmt, clippy `-D warnings` ; 1 382 tests sans données, aucun échec. Avec les données du
      jeu, 20 échecs dans des crates qui ne dépendent pas d'`open-pod-nitro` : la copie de ce poste
      n'a pas tout ce que ces tests attendent.
      Vu sur captures au départ de Beltane (2560x1440) : x4plus et Qwen, sans pack, style d'origine,
      les deux interrupteurs, cinq langues (Platinum), 2 à 4 joueurs, OpenGL 3.3, 4.3 et Vulkan.
      Relief, compte-tours et radar : captures en course à plusieurs régimes, x4plus et Qwen, 1 et
      4 joueurs, les trois moteurs. Non vu : une partie en réseau, Linux et macOS.
-     À part : fins traits d'un pixel au bord des panneaux du HUD, dus au filtrage et non aux packs
-     (`interface-hd.md`, Limites). Chantier annoncé par Guillaume : redessin complet du cockpit.
+     Corrigé aussi : les fins traits d'un pixel au bord des panneaux du HUD, dus au filtrage et non
+     aux packs (`open-pod-render/src/hud.rs`, `clamped`) ; vu en course, pas dans les menus. Chantier annoncé par Guillaume : redessin complet du cockpit.
