@@ -78,7 +78,11 @@ fn an_interface_page_lies_under_the_vector_font() {
     let marked = [1, 2, 3, 255];
     let base = |side| Pages::from([(key.clone(), RgbaImage::filled(side, side, marked))]);
 
-    let (pages, _) = font_pages_on(&hud, &FontSettings::default(), base(1024));
+    let original = FontSettings {
+        style: FontStyle::Original,
+        ..FontSettings::default()
+    };
+    let (pages, _) = font_pages_on(&hud, &original, base(1024));
     assert_eq!(pages.len(), 1);
     assert_eq!(pages[&key].get(81, 81), marked);
 

@@ -32,9 +32,9 @@ const TRANSPARENT: u8 = 0;
 #[serde(rename_all = "snake_case")]
 pub enum FontStyle {
     /// The game's pages, drawn crisp.
-    #[default]
     Original,
-    /// Letters and digits from a vector font.
+    /// Letters and digits from a vector font: the default since 24 December 2026.
+    #[default]
     Vector,
 }
 
@@ -56,7 +56,7 @@ const SCALES: std::ops::RangeInclusive<u32> = 2..=8;
 impl Default for FontSettings {
     fn default() -> Self {
         Self {
-            style: FontStyle::Original,
+            style: FontStyle::default(),
             scale: DEFAULT_SCALE,
         }
     }
@@ -520,9 +520,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_default_to_the_original_look() {
-        let settings = FontSettings::default();
-        assert_eq!(settings.style, FontStyle::Original);
+    fn the_original_look_makes_no_pages() {
+        assert_eq!(FontSettings::default().style, FontStyle::Vector);
+        let settings = FontSettings {
+            style: FontStyle::Original,
+            ..FontSettings::default()
+        };
         let (pages, notes) = font_pages(
             &FontFile {
                 chapters: Vec::new(),

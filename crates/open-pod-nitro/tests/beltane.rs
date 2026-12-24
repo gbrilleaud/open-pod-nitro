@@ -68,7 +68,7 @@ fn the_nitro_charges_fires_and_gains_ground() {
         eprintln!("no game data: skipped");
         return;
     };
-    // A third of the way damaged, local damage: past the default 10 % threshold.
+    // A third of the way damaged, local damage: past a 10 % threshold.
     car.damage.mode = DamageMode::Local;
     car.damage.pieces = [Piece {
         state: 1,
@@ -78,6 +78,7 @@ fn the_nitro_charges_fires_and_gains_ground() {
     // A short charge, for the boost to fire on the straight.
     let tuning = BoostTuning {
         charge_seconds: 1.0,
+        damage_threshold: 10,
         ..BoostTuning::default()
     };
     let top = car.geared_top_speed().expect("gears");

@@ -65,9 +65,9 @@ dépannage, visionneuses), voyez le
 
 <img src="screenshots/nitro-boost.jpg" alt="Le nitro en action, flamme et fumée à l'échappement" width="720">
 
-Une jauge, à côté de l'indicateur de dégâts, se remplit dès que la voiture a 10 % de dégâts, ou dès
-le départ dans une course sans dégâts. Quand elle clignote en cyan, déclenchez : un coup de pied de
-15 km/h, puis deux secondes de poussée et de couple en plus, avec flamme, fumée et souffle de
+Une jauge, à côté de l'indicateur de dégâts, se remplit dès le départ, même avec une
+voiture intacte ; un réglage peut exiger des dégâts d'abord. Quand elle clignote en cyan, déclenchez : un coup de pied de
+35 km/h, puis deux secondes de poussée et de couple en plus, avec flamme, fumée et souffle de
 bouteille de gaz. La voiture peut dépasser sa vitesse de pointe.
 
 - En course simple et en championnat, avec une jauge par joueur en écran partagé.
@@ -103,7 +103,7 @@ prise pour du relief.
 - **Interface HD :** un pack peut remplacer les images des menus et du tableau de bord par des
   versions quatre fois plus fines, aux mêmes places. Il se fabrique avec `nitro-pack` ; le jeu ne le
   fait pas encore tout seul ([guide](docs/nitro/interface-hd.md)).
-- **Police nette :** les textes des menus et du tableau de bord peuvent s'afficher avec la police
+- **Police nette :** les textes des menus et du tableau de bord s'affichent avec la police
   vectorielle Saira, fournie. Les libellés peints dans les images des menus ne changent pas
   ([détails](docs/nitro/fonts.md)).
 
@@ -277,7 +277,7 @@ où chaque réglage est expliqué en français.
 
 ```toml
 [boost]
-kick_kmh = 40.0            # un coup de pied plus fort
+kick_kmh = 60.0            # un coup de pied plus fort
 charge_seconds = 5.0       # une charge plus rapide
 
 [textures]
@@ -286,8 +286,8 @@ pack = "../NITRO/TEXTURES/mon-pack"
 [textures.generate]
 enabled = true             # fabriquer ce qui manque au pack
 
-[fonts]
-style = "vector"
+[impacts]
+intensity = 1.0            # moins d'étincelles
 
 [skies]
 mode = "dynamic"
@@ -322,12 +322,12 @@ engine = "vulkan"
 | `enabled` | `true` | |
 | `key`, `key_player2` | `"Space"`, `"Enter"` | noms de touches de `controls.toml` ; pas une touche utilisée en course, et deux touches différentes |
 | `pad_button` | `"B"` | `"A"`, `"X"`, `"LB"`…, ou `"none"` ; pas `"Back"` ni `"Start"` |
-| `damage_threshold` | `10` | 0 à 100 : % de dégâts à partir duquel la jauge se remplit |
+| `damage_threshold` | `0` | 0 à 100 : % de dégâts à partir duquel la jauge se remplit ; 0 : dès le départ |
 | `charge_without_damage` | `true` | remplir dès le départ dans une course sans dégâts |
 | `charge_seconds` | `8.0` | plus de 0, jusqu'à 600 : durée de charge pour une voiture de la vitesse de pointe ci-dessous |
 | `reference_kmh` | `300.0` | plus de 0, jusqu'à 2000 : une voiture plus lente charge plus vite, en proportion |
 | `boost_seconds` | `2.0` | plus de 0, jusqu'à 60 |
-| `kick_kmh` | `15.0` | 0 à 200 : vitesse ajoutée d'un coup |
+| `kick_kmh` | `35.0` | 0 à 200 : vitesse ajoutée d'un coup |
 | `thrust_kmh_per_s` | `25.0` | 0 à 200 : vitesse gagnée par seconde |
 | `torque_gain` | `0.5` | 0 à 4 : 0.5 donne +50 % de couple moteur |
 
@@ -351,7 +351,7 @@ engine = "vulkan"
 | Clé | Défaut | Valeurs |
 |---|---|---|
 | `[interface] pack` | aucun | dossier d'un pack d'interface |
-| `[fonts] style` | `"original"` | `"original"` ou `"vector"` |
+| `[fonts] style` | `"vector"` | `"original"` ou `"vector"` |
 | `[fonts] scale` | `4` | 2 à 8 : finesse de la police nette |
 
 ### `[skies]` : ciels et horizon
@@ -385,10 +385,10 @@ engine = "vulkan"
 | Clé | Défaut | Valeurs |
 |---|---|---|
 | `[impacts] enabled` | `true` | |
-| `[impacts] intensity` | `1.0` | 0 à 4 : quantité de particules |
-| `[impacts] style` | `"shards"` | `"shards"` (éclats), `"short"` (courtes) ou `"trails"` (traînées) |
+| `[impacts] intensity` | `4.0` | 0 à 4 : quantité de particules |
+| `[impacts] style` | `"trails"` | `"shards"` (éclats), `"short"` (courtes) ou `"trails"` (traînées) |
 | `[sounds] enabled` | `true` | |
-| `[sounds] nitro`, `impacts`, `bass` | `1.0` chacun | 0 (aucun) à 2 |
+| `[sounds] nitro`, `impacts`, `bass` | `1.0`, `1.0`, `2.0` | 0 (aucun) à 2 |
 
 ### `[music]` : vos musiques
 
@@ -414,6 +414,8 @@ L'ordre : la ligne du circuit, un fichier au nom du circuit, `default`, puis la 
 Certains ajouts sont actifs par défaut. Pour les couper :
 
 ```toml
+[fonts]
+style = "original"
 [boost]
 enabled = false
 [impacts]

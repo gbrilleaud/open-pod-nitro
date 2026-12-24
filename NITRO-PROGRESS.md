@@ -654,3 +654,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Real-ESRGAN n'y est pas : la licence des poids du modèle reste à confirmer.
      Divergence amont : `ci.yml` (ALSA, entrée `version`), `packaging/{ffmpeg.sh,Containerfile}`,
      `packaging/{windows,appimage}/build.sh`.
+  28. Nouvelles valeurs par défaut (24/12/2026, `feature/nitro-defaults`, demande de Guillaume), pour
+     la release après `1.3.0-nitro.1` : police nette (`[fonts] style = "vector"`), étincelles
+     `trails` à l'intensité 4, coup de pied de 35 km/h, graves à 2, jauge du nitro qui se remplit dès
+     le départ même sans dégât (`damage_threshold = 0`). Elles sont dans le code, donc actives sans
+     `nitro.toml` ; un fichier existant garde ses valeurs. Un test compare `nitro.toml.example` au
+     code. Une valeur hors bornes de `[impacts]` ou `[sounds]` reprend le défaut, plus 1.

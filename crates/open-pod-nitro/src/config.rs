@@ -6,14 +6,14 @@
 //! ```toml
 //! [boost]
 //! enabled = true
-//! damage_threshold = 10        # percent of the car's damage from which the gauge fills
+//! damage_threshold = 0         # percent of the car's damage from which the gauge fills (0: at once)
 //! charge_without_damage = true # races without damage: the gauge fills from the start
 //! charge_seconds = 8.0         # empty to full at reference_kmh …
 //! reference_kmh = 300.0        # … in proportion to the car's top speed
 //! boost_seconds = 2.0
 //! torque_gain = 0.5            # +50 % engine drive while boosting
 //! thrust_kmh_per_s = 25.0      # a push of its own, past the top speed too
-//! kick_kmh = 15.0              # speed added at once as it fires
+//! kick_kmh = 35.0              # speed added at once as it fires
 //! key = "Space"
 //! pad_button = "B"            # a gamepad's button too (Xbox names; "none": no button)
 //!
@@ -72,7 +72,7 @@
 //! enabled = true               # Nitro's own sounds: the nitro's rush, the hits' cracks
 //! nitro = 1.0                  # the nitro's rush, 0 (silent) to 2
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
-//! bass = 1.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
+//! bass = 2.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
 //!
 //! [music]                      # the player's own music, a file per track
 //! enabled = true
@@ -573,7 +573,8 @@ impl TextureSettings {
 pub struct BoostTuning {
     /// The nitro in races for one player or two on a split screen. Off, races are open-pod's.
     pub enabled: bool,
-    /// Damage, in percent of the car's, from which the gauge fills (0–100).
+    /// Damage, in percent of the car's, from which the gauge fills (0–100): 0, from the start,
+    /// intact or not.
     pub damage_threshold: u8,
     /// In a race without damage (easy, damage off), whether the gauge fills from the start.
     pub charge_without_damage: bool,
@@ -639,14 +640,14 @@ impl Default for BoostTuning {
     fn default() -> Self {
         Self {
             enabled: true,
-            damage_threshold: 10,
+            damage_threshold: 0,
             charge_without_damage: true,
             charge_seconds: 8.0,
             reference_kmh: 300.0,
             boost_seconds: 2.0,
             torque_gain: 0.5,
             thrust_kmh_per_s: 25.0,
-            kick_kmh: 15.0,
+            kick_kmh: 35.0,
             key: DEFAULT_KEY,
             key_player2: DEFAULT_KEY_PLAYER2,
             pad_button: Some(DEFAULT_PAD_BUTTON),
@@ -1003,14 +1004,28 @@ mod tests {
         );
     }
 
-    /// `[fonts]`: the original look by default, the vector font when asked; the file round
+    /// Guillaume's defaults (24 December 2026), and the commented file shipped with the releases,
+    /// which must give them.
+    #[test]
+    fn the_shipped_example_gives_the_defaults() {
+        let config = NitroConfig::default();
+        assert_eq!(config.boost.damage_threshold, 0);
+        assert_eq!(config.boost.kick_kmh, 35.0);
+        assert_eq!(config.impacts.style, crate::ImpactStyle::Trails);
+        assert_eq!(config.impacts.intensity, 4.0);
+        assert_eq!(config.sounds.bass, 2.0);
+        let example = include_str!("../../../docs/nitro/nitro.toml.example");
+        assert_eq!(NitroConfig::from_toml(example).unwrap(), config);
+    }
+
+    /// `[fonts]`: the vector font by default, the original look when asked; the file round
     /// trips and an unknown look is refused.
     #[test]
-    fn fonts_take_the_original_look_unless_asked() {
+    fn fonts_take_the_vector_look_unless_asked() {
         use crate::fonts::FontStyle;
-        assert_eq!(NitroConfig::default().fonts.style, FontStyle::Original);
-        let config = NitroConfig::from_toml("[fonts]\nstyle = \"vector\"\n").unwrap();
-        assert_eq!(config.fonts.style, FontStyle::Vector);
+        assert_eq!(NitroConfig::default().fonts.style, FontStyle::Vector);
+        let config = NitroConfig::from_toml("[fonts]\nstyle = \"original\"\n").unwrap();
+        assert_eq!(config.fonts.style, FontStyle::Original);
         assert_eq!(config.fonts.scale, 4);
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[fonts]\nstyle = \"comic\"\n").is_err());
@@ -1107,11 +1122,11 @@ mod tests {
     /// A section this build does not know, or a bad key in one, costs only that section.
     #[test]
     fn an_unknown_section_leaves_the_others_standing() {
-        let text = "[fonts]\nstyle = \"vector\"\n\n[future]\npack = \"x\"\n\n\
-                    [boost]\nkick_kmh = 35.0\nnot_a_key = 1\n";
+        let text = "[fonts]\nstyle = \"original\"\n\n[future]\npack = \"x\"\n\n\
+                    [boost]\nkick_kmh = 50.0\nnot_a_key = 1\n";
         assert!(NitroConfig::from_toml(text).is_err());
         let (config, notes) = NitroConfig::from_toml_lenient(text).unwrap();
-        assert_eq!(config.fonts.style, crate::FontStyle::Vector);
+        assert_eq!(config.fonts.style, crate::FontStyle::Original);
         assert_eq!(config.boost, BoostTuning::default());
         assert_eq!(notes.len(), 2);
         assert!(notes.iter().any(|n| n.starts_with("[future]")));

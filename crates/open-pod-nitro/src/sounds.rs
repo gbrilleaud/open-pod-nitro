@@ -44,7 +44,7 @@ impl Default for SoundSettings {
             enabled: true,
             nitro: 1.0,
             impacts: 1.0,
-            bass: 1.0,
+            bass: 2.0,
         }
     }
 }
@@ -54,14 +54,15 @@ impl SoundSettings {
     #[must_use]
     pub fn checked(mut self) -> (Self, Vec<String>) {
         let mut notes = Vec::new();
-        for (name, level) in [
-            ("nitro", &mut self.nitro),
-            ("impacts", &mut self.impacts),
-            ("bass", &mut self.bass),
+        let defaults = Self::default();
+        for (name, level, default) in [
+            ("nitro", &mut self.nitro, defaults.nitro),
+            ("impacts", &mut self.impacts, defaults.impacts),
+            ("bass", &mut self.bass, defaults.bass),
         ] {
             if !(level.is_finite() && (0.0..=2.0).contains(level)) {
-                notes.push(format!("sounds {name} {level} not in [0, 2]: 1"));
-                *level = 1.0;
+                notes.push(format!("sounds {name} {level} not in [0, 2]: {default}"));
+                *level = default;
             }
         }
         (self, notes)
@@ -772,11 +773,12 @@ mod tests {
         let (settings, notes) = SoundSettings {
             nitro: 9.0,
             impacts: f32::NAN,
+            bass: -1.0,
             ..SoundSettings::default()
         }
         .checked();
         assert_eq!(settings, SoundSettings::default());
-        assert_eq!(notes.len(), 2);
+        assert_eq!(notes.len(), 3);
     }
 
     /// Writes the sounds to `NITRO_SOUNDS_DIR` as WAV files, to listen to them without the game:

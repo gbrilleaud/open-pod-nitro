@@ -22,8 +22,8 @@
 #  [boost] : le nitro de rattrapage (course simple ou championnat, un ou deux joueurs)
 # --------------------------------------------------------------------------------------------
 #
-#  Fonctionnement : la jauge (à droite de l'indicateur de dégâts, F6) se remplit une fois que
-#  la voiture a assez de dégâts. Pleine (cyan clignotant), la touche du nitro la vide d'un
+#  Fonctionnement : la jauge (à droite de l'indicateur de dégâts, F6) se remplit dès le
+#  départ, ou à partir du % de dégâts choisi. Pleine (cyan clignotant), la touche du nitro la vide d'un
 #  coup : la voiture reçoit un coup de pied (kick_kmh), puis pendant boost_seconds une
 #  poussée (thrust_kmh_per_s) et un surplus de couple moteur (torque_gain). Pendant ce temps
 #  le moteur ne freine plus, si bien que la voiture peut dépasser sa vitesse de pointe.
@@ -34,8 +34,7 @@
 #  moteur n'y pousse presque plus. À basse vitesse, au-delà de l'adhérence des pneus, la
 #  poussée fait surtout patiner les roues ; le coup de pied, lui, passe toujours.
 #
-#  Pour essayer sans avoir à abîmer la voiture : charge_seconds très court (0.5), ou une
-#  course sans dégâts avec charge_without_damage = true.
+#  Pour essayer tout de suite : charge_seconds très court (0.5).
 
 [boost]
 enabled = true                # false : pas de nitro, courses d'origine
@@ -51,7 +50,8 @@ pad_button = "B"              # bouton de manette du nitro ; à deux, chacun sur
                               #   de cette manette (Options > Commandes) reste à la conduite.
 
 # Quand la jauge se remplit
-damage_threshold = 10         # % de dégâts à partir duquel la jauge se remplit (0 à 100)
+damage_threshold = 0          # % de dégâts à partir duquel la jauge se remplit (0 à 100) ;
+                              #   0 : dès le départ, même sans dégât ; 10 : l'ancien réglage
 charge_without_damage = true  # course sans dégâts : la jauge se remplit dès le départ
 charge_seconds = 8.0          # durée pour remplir la jauge… (plus de 0, jusqu'à 600)
 reference_kmh = 300.0         # …pour une voiture de cette vitesse de pointe ; une voiture plus
@@ -59,7 +59,7 @@ reference_kmh = 300.0         # …pour une voiture de cette vitesse de pointe ;
 
 # Ce que fait le nitro
 boost_seconds = 2.0           # durée de la poussée, en secondes (plus de 0, jusqu'à 60)
-kick_kmh = 15.0               # coup de pied : km/h ajoutés d'un coup au déclenchement (0 à 200)
+kick_kmh = 35.0               # coup de pied : km/h ajoutés d'un coup au déclenchement (0 à 200)
 thrust_kmh_per_s = 25.0       # poussée : km/h gagnés par seconde de nitro, en plus du moteur,
                               #   même au-delà de la vitesse de pointe (0 à 200)
 torque_gain = 0.5             # couple moteur en plus : 0.5 = +50 %, 1.0 = le double (0 à 4)
@@ -218,7 +218,7 @@ panorama_smooth = true                 # sinon, la bande du jeu à crête lissé
 #  peints dans les images des menus (« UN JOUEUR »…) ne changent pas : ce sont des images.
 
 [fonts]
-style = "original"            # "original" ou "vector"
+style = "vector"              # "vector" ou "original"
 scale = 4                     # finesse des textes vectoriels : 2 à 8 (4 suffit jusqu'à 1080p)
 
 
@@ -234,8 +234,8 @@ scale = 4                     # finesse des textes vectoriels : 2 à 8 (4 suffit
 
 [impacts]
 enabled = true                # false : pas d'étincelles ni de débris (comme open-pod)
-intensity = 1.0               # nombre de particules : 0 (aucune) à 4 ; 1 = réglage prévu
-style = "shards"              # "shards" : étincelles, éclats de métal rougeoyants qui
+intensity = 4.0               # nombre de particules : 0 (aucune) à 4 ; 1 = plus sobre
+style = "trails"              # "shards" : étincelles, éclats de métal rougeoyants qui
                               #   tombent et rebondissent, éclair sur les gros chocs
                               # "short" : étincelles courtes et vives, plus sobre
                               # "trails" : étincelles longues, en traînées
@@ -256,9 +256,9 @@ style = "shards"              # "shards" : étincelles, éclats de métal rougeo
 enabled = true                # false : les sons du jeu seulement
 nitro = 1.0                   # volume du nitro : 0 (muet) à 2 ; 1 = réglage prévu
 impacts = 1.0                 # volume des cracks et des frottements : 0 (muet) à 2
-bass = 1.0                    # grave des chocs (le boum du caisson de basses) : 0 (aucun,
+bass = 2.0                    # grave des chocs (le boum du caisson de basses) : 0 (aucun,
                               #   reste un petit coup sec) à 2 (deux fois plus, limité pour
-                              #   ne pas saturer) ; 1 = réglage prévu
+                              #   ne pas saturer) ; 1 = plus doux
 
 
 # --------------------------------------------------------------------------------------------

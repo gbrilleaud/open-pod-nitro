@@ -192,8 +192,12 @@ mod tests {
 
     use super::*;
 
+    /// The defaults with a threshold, for the tests of what it does.
     fn tuning() -> BoostTuning {
-        BoostTuning::default()
+        BoostTuning {
+            damage_threshold: 10,
+            ..BoostTuning::default()
+        }
     }
 
     /// m/s for a speed in km/h.
@@ -241,7 +245,18 @@ mod tests {
     }
 
     #[test]
-    fn an_intact_car_never_charges() {
+    fn by_default_an_intact_car_charges_from_the_start() {
+        let mut boost = CatchUpBoost::new(&BoostTuning::default(), ms(300.0), DamageMode::Local);
+        let intact = local();
+        for _ in 0..boost.ticks_to_full() {
+            assert!(boost.gauge(&intact).charging && !boost.gauge(&intact).ready);
+            boost.step(false, &intact);
+        }
+        assert!(boost.gauge(&intact).ready);
+    }
+
+    #[test]
+    fn below_the_threshold_an_intact_car_never_charges() {
         let mut boost = CatchUpBoost::new(&tuning(), ms(300.0), DamageMode::Local);
         let intact = local();
         for _ in 0..2 * boost.ticks_to_full() {

@@ -63,8 +63,8 @@ troubleshooting, viewers), see
 
 <img src="screenshots/nitro-boost.jpg" alt="The nitro firing, with flame and smoke at the exhaust" width="720">
 
-A gauge beside the damage display fills once your car has taken 10 % damage, or from the start in
-a race without damage. When it blinks cyan, fire it: a kick of 15 km/h, then two seconds of extra
+A gauge beside the damage display fills from the start, even with an intact car; a setting can ask
+for damage first. When it blinks cyan, fire it: a kick of 35 km/h, then two seconds of extra
 thrust and torque, with flame, smoke and a gas-bottle hiss. The car can go past its top speed.
 
 - Single races and championships, with a gauge for each split-screen player.
@@ -96,7 +96,7 @@ details, so some roads stay blurry, and paint may be read as relief.
 - **HD interface:** a pack can replace the images of the menus and the race HUD with versions four
   times finer, in the same places. You make it with `nitro-pack`; the game does not generate it
   yet ([guide](docs/nitro/interface-hd.md)).
-- **Vector font:** the texts of the menus and HUD can be drawn with the sharp Saira font, which is
+- **Vector font:** the texts of the menus and HUD are drawn with the sharp Saira font, which is
   included. Labels painted into the menu images are not affected
   ([details](docs/nitro/fonts.md)).
 
@@ -260,7 +260,7 @@ with every setting explained (comments in French).
 
 ```toml
 [boost]
-kick_kmh = 40.0            # a stronger kick
+kick_kmh = 60.0            # a stronger kick
 charge_seconds = 5.0       # a faster charge
 
 [textures]
@@ -269,8 +269,8 @@ pack = "../NITRO/TEXTURES/my-pack"
 [textures.generate]
 enabled = true             # make what the pack lacks
 
-[fonts]
-style = "vector"
+[impacts]
+intensity = 1.0            # fewer sparks
 
 [skies]
 mode = "dynamic"
@@ -305,12 +305,12 @@ engine = "vulkan"
 | `enabled` | `true` | |
 | `key`, `key_player2` | `"Space"`, `"Enter"` | key names as in `controls.toml`; not a key the race uses, and two different keys |
 | `pad_button` | `"B"` | `"A"`, `"X"`, `"LB"`…, or `"none"`; not `"Back"` or `"Start"` |
-| `damage_threshold` | `10` | 0 to 100: % of damage from which the gauge fills |
+| `damage_threshold` | `0` | 0 to 100: % of damage from which the gauge fills; 0: from the start |
 | `charge_without_damage` | `true` | fill from the start in a race without damage |
 | `charge_seconds` | `8.0` | above 0, to 600: time to fill, for a car with the top speed below |
 | `reference_kmh` | `300.0` | above 0, to 2000: slower cars charge faster, in proportion |
 | `boost_seconds` | `2.0` | above 0, to 60 |
-| `kick_kmh` | `15.0` | 0 to 200: speed added at once |
+| `kick_kmh` | `35.0` | 0 to 200: speed added at once |
 | `thrust_kmh_per_s` | `25.0` | 0 to 200: speed gained per second |
 | `torque_gain` | `0.5` | 0 to 4: 0.5 is +50 % engine torque |
 
@@ -334,7 +334,7 @@ engine = "vulkan"
 | Key | Default | Values |
 |---|---|---|
 | `[interface] pack` | none | folder of an interface pack |
-| `[fonts] style` | `"original"` | `"original"` or `"vector"` |
+| `[fonts] style` | `"vector"` | `"original"` or `"vector"` |
 | `[fonts] scale` | `4` | 2 to 8: sharpness of the vector font |
 
 ### `[skies]`: skies and horizon
@@ -368,10 +368,10 @@ engine = "vulkan"
 | Key | Default | Values |
 |---|---|---|
 | `[impacts] enabled` | `true` | |
-| `[impacts] intensity` | `1.0` | 0 to 4: amount of particles |
-| `[impacts] style` | `"shards"` | `"shards"`, `"short"` or `"trails"` |
+| `[impacts] intensity` | `4.0` | 0 to 4: amount of particles |
+| `[impacts] style` | `"trails"` | `"shards"`, `"short"` or `"trails"` |
 | `[sounds] enabled` | `true` | |
-| `[sounds] nitro`, `impacts`, `bass` | `1.0` each | 0 (none) to 2 |
+| `[sounds] nitro`, `impacts`, `bass` | `1.0`, `1.0`, `2.0` | 0 (none) to 2 |
 
 ### `[music]`: your music
 
@@ -397,6 +397,8 @@ The order is: the circuit's line, a file with the circuit's name, `default`, the
 Some additions are on by default. To turn them off:
 
 ```toml
+[fonts]
+style = "original"
 [boost]
 enabled = false
 [impacts]

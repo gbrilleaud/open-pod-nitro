@@ -134,11 +134,11 @@ En course simple et en championnat, à un joueur ou à deux en écran partagé
 nitro.
 
   - La jauge est à droite de l'indicateur de dégâts (F6).
-  - Elle se remplit une fois que la voiture a au moins 10 % de dégâts
-    (dans une course sans dégâts : dès le départ).
+  - Elle se remplit dès le départ, même sans dégât. Avec damage_threshold = 10,
+    il faut d'abord 10 % de dégâts.
   - Couleurs : grise = verrouillée, ambre = se remplit, cyan qui clignote =
     prête, blanche = nitro en cours.
-  - Jauge pleine : Espace (joueur 2 : Entrée), ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
+  - Jauge pleine : Espace (joueur 2 : Entrée), ou B à la manette. La voiture reçoit un coup de pied (+35 km/h d'un
     coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
     couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
     sortent de l'échappement, avec un « pfiiiuuuu » de bouteille de gaz
@@ -147,10 +147,10 @@ nitro.
 
 Tout se règle dans SAVES\nitro.toml, section [boost] : voir le chapitre 6.
 Pour un nitro très marqué, essayez par exemple :
-  kick_kmh = 40.0
+  kick_kmh = 60.0
   thrust_kmh_per_s = 60.0
   boost_seconds = 3.0
-Pour l'essayer sans abîmer la voiture : charge_seconds = 0.5.
+Pour l'essayer tout de suite : charge_seconds = 0.5.
 
 
 --------------------------------------------------------------------------------
@@ -376,13 +376,13 @@ Réglages dans SAVES\nitro.toml (relus à chaque course) :
 
   [impacts]
   enabled = true      false : pas d'étincelles ni de débris
-  intensity = 1.0     nombre de particules, de 0 (aucune) à 4
-  style = "shards"    "shards" : étincelles, éclats de métal rougeoyants qui
+  intensity = 4.0     nombre de particules, de 0 (aucune) à 4
+  style = "trails"    "shards" : étincelles, éclats de métal rougeoyants qui
                                  rebondissent, éclair sur les gros chocs
                       "short"  : étincelles courtes et vives, plus sobre
                       "trails" : étincelles longues, en traînées
 
-Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
+Trop chargé ? intensity = 1.0 calme le jeu sans changer le style.
 
 Bruitages : un choc sourd à chaque impact (un petit coup pour un contact
 léger, un boum profond qui fait travailler le caisson de basses pour un gros
@@ -395,7 +395,7 @@ des effets du menu. Réglages :
   enabled = true      false : les sons du jeu seulement
   nitro = 1.0         volume du nitro, de 0 (muet) à 2
   impacts = 1.0       volume des chocs et frottements, de 0 (muet) à 2
-  bass = 1.0          grave des chocs, de 0 (aucun) à 2 (plus de boum)
+  bass = 2.0          grave des chocs, de 0 (aucun) à 2 (plus de boum)
 
 
 --------------------------------------------------------------------------------

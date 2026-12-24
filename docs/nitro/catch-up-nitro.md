@@ -9,12 +9,13 @@ jouée** sur le poste de développement (blocage B1 de `NITRO-PROGRESS.md`).
   16/12/2026, à la demande de Guillaume) : sans écran partagé, hors réseau, hors
   contre-la-montre et hors essai de réglages. Partout ailleurs, la course est
   celle d'open-pod.
-- La jauge part **vide**. Elle se remplit, au pas de la simulation, une fois que les dégâts de
-  la voiture atteignent le seuil (10 % par défaut). Si les dégâts redescendent sous le seuil
+- La jauge part **vide**. Elle se remplit, au pas de la simulation, dès le départ :
+  le seuil de dégâts `damage_threshold` vaut 0 depuis le 24/12/2026, à la demande de Guillaume (10 %
+  avant). Avec un seuil plus haut, il faut l'atteindre ; si les dégâts redescendent dessous
   (zone de réparation, `GARAG`), la charge s'arrête mais reste acquise.
 - Durée de charge complète : 8 s pour une vitesse de pointe de 300 km/h, proportionnelle à la
   vitesse de pointe de la voiture avec son réglage de départ (6,4 s à 240 km/h, 9,6 s à 360).
-- Jauge pleine + touche nitro (**Espace** par défaut) : un coup de pied de +15 km/h d'un coup,
+- Jauge pleine + touche nitro (**Espace** par défaut) : un coup de pied de +35 km/h d'un coup (15 avant le 24/12/2026),
   puis pendant 2 s une poussée de 25 km/h par seconde qui ne passe pas par le moteur (elle
   continue au-delà de la vitesse de pointe) et +50 % de couple moteur en traction ; ensuite la
   jauge repart de zéro. Une pression avant que la jauge soit pleine ne fait rien. Pendant la
@@ -45,14 +46,14 @@ par défaut avec un avertissement dans le journal.
 ```toml
 [boost]
 enabled = true               # false : courses d'open-pod
-damage_threshold = 10        # % de dégâts à partir duquel la jauge se remplit (0–100)
+damage_threshold = 0         # % de dégâts à partir duquel la jauge se remplit (0–100 ; 0 : dès le départ)
 charge_without_damage = true # course sans dégâts : remplissage dès le départ
 charge_seconds = 8.0         # charge complète à reference_kmh…
 reference_kmh = 300.0        # …proportionnelle à la vitesse de pointe de la voiture
 boost_seconds = 2.0          # durée de la poussée
 torque_gain = 0.5            # +50 % de couple en traction (0–4)
 thrust_kmh_per_s = 25.0      # poussée hors moteur, km/h par seconde de nitro (0–200)
-kick_kmh = 15.0              # coup de pied au déclenchement, km/h (0–200)
+kick_kmh = 35.0              # coup de pied au déclenchement, km/h (0–200)
 key = "Space"                # nom de touche comme dans controls.toml (pas une touche réservée)
 pad_button = "B"             # bouton de manette, noms de controls.toml ; "none" : aucun
 ```
@@ -156,9 +157,9 @@ captures contiennent des images du jeu : non versionnées.
 
 ## Validation manuelle à faire
 
-1. `open-pod --race --track BELTANE --damage local --save-dir <dossier d'essai>` : la jauge grise
-   apparaît à droite de l'indicateur de dégâts, ne bouge pas avant le départ.
-2. Heurter un mur jusqu'à dépasser 10 % : la jauge passe à l'ambre et se remplit ; Espace avant
+1. `open-pod --race --track BELTANE --damage local --save-dir <dossier d'essai>` : la jauge
+   apparaît à droite de l'indicateur de dégâts et se remplit dès le départ, voiture intacte.
+2. Avec `damage_threshold = 10`, heurter un mur jusqu'à dépasser 10 % : la jauge passe à l'ambre et se remplit ; Espace avant
    le plein ne fait rien ; au plein, cyan clignotant ; Espace : blanc, accélération nette 2 s.
 3. F6 masque la jauge avec l'indicateur ; Ctrl+E (regarder un autre pilote) la masque.
 4. Écran partagé, réseau, contre-la-montre : pas de jauge, comportement open-pod. Championnat à

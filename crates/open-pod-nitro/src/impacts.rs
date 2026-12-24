@@ -49,11 +49,11 @@ const UP: [f32; 3] = [0.0, 0.0, 1.0];
 pub enum ImpactStyle {
     /// A: many short, bright sparks.
     Short,
-    /// B: fewer, longer sparks drawn as streaks.
-    Trails,
-    /// C, chosen by Guillaume on 16 December 2026 (and pushed further): sparks, glowing metal
-    /// shards that fall and bounce, and a flash on hard hits.
+    /// B: fewer, longer sparks drawn as streaks: the default since 24 December 2026.
     #[default]
+    Trails,
+    /// C, the first default (16 December 2026): sparks, glowing metal shards that fall and
+    /// bounce, and a flash on hard hits.
     Shards,
 }
 
@@ -73,7 +73,7 @@ impl Default for ImpactSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            intensity: 1.0,
+            intensity: 4.0,
             style: ImpactStyle::default(),
         }
     }
@@ -85,8 +85,8 @@ impl ImpactSettings {
     pub fn checked(mut self) -> (Self, Vec<String>) {
         let mut notes = Vec::new();
         if !(self.intensity.is_finite() && (0.0..=4.0).contains(&self.intensity)) {
-            notes.push(format!("intensity {} not in [0, 4]: 1", self.intensity));
-            self.intensity = 1.0;
+            notes.push(format!("intensity {} not in [0, 4]", self.intensity));
+            self.intensity = Self::default().intensity;
         }
         (self, notes)
     }
@@ -627,7 +627,7 @@ mod tests {
                 .filter(|s| s.size > 2.0)
                 .count()
         };
-        assert_eq!(ImpactSettings::default().style, ImpactStyle::Shards);
+        assert_eq!(ImpactSettings::default().style, ImpactStyle::Trails);
         assert_eq!(flashes(ImpactStyle::Shards, 4.0), 0);
         assert_eq!(flashes(ImpactStyle::Shards, 20.0), 1);
         assert_eq!(flashes(ImpactStyle::Shards, 60.0), 3);
@@ -662,7 +662,7 @@ mod tests {
             ..ImpactSettings::default()
         }
         .checked();
-        assert_eq!(settings.intensity, 1.0);
+        assert_eq!(settings, ImpactSettings::default());
         assert_eq!(notes.len(), 1);
     }
 }
