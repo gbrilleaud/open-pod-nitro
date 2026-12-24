@@ -487,7 +487,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      pack et journaux hors dépôt (`pod-fork/nitro-work/cars-qwen/`), planches
      `pod-fork/nitro-captures/cars-qwen/`. Méthode et étude des reflets d'environnement (non
      faits) : `docs/nitro/ai-retexture.md`. Jeu non lancé ici.
-  18. essai wgpu (21/12/2026, `feature/nitro-wgpu-essai`, non fusionné) : `docs/nitro/wgpu-essai.md`.
+  18. essai wgpu (21/12/2026, `feature/nitro-wgpu-essai`, fusionné le 23/12 avec le point 19) : `docs/nitro/wgpu-essai.md`.
      3e exe `open-pod-wgpu` (`apps/wgpu-viewer`) : un circuit texturé (textures du jeu ou pack HD),
      ciel du pack ou ciel du jeu cuit, caméra libre, par wgpu 31 + winit 0.30, sans raylib.
      `FlyCamera` et `bvh` déplacés de `open-pod-render` vers `open-pod-mesh` (réexportés, raylib
@@ -501,8 +501,8 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Testé : fmt ; clippy `-D warnings` du workspace en GL 3.3 et en `nitro-gl43`, et de
      `wgpu-viewer` en wasm32 ; 1 065 tests sans données, avec Gold 1 047 + les 18 échecs de la
      baseline ; essai réel de l'exe (captures dans `pod-fork/nitro-captures/wgpu-essai/`).
-  19. version Vulkan (22/12/2026, `feature/nitro-vulkan`, sur `feature/nitro-wgpu-essai`, non
-     fusionnée, non poussée) : `docs/nitro/vulkan.md`. 3e exe `open-pod-vulkan`, le jeu complet
+  19. version Vulkan (22/12/2026, `feature/nitro-vulkan`, sur `feature/nitro-wgpu-essai`,
+     fusionnée le 23/12 par 6524502, poussée) : `docs/nitro/vulkan.md`. 3e exe `open-pod-vulkan`, le jeu complet
      sur wgpu 31, sans raylib. Choix : une crate qui a l'API de raylib
      (`crates/open-pod-raylib-wgpu`), avec laquelle les sources de `open-pod-render` et
      d'`apps/game` se compilent une 2e fois (`crates/open-pod-render-wgpu`, `apps/game-vulkan`,
@@ -519,10 +519,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Testé : fmt ; clippy `-D warnings` du workspace, en GL 3.3 et en `nitro-gl43` ; 1 227 tests
      sans données, avec Gold 1 209 + les 18 échecs de la baseline ; tests sur la carte (`-- --ignored`) ; les trois exe par `build-opengl.sh`.
      Non testé : Linux, macOS, AMD, Intel, manette, presse-papiers, réseau, fantômes en course.
-     Suite : essai de Guillaume, puis décision de fusion ; ensuite seulement, des effets propres
-     à Vulkan.
+     Suite : des effets propres à Vulkan.
   20. vue capot et Y de la manette (23/12/2026, `claude/nitro-vue-capot-849965` sur `develop`
-     6162d8f, demande de Guillaume, non fusionnée, non poussée). `CameraMode::Hood`, après la vue
+     6162d8f, demande de Guillaume, fusionnée le 23/12 par d05a29a, poussée). `CameraMode::Hood`, après la vue
      avant dans les deux cycles (seul : arrière haute, avant, capot, arrière basse ; écran partagé :
      basse, haute, avant, capot) ; les autres vues ne changent pas. La place se calcule au départ
      sur les modèles de chaque voiture (`crates/open-pod-physics/src/hood.rs`) : profil de la
@@ -561,7 +560,7 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      sous 120 Hz pour un choc fort, contre 20 à 25 % avant. **Mesuré, non écouté.** Nitro et
      frottement inchangés.
   23. musiques du joueur par circuit (23/12/2026, `claude/nitro-musiques-ca0092` sur `develop`
-     9c09238, demande de Guillaume, non fusionnée, non poussée). `[music]` et `[music.tracks]` dans
+     9c09238, demande de Guillaume, fusionnée le 23/12 par 361e83f, poussée). `[music]` et `[music.tracks]` dans
      `nitro.toml`, fichiers dans `NITRO/MUSIC` (à côté du programme, sinon à côté du dossier de
      sauvegarde) ; ordre : ligne du circuit, fichier au nom du circuit, `default`, musique du jeu.
      Choix du fichier : `crates/open-pod-nitro/src/music.rs` ; lecture : `apps/game/src/music.rs`
