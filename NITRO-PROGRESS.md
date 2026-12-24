@@ -641,3 +641,16 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Divergence amont : `split_screen_single_race_reaches_the_start` éteint SPLIT en quatre appuis.
      Testé avec les menus : 1 350 tests sans données ; avec les données de GOG 1 330 passent et
      20 échouent, les mêmes qu'avant ce lot.
+  27. README et releases automatiques (24/12/2026, `feature/nitro-readme` puis `feature/nitro-release`,
+     demandes de Guillaume). README propre à Nitro, en anglais et en français (`README.fr.md`) : tenir
+     les deux à jour ensemble. Un push sur `main` contrôle, construit et publie une release
+     (`.github/workflows/release.yml`), ce qui remplace la règle « release à la main seulement ».
+     Numéro : `<version d'Open-Pod>-nitro.<n>`, `n` suivant les tags
+     (`packaging/nitro/next-version.sh`) ; il est écrit dans `Cargo.toml` pendant la construction
+     seulement (`stamp-version.sh`), jamais commité. Les documents seuls ne publient rien. Lancé à la
+     main sur une autre branche, le workflow fait un essai sans publier.
+     Paquets Windows et Linux : les trois programmes ; macOS : `open-pod` seul (wgpu n'y a pas de
+     Vulkan). Le FFmpeg des paquets lit maintenant aussi OGG, Opus, FLAC et M4A, promis par `[music]`.
+     Real-ESRGAN n'y est pas : la licence des poids du modèle reste à confirmer.
+     Divergence amont : `ci.yml` (ALSA, entrée `version`), `packaging/{ffmpeg.sh,Containerfile}`,
+     `packaging/{windows,appimage}/build.sh`.

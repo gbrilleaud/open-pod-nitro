@@ -1,5 +1,4 @@
-# Checks every push and pull request, main's included (Open-Pod Nitro: releases are started by
-# hand, so a push to main no longer runs CI through the release workflow); the release runs it too.
+# Checks every push and pull request; on main, the release workflow runs it before building.
 #
 #   linux          fmt, clippy, tests (FFmpeg built from source, cached)
 #   windows-build  the tests cross-built with MinGW, as the release package is
@@ -11,8 +10,13 @@ name: CI
 
 on:
   push:
+    branches-ignore: [main]
   pull_request:
   workflow_call:
+    inputs:
+      version:   # Open-Pod Nitro: the release's, for the macOS package; none: Cargo.toml's
+        type: string
+        default: ''
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,13 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # raylib's GLFW (X11), its OpenGL check, gilrs (libudev), bindgen (libclang).
+      # raylib's GLFW (X11), its OpenGL check, gilrs (libudev), bindgen (libclang). Open-Pod Nitro:
+      # the Vulkan build's sound (ALSA).
       - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev \
-            libudev-dev libgl1-mesa-dev clang libclang-dev
+            libudev-dev libgl1-mesa-dev libasound2-dev clang libclang-dev
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -164,6 +169,12 @@ jobs:
 
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+      - name: Version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: packaging/nitro/stamp-version.sh "$VERSION"
 
       - name: Package
         run: OPEN_POD_PACKAGE_OUT=$PWD/$PACKAGE_OUT packaging/macos/build.sh

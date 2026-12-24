@@ -1,5 +1,7 @@
 # Open-Pod Nitro
 
+**English** · [Français](README.fr.md)
+
 Open-Pod Nitro is a community variant of **[Open-Pod](https://github.com/wberger/open-pod)**, the
 Rust re-implementation of [*POD*](https://en.wikipedia.org/wiki/POD_(video_game)) (Planet of
 Death, 1997). It keeps Open-Pod's game and adds a catch-up nitro, HD textures with relief, dynamic
@@ -48,6 +50,7 @@ untested.
 - [Configuration: nitro.toml](#configuration-nitrotoml)
 - [Building](#building)
 - [Documentation](#documentation)
+- [What a personal pack can do](#what-a-personal-pack-can-do)
 - [Licence and credits](#licence-and-credits)
 
 For everything that comes from Open-Pod (game modes, network play, basic options, cheats,
@@ -188,13 +191,27 @@ screen. Features of Platinum's modified executable (PodKit) are not carried over
 
 ## Installation
 
-Nitro has no binary release yet: [build it](#building) from source. Then:
+1. Make a folder for Nitro and copy the game's `DATA` folder into it. Never work in your original
+   installation.
+2. Download the package for your system from the
+   **[latest release](https://github.com/gbrilleaud/open-pod-nitro/releases/latest)** and put its
+   contents beside `DATA`:
 
-1. Make a folder for Nitro and copy the game's `DATA` folder into it. Never work in your original installation.
-2. Put the programs you built beside `DATA`, with FFmpeg's libraries (`*.dll` on Windows).
-3. Optionally add `Track02.mp3` from your copy of the game for the race music, and
-   `realesrgan-ncnn-vulkan` with its `models` in a `realesrgan` folder for HD textures.
-4. Start it with a save folder of its own:
+   | System | Package | Contents |
+   |---|---|---|
+   | Windows | `open-pod-nitro-windows-x86_64.zip` | the three programs, FFmpeg's DLLs |
+   | Linux | `open-pod-nitro-linux-x86_64.tar.gz` | the three programs; needs glibc 2.35 or newer |
+   | Linux | `open-pod-nitro-x86_64.AppImage` | the same in one file |
+   | macOS | `open-pod-nitro-macos-arm64.zip` | `open-pod.app`, OpenGL 3.3 only; Apple Silicon |
+
+   Releases are built automatically and tested by GitHub's machines, not by hand. You can also
+   [build Nitro yourself](#building).
+3. Optionally add `Track02.mp3` from your copy of the game for the race music.
+4. Optionally, for HD textures made by the game, unpack `realesrgan-ncnn-vulkan` from
+   [Real-ESRGAN's release](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0), with its
+   `models`, into a `realesrgan` folder beside the program. With the AppImage or the macOS app, give its path in
+   `nitro.toml` instead (`tool`).
+5. Start the game with a save folder of its own:
 
 ```sh
 open-pod --data DATA --save-dir SAVES
@@ -399,7 +416,8 @@ panorama_smooth = false
 ## Building
 
 The requirements are [Open-Pod's](https://github.com/wberger/open-pod#building): Rust 1.92 or
-newer, CMake, a C compiler, libclang and the FFmpeg 9 development libraries. On Windows, point
+newer, CMake, a C compiler, libclang and the FFmpeg 9 development libraries; on Linux, also
+ALSA's (`libasound2-dev`). On Windows, point
 `LIBCLANG_PATH` at LLVM's `bin` and `FFMPEG_DIR` at a shared FFmpeg build with its headers.
 
 ```sh
@@ -417,14 +435,29 @@ layer in `crates/open-pod-raylib-wgpu`. The rest follows
 [Open-Pod's layout](https://github.com/wberger/open-pod#layout), to keep merging its new versions
 easy. Work branches start from `develop`.
 
+A push to `main` runs the checks, builds the packages and publishes a release, numbered after
+Open-Pod's version: `1.3.0-nitro.1`, `1.3.0-nitro.2`… Changes to documents alone release nothing.
+
 ## Documentation
 
-These documents are in French.
+These documents are in French, as is [this README's French version](README.fr.md).
 
 - [`packaging/nitro/readme.txt`](packaging/nitro/readme.txt): the player's manual
 - [`docs/nitro/`](docs/nitro/): one document per feature, with its limits
 - [`ROADMAP-NITRO.md`](ROADMAP-NITRO.md) and [`NITRO-PROGRESS.md`](NITRO-PROGRESS.md): plans and
   development log
+
+## What a personal pack can do
+
+Cars and skies redone on my own PC with Qwen-Image, scenery upscaled with Real-ESRGAN. **These
+textures are not distributed**: Nitro lets you load your own. See how to make
+[texture packs](docs/nitro/hd-texture-packs.md) and [sky packs](docs/nitro/skies.md).
+
+<img src="screenshots/nitro-pack-pompeii.jpg" alt="A cream and orange car on POMPEII, under a bright blue sky with white clouds">
+
+<img src="screenshots/nitro-pack-alderon.jpg" alt="A dark car with wide rear wheels on ALDERON's blue road, under a deep red sky">
+
+<img src="screenshots/nitro-pack-city.jpg" alt="Two cars throwing sparks as they touch on CITY, under a blazing orange sky">
 
 ## Licence and credits
 

@@ -7,6 +7,7 @@ FFMPEG_VERSION=9.1
 FFMPEG_URL=https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz
 
 # The films: Indeo 4 with MS ADPCM or PCM in AVI; the music: MP3 or WAV.
+# Open-Pod Nitro: the player's own music too ([music]): Ogg Vorbis, Opus, FLAC, M4A (AAC, ALAC).
 # Nothing autodetected (no GPL, no system libraries); no x86 asm (needs nasm, not speed).
 FFMPEG_CONFIGURE=(
     --enable-shared --disable-static
@@ -14,9 +15,10 @@ FFMPEG_CONFIGURE=(
     --disable-autodetect --disable-everything
     --disable-avdevice --disable-avfilter
     --enable-protocol=file
-    --enable-demuxer=avi,mp3,wav
-    --enable-parser=mpegaudio
+    --enable-demuxer=avi,mp3,wav,ogg,flac,mov
+    --enable-parser=mpegaudio,vorbis,opus,flac,aac
     --enable-decoder=indeo4,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_u8,mp3,mp3float
+    --enable-decoder=pcm_s24le,pcm_s32le,pcm_f32le,vorbis,opus,flac,aac,alac
 )
 
 # For linking into the program, which is position independent. Overrides the above.
