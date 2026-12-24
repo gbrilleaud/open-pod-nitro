@@ -19,7 +19,7 @@ Open-Pod Nitro $version, based on [Open-Pod $base](https://github.com/wberger/op
 |---|---|
 | Windows | \`open-pod-nitro-windows-x86_64.zip\` |
 | Linux | \`open-pod-nitro-x86_64.AppImage\` or \`open-pod-nitro-linux-x86_64.tar.gz\` |
-| macOS (Apple Silicon) | \`open-pod-nitro-macos-arm64.zip\` |
+| macOS (Apple Silicon) | \`open-pod-nitro-macos-arm64.zip\`, added later, once its checks pass |
 
 \`ffmpeg-*.tar.xz\` is the source of the FFmpeg libraries, as their licence asks; you do not need it to play.
 END

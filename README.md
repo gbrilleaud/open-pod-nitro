@@ -468,7 +468,8 @@ layer in `crates/open-pod-raylib-wgpu`. The rest follows
 easy. Work branches start from `develop`.
 
 A push to `main` runs the checks, builds the packages and publishes a release, numbered after
-Open-Pod's version: `1.3.0-nitro.1`, `1.3.0-nitro.2`… Changes to documents alone release nothing.
+Open-Pod's version: `1.3.0-nitro.1`, `1.3.0-nitro.2`… The macOS package is added afterwards, once
+its own checks pass. Changes to documents alone release nothing.
 
 ## Documentation
 

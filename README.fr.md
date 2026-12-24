@@ -486,8 +486,8 @@ couche Vulkan dans `crates/open-pod-raylib-wgpu`. Le reste suit
 nouvelles versions. Les branches de travail partent de `develop`.
 
 Un push sur `main` lance les contrôles, construit les paquets et publie une version, numérotée
-d'après celle d'Open-Pod : `1.3.0-nitro.1`, `1.3.0-nitro.2`… Un changement de documentation seul ne
-publie rien.
+d'après celle d'Open-Pod : `1.3.0-nitro.1`, `1.3.0-nitro.2`… Le paquet macOS s'ajoute ensuite, une
+fois ses propres contrôles passés. Un changement de documentation seul ne publie rien.
 
 ## Documentation
 
