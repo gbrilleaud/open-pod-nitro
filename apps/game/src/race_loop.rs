@@ -23,6 +23,7 @@ use raylib::prelude::*;
 use crate::Racer;
 use crate::cheats::{RaceCheats, Screenshots};
 use crate::cli::Cli;
+use crate::fps::FpsCounter;
 use crate::frame_stats::{FrameStats, Phase, Scene};
 use crate::headlights::Headlights;
 use crate::hud::GameHud;
@@ -50,6 +51,8 @@ pub(crate) struct Peripherals<'a> {
     pub(crate) speakers: &'a Speakers,
     pub(crate) pads: &'a mut Pads,
     pub(crate) cheats: RaceCheats,
+    /// Open-Pod Nitro: the frame counter, shown or hidden from race to race.
+    pub(crate) fps: FpsCounter,
 }
 
 /// What the race codes act on.
@@ -470,6 +473,7 @@ impl RaceLoop {
         if let (Some(loading), Some(menus)) = (loading, host.menus.as_deref_mut()) {
             menus.fill_loading(host.rl, host.thread, loading);
         }
+        host.peripherals.fps.start_race(host.data);
         let started = Instant::now();
         Ok(Self {
             session,
@@ -501,6 +505,7 @@ impl RaceLoop {
             let now = Instant::now();
             let frame_micros = (now - self.last).as_micros() as u64;
             self.last = now;
+            host.peripherals.fps.frame(frame_micros);
 
             let Some(driving) = self.handle_input(host, renderer, restart_held) else {
                 return Ok(Stop::Restart);
@@ -538,6 +543,7 @@ impl RaceLoop {
             // would see the Escape that resumed and pause once more.
             self.started += paused.elapsed();
             self.last = Instant::now();
+            host.peripherals.fps.interrupt();
             return Ok(None);
         }
         Ok(Some(Stop::End(left)))
@@ -556,7 +562,12 @@ impl RaceLoop {
         pads.poll();
         let nitro = (session.nitros.first()).and_then(crate::nitro::PlayerNitro::pad_button);
         let locals = session.locals();
-        let controls = input::poll(rl, pads, &self.bindings, locals.len(), nitro);
+        let fps = &mut host.peripherals.fps;
+        let buttons = input::NitroButtons {
+            nitro,
+            fps: fps.pad_button(),
+        };
+        let controls = input::poll(rl, pads, &self.bindings, locals.len(), buttons);
         let alone = self.net_race.is_none();
         for (view, (controls, human)) in controls.iter().zip(locals).enumerate() {
             if controls.next_camera {
@@ -572,6 +583,7 @@ impl RaceLoop {
         if self.shapes_key.is_some_and(|key| rl.is_key_pressed(key)) {
             renderer.set_shapes(!renderer.shapes());
         }
+        fps.poll(rl, pads, &self.bindings, nitro);
         for nitro in &mut session.nitros {
             nitro.poll(rl, pads, &self.bindings);
         }
@@ -681,6 +693,7 @@ impl RaceLoop {
                 let overlays = race_render::Overlays {
                     hud: &mut self.hud,
                     labels: host.peripherals.cheats.labels,
+                    fps: Some(&host.peripherals.fps),
                 };
                 let session = &self.session;
                 renderer.draw(

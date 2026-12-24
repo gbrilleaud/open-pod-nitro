@@ -17,6 +17,7 @@ mod demo_director;
 mod display;
 #[cfg(test)]
 mod fixtures;
+mod fps;
 mod frame_stats;
 mod ghosts;
 #[cfg(windows)]
@@ -367,6 +368,7 @@ fn main() -> Result<()> {
         speakers: &speakers,
         pads: &mut pads,
         cheats: RaceCheats::default(),
+        fps: fps::FpsCounter::default(),
     };
     let mut settings = menus::settings(&data, &cli, &speakers)?;
     if let DataDir::Chosen(path) = data_dir {

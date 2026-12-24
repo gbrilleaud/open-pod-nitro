@@ -151,6 +151,20 @@ The nitro (**B**) and the next camera (**Y** or **Back**) work on a pad without 
 fully bound for players 3 and 4. For players 1 and 2, bind the driving under *Options → Controls*,
 as in Open-Pod; a button you bind to driving stays with driving.
 
+### Frame counter
+
+**F11**, or a click of the right stick (**RS**), shows or hides the frames per second and the time a frame
+takes, at the bottom left beside the speed. It appears once per screen, split screen included, and stays
+as you left it from race to race until you close the game.
+
+**Back** (Select) already changes the camera. To use it for the counter instead, put this in `nitro.toml`;
+**Y** still changes the camera:
+
+```toml
+[fps]
+pad_button = "Back"
+```
+
 ### Hood view
 
 <img src="screenshots/nitro-hood.jpg" alt="The hood view on CITY, under a dynamic sky" width="720">
@@ -247,6 +261,7 @@ The driving keys are [Open-Pod's](https://github.com/wberger/open-pod#controls).
 |---|---|---|---|
 | Nitro | Space, pad B | Enter, pad B | pad B |
 | Next camera | F2, pad Y or Back | Insert, pad Y or Back | pad Y or Back |
+| Show or hide the frame counter | F11, pad RS | pad RS | pad RS |
 | Drive | bind a pad in the options | bind a pad in the options | RT / LT, left stick, RB / LB for gears |
 
 ## Configuration: nitro.toml
@@ -388,6 +403,16 @@ engine = "vulkan"
 | `[music.tracks]` | empty | `TRACK = "file.mp3"`, `{ file = "file.mp3", volume = 0.6 }` (0 to 4) or `"original"` |
 
 The order is: the circuit's line, a file with the circuit's name, `default`, then the game's own music.
+
+### `[fps]`: the frame counter
+
+| Key | Default | Values |
+|---|---|---|
+| `shown` | `false` | start with the counter on screen |
+| `key` | `"F11"` | the key that shows and hides it; not a driving key |
+| `pad_button` | `"RS"` | `"Back"` (Select), `"X"`, `"LS"`…, or `"none"`; not `"Start"` |
+
+A button bound to driving, or chosen for the nitro, keeps that use.
 
 ### `[render]`: the renderer
 

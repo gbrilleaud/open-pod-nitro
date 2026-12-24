@@ -196,6 +196,11 @@ pub(crate) fn shapes_view<S: AssetSource>(data: &GameData<S>) -> ShapesView {
     }
 }
 
+/// `nitro.toml`'s frame counter.
+pub(crate) fn fps_settings<S: AssetSource>(data: &GameData<S>) -> open_pod_nitro::FpsSettings {
+    load_config(data).0.fps
+}
+
 /// A track's placed lights for a race, as `nitro.toml`'s `[lighting]` wants them.
 #[derive(Debug, Default)]
 pub(crate) struct PlacedLights {

@@ -78,23 +78,32 @@ pub(crate) fn view_keys(rl: &RaylibHandle, language: Language) -> ViewKeys {
 pub(crate) struct Controls {
     /// The car's controls.
     pub(crate) driving: Driving,
-    /// Next camera: the player's key, a pad's Back or Y.
+    /// Next camera: the player's key, a pad's Back or Y (Open-Pod Nitro: without another use).
     pub(crate) next_camera: bool,
     /// Back on the track.
     pub(crate) respawn: bool,
 }
 
-/// Reads the first `humans` players' bound keys and pads, and the race's own keys. `nitro`: the
-/// pad button that fires the nitro in this race.
+/// Open-Pod Nitro: the pad buttons `nitro.toml` gives a use in this race.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NitroButtons {
+    /// Fires the nitro.
+    pub(crate) nitro: Option<PadButton>,
+    /// Shows and hides the frame counter.
+    pub(crate) fps: Option<PadButton>,
+}
+
+/// Reads the first `humans` players' bound keys and pads, and the race's own keys. `taken`: the
+/// pad buttons with a use of Nitro's.
 pub(crate) fn poll(
     rl: &RaylibHandle,
     pads: &Pads,
     bindings: &Bindings,
     humans: usize,
-    nitro: Option<PadButton>,
+    taken: NitroButtons,
 ) -> Vec<Controls> {
     let devices = Devices { rl, pads };
-    let cameras = camera_pads(|button| pads.pads_pressed(button), bindings, nitro);
+    let cameras = camera_pads(|button| pads.pads_pressed(button), bindings, taken);
     Player::ALL
         .into_iter()
         .zip(CAMERA_KEYS.into_iter().zip(RESPAWN_KEYS))
@@ -116,25 +125,32 @@ pub(crate) fn poll(
 }
 
 /// The pads that ask for the next camera this frame, from those a button went down on (`pressed`):
-/// Back, and Open-Pod Nitro's Y, unless it drives on that pad or fires the nitro.
+/// Back, and Open-Pod Nitro's Y, unless it drives on that pad, fires the nitro or switches the
+/// frame counter.
 fn camera_pads(
     pressed: impl Fn(PadButton) -> Vec<Pad>,
     bindings: &Bindings,
-    nitro: Option<PadButton>,
+    taken: NitroButtons,
 ) -> Vec<Pad> {
-    let mut pads = pressed(PadButton::Back);
-    if nitro != Some(PadButton::Y) {
-        let ys = pressed(PadButton::Y).into_iter();
-        pads.extend(ys.filter(|&pad| !pad_button_drives(pad, PadButton::Y, bindings)));
-    }
-    pads
+    [PadButton::Back, PadButton::Y]
+        .into_iter()
+        .filter(|&button| ![taken.nitro, taken.fps].contains(&Some(button)))
+        .flat_map(|button| {
+            (pressed(button).into_iter())
+                .filter(move |&pad| !pad_button_drives(pad, button, bindings))
+        })
+        .collect()
 }
 
 /// Open-Pod Nitro: whether a player bound a pad's button to a driving action.
 pub(crate) fn pad_button_drives(pad: Pad, button: PadButton, bindings: &Bindings) -> bool {
-    let source = Some(Source::PadButton { pad, button });
+    drives(Source::PadButton { pad, button }, bindings)
+}
+
+/// Open-Pod Nitro: whether a player bound a key or a pad's control to a driving action.
+pub(crate) fn drives(source: Source, bindings: &Bindings) -> bool {
     Player::ALL.into_iter().any(|player| {
-        (Action::ALL.into_iter()).any(|action| bindings.source(player, action) == source)
+        (Action::ALL.into_iter()).any(|action| bindings.source(player, action) == Some(source))
     })
 }
 
@@ -197,6 +213,17 @@ mod tests {
         bindings: &Bindings,
         nitro: Option<PadButton>,
     ) -> Vec<bool> {
+        changes_beside(player, frames, bindings, nitro, None)
+    }
+
+    /// [`changes`] with a button for the frame counter.
+    fn changes_beside(
+        player: Player,
+        frames: &[&[(Pad, PadButton)]],
+        bindings: &Bindings,
+        nitro: Option<PadButton>,
+        fps: Option<PadButton>,
+    ) -> Vec<bool> {
         (frames.iter())
             .map(|frame| {
                 let pressed = |wanted| {
@@ -204,7 +231,8 @@ mod tests {
                         .map(|&(pad, _)| pad)
                         .collect()
                 };
-                changes_camera(player, &camera_pads(pressed, bindings, nitro), bindings)
+                let taken = NitroButtons { nitro, fps };
+                changes_camera(player, &camera_pads(pressed, bindings, taken), bindings)
             })
             .collect()
     }
@@ -261,6 +289,18 @@ mod tests {
         let source = Source::PadButton { pad: PAD, button };
         bindings.bind(Player::One, Action::Brake, source);
         assert_eq!(changes(Player::One, &frames, &bindings, None), [false]);
+    }
+
+    /// Back or Y chosen for the frame counter leaves the camera to the other.
+    #[test]
+    fn a_button_of_the_frame_counter_leaves_the_camera() {
+        let bindings = Bindings::default();
+        let frames: [&[(Pad, PadButton)]; 2] = [&[(PAD, PadButton::Back)], &[(PAD, PadButton::Y)]];
+        let with = |fps| changes_beside(Player::One, &frames, &bindings, None, fps);
+        assert_eq!(with(Some(PadButton::RightStick)), [true, true]);
+        assert_eq!(with(Some(PadButton::Back)), [false, true]);
+        assert_eq!(with(Some(PadButton::Y)), [true, false]);
+        assert_eq!(with(None), [true, true]);
     }
 
     /// A key of a pair moves a step its way; both cancel.

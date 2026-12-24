@@ -11,7 +11,7 @@
 #  que cette version du jeu ne connaît pas, fait ignorer sa section seule (valeurs par défaut,
 #  avertissement dans le journal) ; les autres sections restent prises en compte.
 #
-#  [boost], [textures], [impacts], [sounds] et [music] sont relus au début de chaque course : pas besoin de relancer le jeu,
+#  [boost], [textures], [impacts], [sounds], [music] et [fps] (sauf shown) sont relus au début de chaque course : pas besoin de relancer le jeu,
 #  il suffit de revenir au menu et de repartir. Pour [fonts], relancer le jeu (les menus
 #  prennent leurs polices au démarrage).
 #
@@ -294,6 +294,24 @@ enabled = true                # false : la musique du jeu partout
 # BELTANE = "Été à Rio.mp3"
 # ZED = { file = "Fort.mp3", volume = 0.6 }   # volume propre au morceau : 0 (muet) à 4, 1 = tel quel
 # ARCADE = "original"         # la musique du jeu, même si `default` est réglé
+
+
+# --------------------------------------------------------------------------------------------
+#  [fps] : le compteur d'images par seconde
+# --------------------------------------------------------------------------------------------
+#
+#  En course, une touche ou un bouton de manette l'affiche et le masque : les images par
+#  seconde et la durée d'une image, en bas à gauche, une fois par écran. Le choix tient d'une
+#  course à l'autre, jusqu'à la fermeture du jeu.
+
+[fps]
+shown = false                 # true : affiché dès la première course
+key = "F11"                   # la touche (noms de controls.toml ; pas une touche de conduite)
+pad_button = "RS"             # le bouton, sur n'importe quelle manette : "RS" (clic du stick
+                              #   droit), les autres noms de [boost] pad_button, ou "none".
+                              #   "Back" (Select) change d'habitude de caméra : choisi ici, il
+                              #   ne le fait plus, et "Y" continue. Pas "Start" (pause). Un
+                              #   bouton lié à la conduite ou au nitro garde cet usage.
 
 
 # --------------------------------------------------------------------------------------------

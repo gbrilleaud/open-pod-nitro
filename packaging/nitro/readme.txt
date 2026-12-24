@@ -68,6 +68,7 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   NITRO à la manette     B               B (chacun la sienne)
 
   Échap / Start manette  pause
+  F11 / clic stick droit afficher ou masquer les images par seconde
   Retour arrière         remettre la voiture sur la piste
   F3 à F9                éléments du tableau de bord (compte-tours, cadran,
                          radar, dégâts + jauge nitro, classement, temps, carte)
@@ -97,7 +98,13 @@ rapports). B est réservé au nitro : si vous le liez à une commande de
 conduite, il reste à la conduite et ne déclenche plus le nitro. Y (ou Back)
 passe à la caméra suivante, Start met en pause. De même, Y lié à une commande
 de conduite, ou choisi pour le nitro (pad_button = "Y"), ne change plus de
-caméra ; Back le fait toujours.
+caméra ; Back le fait toujours, sauf si vous le donnez au compteur d'images.
+
+Compteur d'images par seconde : F11, ou un clic du stick droit (RS). Select
+(Back) change déjà de caméra ; pour qu'il commande le compteur, écrivez dans
+SAVES\nitro.toml une section [fps] avec la ligne pad_button = "Back" : Y
+continue alors de changer de caméra. Un bouton lié à la conduite ou au nitro
+garde cet usage.
 
 Régler les manettes à la main : fichier SAVES\controls.toml, une section par
 joueur. Fermez le jeu avant de le modifier (l'écran Commandes le réécrit).
@@ -516,6 +523,9 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
   [music]     musiques     : enabled, folder, default, [music.tracks]
                              (chapitre 4 quinquies)
+  [fps]       compteur     : shown (affiché au départ), key (F11),
+                             pad_button ("RS", clic du stick droit ;
+                             "Back" pour Select ; "none" pour aucun)
   [render]    moteur       : engine ("opengl" ou "vulkan"), opengl ("3.3" ou
                              "4.3"), hardware_rays, chapitre 6 bis
 

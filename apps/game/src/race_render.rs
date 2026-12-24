@@ -25,6 +25,7 @@ use open_pod_render::{
 use raylib::prelude::*;
 
 use crate::cheats::Labels;
+use crate::fps::FpsCounter;
 use crate::frame_stats::{FrameStats, Phase, Scene};
 use crate::headlights::Headlights;
 use crate::hud::{GameHud, Label};
@@ -640,7 +641,7 @@ impl RaceRenderer {
         overlays: Overlays<'_>,
         stats: &mut FrameStats,
     ) {
-        let Overlays { hud, labels } = overlays;
+        let Overlays { hud, labels, fps } = overlays;
         stats.mark(Scene::Race, Phase::Update);
         let screen = (rl.get_screen_width(), rl.get_screen_height());
         let layout = ScreenLayout::of(session.viewers.len(), self.split);
@@ -696,6 +697,10 @@ impl RaceRenderer {
             d.draw_rectangle(spare.x, spare.y, spare.width, spare.height, Color::BLACK);
         }
         hud.draw(&mut d, &viewports, session, &names);
+        // Open-Pod Nitro: the frame counter, once a screen.
+        if let (Some(fps), Some(&first)) = (fps, viewports.first()) {
+            fps.draw(&mut d, first, hud.first_seat());
+        }
         stats.mark(Scene::Race, Phase::Draw);
     }
 
@@ -911,6 +916,8 @@ fn camera_forward(camera: &Camera3D) -> glam::Vec3 {
 pub(crate) struct Overlays<'h> {
     pub(crate) hud: &'h mut GameHud,
     pub(crate) labels: Labels,
+    /// Open-Pod Nitro: the frame counter; none in a demo.
+    pub(crate) fps: Option<&'h FpsCounter>,
 }
 
 /// How a view's picture fills it.

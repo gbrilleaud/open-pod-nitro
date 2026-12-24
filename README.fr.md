@@ -166,6 +166,20 @@ Les manettes 3 et 4 sont entièrement réglées pour les joueurs 3 et 4. Pour le
 réglez la conduite dans *Options → Commandes*, comme dans Open-Pod ; un bouton lié à la conduite
 reste à la conduite.
 
+### Compteur d'images par seconde
+
+**F11**, ou un clic du stick droit (**RS**), affiche ou masque le nombre d'images par seconde et la durée
+d'une image, en bas à gauche, à côté de la vitesse. Il n'apparaît qu'une fois par écran, même partagé, et
+reste comme vous l'avez laissé d'une course à l'autre, jusqu'à la fermeture du jeu.
+
+**Back** (Select) change déjà de caméra. Pour le donner au compteur, mettez ceci dans `nitro.toml` ; **Y**
+continue de changer de caméra :
+
+```toml
+[fps]
+pad_button = "Back"
+```
+
 ### Vue capot
 
 <img src="screenshots/nitro-hood.jpg" alt="La vue capot sur CITY, sous un ciel dynamique" width="720">
@@ -265,6 +279,7 @@ ajoute :
 |---|---|---|---|
 | Nitro | Espace, manette B | Entrée, manette B | manette B |
 | Caméra suivante | F2, manette Y ou Back | Inser, manette Y ou Back | manette Y ou Back |
+| Afficher ou masquer le compteur d'images | F11, manette RS | manette RS | manette RS |
 | Conduite | à régler dans les options pour une manette | à régler dans les options pour une manette | RT / LT, stick gauche, RB / LB pour les rapports |
 
 ## Configuration : nitro.toml
@@ -406,6 +421,16 @@ engine = "vulkan"
 | `[music.tracks]` | vide | `PISTE = "fichier.mp3"`, `{ file = "fichier.mp3", volume = 0.6 }` (0 à 4) ou `"original"` |
 
 L'ordre : la ligne du circuit, un fichier au nom du circuit, `default`, puis la musique du jeu.
+
+### `[fps]` : le compteur d'images
+
+| Clé | Défaut | Valeurs |
+|---|---|---|
+| `shown` | `false` | commencer avec le compteur affiché |
+| `key` | `"F11"` | la touche qui l'affiche et le masque ; pas une touche de conduite |
+| `pad_button` | `"RS"` | `"Back"` (Select), `"X"`, `"LS"`…, ou `"none"` ; pas `"Start"` |
+
+Un bouton lié à la conduite, ou choisi pour le nitro, garde cet usage.
 
 ### `[render]` : le moteur
 

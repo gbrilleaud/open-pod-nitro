@@ -254,6 +254,7 @@ fn frames(
         let overlays = Overlays {
             hud: &mut *hud,
             labels: Labels::Off,
+            fps: None,
         };
         renderer.draw(rl, thread, session, seconds, overlays, &mut stats);
         stats.mark(Scene::Race, Phase::Present);

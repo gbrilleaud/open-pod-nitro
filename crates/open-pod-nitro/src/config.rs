@@ -86,6 +86,11 @@
 //! ZED = { file = "loud.mp3", volume = 0.6 }
 //! ARCADE = "original"          # the game's
 //!
+//! [fps]                        # the frame counter, in races
+//! shown = false                # races start with it
+//! key = "F11"                  # the key that shows and hides it
+//! pad_button = "RS"            # a gamepad's button too ("Back": Select; "none": no button)
+//!
 //! [render]                     # read once, as the game starts
 //! engine = "opengl"            # "vulkan": the wgpu build, open-pod-vulkan beside open-pod;
 //!                              # back to what `opengl` says without it
@@ -119,6 +124,12 @@ const DEFAULT_KEY: Key = Key::from_code(32);
 const DEFAULT_KEY_PLAYER2: Key = Key::from_code(257);
 /// The shapes view's key by default: F10, which neither the race nor the menus use.
 const DEFAULT_SHAPES_KEY: Key = Key::from_code(299);
+/// The frame counter's key by default: F11, which neither the race nor the menus use, and the
+/// next ones if another setting has it.
+const FPS_KEYS: [Key; 3] = [Key::from_code(300), DEFAULT_SHAPES_KEY, Key::from_code(301)];
+/// The frame counter's pad button by default: a click of the right stick, which nothing else
+/// uses. Back (Select) changes the camera.
+const DEFAULT_FPS_BUTTON: PadButton = PadButton::RightStick;
 /// The nitro's pad button by default: B, the right face button. No driving control is bound to
 /// a pad by default; B is the one the right thumb reaches without letting go of RT (the usual
 /// throttle), and the one least likely to be bound for driving: a player who mirrors the
@@ -170,6 +181,8 @@ pub struct NitroConfig {
     pub music: MusicSettings,
     /// A glow around the bright lights, the tunnels' first.
     pub bloom: BloomSettings,
+    /// The frame counter.
+    pub fps: FpsSettings,
     /// The engine, and the OpenGL, the game draws with.
     pub render: RenderSettings,
 }
@@ -757,6 +770,57 @@ impl BoostTuning {
     }
 }
 
+/// `[fps]`: the frame counter of the races.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FpsSettings {
+    /// Whether the game's first race starts with it; the player's choice then stands until the
+    /// game closes.
+    pub shown: bool,
+    /// The key that shows and hides it.
+    pub key: Key,
+    /// The pad button that does too, on any pad, by the names of `[boost]`'s: `Back` (Select)
+    /// as well, which then changes no camera. Not `Start`, the pause.
+    #[serde(with = "pad_button_name")]
+    pub pad_button: Option<PadButton>,
+}
+
+impl Default for FpsSettings {
+    fn default() -> Self {
+        Self {
+            shown: false,
+            key: FPS_KEYS[0],
+            pad_button: Some(DEFAULT_FPS_BUTTON),
+        }
+    }
+}
+
+impl FpsSettings {
+    /// The settings with a key of the race's or of `taken`, those of the other settings, and the
+    /// pause's button replaced, with a note for each.
+    #[must_use]
+    pub fn checked(mut self, taken: &[Key]) -> (Self, Vec<String>) {
+        let mut notes = Vec::new();
+        if self.key.is_reserved() || taken.contains(&self.key) {
+            let free = (FPS_KEYS.into_iter())
+                .find(|key| !taken.contains(key))
+                .unwrap_or(FPS_KEYS[0]);
+            notes.push(format!(
+                "[fps] key {} is a race key or another setting's: {free}",
+                self.key
+            ));
+            self.key = free;
+        }
+        if self.pad_button == Some(PadButton::Start) {
+            notes.push(format!(
+                "[fps] pad_button Start is the pause's: {DEFAULT_FPS_BUTTON:?}"
+            ));
+            self.pad_button = Some(DEFAULT_FPS_BUTTON);
+        }
+        (self, notes)
+    }
+}
+
 impl NitroConfig {
     /// `nitro.toml` in `save_dir`.
     #[must_use]
@@ -807,6 +871,9 @@ impl NitroConfig {
         notes.extend(music_notes);
         let (bloom, bloom_notes) = config.bloom.checked();
         notes.extend(bloom_notes);
+        let taken = [boost.key, boost.key_player2, lighting.shapes_key];
+        let (fps, fps_notes) = config.fps.checked(&taken);
+        notes.extend(fps_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -821,6 +888,7 @@ impl NitroConfig {
             sounds,
             music,
             bloom,
+            fps,
             render: config.render,
         }
     }
@@ -971,6 +1039,36 @@ mod tests {
             assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
             assert_eq!(config.boost.checked().1, Vec::<String>::new());
         }
+    }
+
+    /// `[fps]`: hidden, on F11 and the right stick's click; Back may be chosen, Start not.
+    #[test]
+    fn the_frame_counter_has_a_key_and_a_button() {
+        let read = |text: &str| NitroConfig::from_toml(text).unwrap().fps.checked(&[]);
+        let (fps, notes) = read("");
+        assert_eq!((fps.shown, fps.key.to_string()), (false, "F11".to_owned()));
+        assert_eq!(fps.pad_button, Some(PadButton::RightStick));
+        assert!(!fps.key.is_reserved() && notes.is_empty());
+
+        let (fps, notes) = read("[fps]\nshown = true\nkey = \"P\"\npad_button = \"Back\"\n");
+        assert!(fps.shown && notes.is_empty());
+        assert_eq!(fps.key, Key::from_code(80));
+        assert_eq!(fps.pad_button, Some(PadButton::Back));
+        assert_eq!(read("[fps]\npad_button = \"none\"\n").0.pad_button, None);
+
+        let (fps, notes) = read("[fps]\nkey = \"F2\"\npad_button = \"Start\"\n");
+        assert_eq!((fps, notes.len()), (FpsSettings::default(), 2));
+        assert!(NitroConfig::from_toml("[fps]\npad_button = \"Select\"\n").is_err());
+    }
+
+    /// A key another setting has is left to it.
+    #[test]
+    fn the_frame_counters_key_gives_way() {
+        let key = |code| Key::from_code(code);
+        let (fps, notes) = FpsSettings::default().checked(&[key(32), key(300)]);
+        assert_eq!((fps.key, notes.len()), (DEFAULT_SHAPES_KEY, 1));
+        let (fps, _) = FpsSettings::default().checked(&[key(300), DEFAULT_SHAPES_KEY]);
+        assert_eq!(fps.key, key(301));
     }
 
     #[test]
