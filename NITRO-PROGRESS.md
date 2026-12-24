@@ -660,3 +660,6 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      le départ même sans dégât (`damage_threshold = 0`). Elles sont dans le code, donc actives sans
      `nitro.toml` ; un fichier existant garde ses valeurs. Un test compare `nitro.toml.example` au
      code. Une valeur hors bornes de `[impacts]` ou `[sounds]` reprend le défaut, plus 1.
+     Premier build automatique (24/12/2026) : échoué, rien de publié. Sous Linux, un `file` de
+     `[music.tracks]` écrit dans une autre casse que le fichier n'était pas trouvé (corrigé dans
+     `music.rs`) ; et GitHub n'a pas fourni de machine macOS (à relancer, rien à corriger).

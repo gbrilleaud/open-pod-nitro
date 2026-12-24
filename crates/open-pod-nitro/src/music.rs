@@ -233,7 +233,8 @@ impl MusicSettings {
     }
 }
 
-/// The file named in `nitro.toml`. Its extension may be left out: Windows hides it.
+/// The file named in `nitro.toml`. Its extension may be left out: Windows hides it. A name in
+/// another case is found too, where the system tells them apart (Linux).
 fn find(folder: &Path, file: &Path, volume: f32) -> Result<Song, MissingSong> {
     let path = folder.join(file);
     let with = |extension: &str| {
@@ -242,13 +243,23 @@ fn find(folder: &Path, file: &Path, volume: f32) -> Result<Song, MissingSong> {
         name.push(extension);
         PathBuf::from(name)
     };
-    let found = std::iter::once(path.clone())
+    let names: Vec<PathBuf> = std::iter::once(path.clone())
         .chain(EXTENSIONS.into_iter().map(with))
-        .find(|path| path.is_file());
-    match found {
+        .collect();
+    let exact = names.iter().find(|path| path.is_file()).cloned();
+    match exact.or_else(|| names.iter().find_map(|path| in_any_case(path))) {
         Some(path) => Ok(Song { path, volume }),
         None => Err(MissingSong(path)),
     }
+}
+
+/// The file of this name in any case, in the path's folder; the first by name if several.
+fn in_any_case(path: &Path) -> Option<PathBuf> {
+    let lower = |path: &Path| Some(path.file_name()?.to_str()?.to_lowercase());
+    let name = lower(path)?;
+    files(path.parent()?)
+        .filter(|file| lower(file).as_ref() == Some(&name))
+        .min()
 }
 
 /// The folder's file named after the track, in any case.
@@ -320,6 +331,20 @@ mod tests {
         let nowhere = empty.0.join("nowhere");
         assert_eq!(settings.song(&nowhere, "BELTANE"), Ok(None));
         assert!(!settings.offers_any(&nowhere));
+    }
+
+    /// What Linux needs, tried on every system: the names as the folder has them.
+    #[test]
+    fn a_name_in_another_case_is_found() {
+        let folder = Folder::new("music-case", &["zed.MP3", "Été.Ogg"]);
+        let found = |name: &str| {
+            let path = in_any_case(&folder.0.join(name))?;
+            Some(path.file_name()?.to_str()?.to_owned())
+        };
+        assert_eq!(found("ZED.mp3").as_deref(), Some("zed.MP3"));
+        assert_eq!(found("été.ogg").as_deref(), Some("Été.Ogg"));
+        assert_eq!(found("zed"), None);
+        assert_eq!(found("nowhere/zed.mp3"), None);
     }
 
     /// The track's entry, then the file of its name, then the default.
