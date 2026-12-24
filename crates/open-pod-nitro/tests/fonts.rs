@@ -142,3 +142,100 @@ fn an_interface_pack_matches_glyph_pages_by_hash() {
     assert!(pages.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The cockpit's words (the speed's unit, the gear in five languages, both sizes) and the
+/// ranking's four round markers, over a pack's pages: all redrawn under the vector font, the
+/// markers only under the original look, nothing on pages that are not a pack's.
+#[test]
+fn the_cockpit_is_redrawn_over_an_interface_pack() {
+    use open_pod_formats::hud::Glyph;
+    use open_pod_mesh::RgbaImage;
+    use open_pod_nitro::cockpit::redraw;
+    use open_pod_nitro::fonts::Pages;
+    let Some([hud, menus]) = files() else {
+        return;
+    };
+    let marked = [90, 1, 200, 255];
+    let name = &hud.chapters[0].name;
+    let packed = [(name.clone(), 0), (name.clone(), 3)];
+    let base = || -> Pages {
+        (packed.iter())
+            .map(|key| (key.clone(), RgbaImage::filled(1024, 1024, marked)))
+            .collect()
+    };
+    let glyphs = |table: &[(&str, &[u8])]| -> Vec<Glyph> {
+        (table.iter())
+            .flat_map(|(font, characters)| {
+                let font = hud.font(font).expect("a picture font");
+                characters.iter().map(|character| {
+                    let mut glyphs = font.glyphs.iter();
+                    *glyphs.find(|g| g.character == *character).expect("a glyph")
+                })
+            })
+            .collect()
+    };
+    let words = glyphs(&[
+        ("typo024", &[0xA3, 0xA5, 0xA6, 0xA7, 0xAB, 0xAC, 0xB1]),
+        ("typo028", &[0xB5, 0xB6, 0xBE, 0xBC, 0xB9, 0xBB, 0xBD]),
+    ]);
+    let discs = glyphs(&[
+        ("typo020", b"`"),
+        ("typo021", b"`"),
+        ("typo022", b"`"),
+        ("typo023", b"`"),
+    ]);
+    let texels = |pages: &Pages, glyph: &Glyph| -> Vec<[u8; 4]> {
+        let page = &pages[&(name.clone(), glyph.page)];
+        let columns = glyph.left as usize * 4..(glyph.right as usize + 1) * 4;
+        (glyph.top as usize * 4..(glyph.bottom as usize + 1) * 4)
+            .flat_map(|y| columns.clone().map(move |x| page.get(x, y)))
+            .collect()
+    };
+
+    let mut vector = base();
+    redraw(&hud, FontStyle::Vector, &packed, &mut vector);
+    let mut original = base();
+    redraw(&hud, FontStyle::Original, &packed, &mut original);
+    let mut unpacked = base();
+    redraw(&hud, FontStyle::Vector, &[], &mut unpacked);
+    assert_eq!(unpacked, base());
+    let mut other = base();
+    redraw(&menus, FontStyle::Vector, &packed, &mut other);
+    assert_eq!(other, base());
+
+    for glyph in &words {
+        let drawn = texels(&vector, glyph);
+        assert!(!drawn.contains(&marked), "the pack's word is left");
+        let clear = drawn.iter().filter(|t| t[3] == 0).count();
+        let light = drawn.iter().filter(|t| t[3] == 255 && t[0] > 200).count();
+        assert!(clear > 0 && light > 100, "{clear} clear, {light} light");
+        assert!(texels(&original, glyph).iter().all(|t| *t == marked));
+    }
+    // Blue, orange, red and green, as the game has them.
+    let colours = [[0, 0, 255], [255, 115, 0], [255, 0, 0], [90, 148, 41]];
+    for (glyph, colour) in discs.iter().zip(colours) {
+        for pages in [&vector, &original] {
+            let drawn = texels(pages, glyph);
+            assert!(!drawn.contains(&marked), "the pack's marker is left");
+            assert_eq!(drawn[0][3], 0, "a corner is not clear");
+            let middle = drawn[drawn.len() / 2 + glyph.width() as usize * 2];
+            let near = (middle.iter().zip(colour)).all(|(a, b)| a.abs_diff(b) <= 8);
+            assert!(near, "{middle:?} for {colour:?}");
+        }
+    }
+    // Every texel outside those boxes is the pack's still.
+    let inside = |page: usize, x: usize, y: usize| {
+        words.iter().chain(&discs).any(|g| {
+            g.page == page
+                && (g.left..=g.right).contains(&(x as i32 / 4))
+                && (g.top..=g.bottom).contains(&(y as i32 / 4))
+        })
+    };
+    for ((_, page), picture) in &vector {
+        for y in 0..1024 {
+            for x in 0..1024 {
+                assert!(picture.get(x, y) == marked || inside(*page, x, y));
+            }
+        }
+    }
+}

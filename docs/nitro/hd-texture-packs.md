@@ -71,6 +71,10 @@ Le placement par page plutôt que par région nommée (`murco4.TGA`…) est volo
 régions ne couvrent pas toujours tout ce que les faces adressent, et une page entière laisse
 l'artiste gérer les bords de tuiles (débordement de couleur pour le filtrage bilinéaire).
 
+Pack d'interface seulement : un fichier facultatif `cockpit.toml` (`ready = true`), à côté de
+`pack.toml`, dit que ses mots et pastilles de cockpit sont déjà nets et que le jeu ne doit pas les
+redessiner. Voir `interface-hd.md`, « Mots et pastilles du cockpit ».
+
 ## L'outil `nitro-pack`
 
 Sans raylib, il compile partout. Les sorties proviennent de **la copie du jeu du joueur** :

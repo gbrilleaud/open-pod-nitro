@@ -351,6 +351,24 @@ Le réglage prend effet au prochain lancement du jeu (menus) ou à la prochaine
 course (tableau de bord). Avec [fonts] style = "vector", la police nette se
 dessine par-dessus les panneaux du pack.
 
+Mots et pastilles du tableau de bord : avec un pack, le jeu redessine
+lui-même ce que l'agrandissement rend baveux :
+  - l'unité de vitesse (« KMH », « MPH » en anglais) et le mot du rapport
+    (« Rapport », « Gear », « Gang », « Marcha », « Marcia »), dans la police
+    nette ; avec [fonts] style = "original", ils restent ceux du pack ;
+  - les quatre pastilles du classement (bleue, orange, rouge, verte), en
+    ronds nets aux couleurs du jeu, quel que soit le réglage de [fonts].
+
+  [interface]
+  redraw_cockpit = false
+
+  redraw_cockpit   true : le jeu les redessine ; false : ceux du pack.
+                   Sans cette ligne : true, sauf si le pack se dit prêt.
+
+Auteur d'un pack : rien à faire. Si vos mots et pastilles sont déjà nets,
+posez à côté de pack.toml un fichier cockpit.toml contenant : ready = true
+Le jeu n'y touchera pas, sauf si le joueur a écrit redraw_cockpit = true.
+
 Fabriquer un pack d'interface (code source, docs/nitro/interface-hd.md) :
 nitro-pack interface-export, Real-ESRGAN lot par lot, puis
 nitro-pack interface-assemble. Le jeu ne le fabrique pas encore tout seul.
@@ -495,7 +513,7 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [textures]  textures HD  : pack, relief, parallax, cavity, shine,
                              detail
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
-  [interface] interface HD : pack (chapitre 4 ter)
+  [interface] interface HD : pack, redraw_cockpit (chapitre 4 ter)
   [lighting]  lampes placées : enabled, intensity (0 à 4), cars, shadows,
                              built_in, game_lights, file, shapes,
                              shapes_key ; les lampes d'une piste
@@ -588,7 +606,8 @@ programme ; le refaire pour chacun.
 redessine les textes des menus et du tableau de bord avec une police
 vectorielle (Saira, licence libre OFL), aux mêmes places et couleurs.
 Les libellés peints dans les images des menus (« UN JOUEUR »...) ne changent
-pas : ce sont des images.
+pas : ce sont des images. Avec un pack d'interface, « KMH » et « Rapport »
+sont redessinés aussi (chapitre 4 ter).
 
 
 --------------------------------------------------------------------------------

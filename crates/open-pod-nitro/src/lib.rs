@@ -30,6 +30,7 @@
 
 pub mod bloom;
 pub mod boost;
+pub mod cockpit;
 pub mod config;
 pub mod dynamic_sky;
 pub mod fonts;

@@ -489,9 +489,20 @@ pub struct InterfaceSettings {
     /// the game's pictures.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pack: Option<PathBuf>,
+    /// Whether the cockpit's words and round markers are redrawn over the pack's
+    /// ([`crate::cockpit`]). None: unless the pack says that its own are ready.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redraw_cockpit: Option<bool>,
 }
 
 impl InterfaceSettings {
+    /// Whether to redraw the cockpit's words and markers over a pack that says its own are
+    /// `ready`: the player's word goes first.
+    #[must_use]
+    pub fn redraws_cockpit(&self, ready: bool) -> bool {
+        self.redraw_cockpit.unwrap_or(!ready)
+    }
+
     /// The pack's folder, a relative one taken from `save_dir`.
     #[must_use]
     pub fn pack_dir(&self, save_dir: &Path) -> Option<PathBuf> {
@@ -1191,6 +1202,21 @@ mod tests {
         assert_eq!(config.textures.pack_dir(save), None);
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[interface]\nscale = 4\n").is_err());
+    }
+
+    /// `[interface] redraw_cockpit`: without it, a pack that is ready is left as it is and any
+    /// other redrawn; with it, the player's choice whatever the pack.
+    #[test]
+    fn the_player_decides_before_the_pack_who_draws_the_cockpit() {
+        let unset = NitroConfig::default().interface;
+        assert!(unset.redraws_cockpit(false) && !unset.redraws_cockpit(true));
+        for wanted in [true, false] {
+            let text = format!("[interface]\nredraw_cockpit = {wanted}\n");
+            let config = NitroConfig::from_toml(&text).unwrap();
+            assert_eq!(config.interface.redraws_cockpit(false), wanted);
+            assert_eq!(config.interface.redraws_cockpit(true), wanted);
+            assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
+        }
     }
 
     /// `[skies]`: no pack by default; a relative pack from the save folder, apart from the

@@ -67,6 +67,50 @@ Sans `[interface]`, rien ne change. Le réglage vaut au prochain chargement des 
 ou de la course. Avec `[fonts] style = "vector"`, la police vectorielle redessine ses lettres
 par-dessus les pages du pack (les panneaux et cadrans restent ceux du pack).
 
+### Mots et pastilles du cockpit, redessinés par le jeu (24/12/2026)
+
+L'unité de vitesse, le mot du rapport et les pastilles du classement sont des images d'une dizaine
+de texels de haut : tout agrandisseur les rend baveuses. Avec un pack, le jeu les redessine au
+chargement de la course (`crates/open-pod-nitro/src/cockpit.rs`), **quel que soit le pack** : tout
+est lu sur les images d'origine, jamais sur celles du pack.
+
+| Dessin | Glyphes | Avec `style = "vector"` | Avec `style = "original"` |
+| --- | --- | --- | --- |
+| « KMH », « MPH » (anglais) | `typo024` 0xA3, 0xA5 ; à demi-taille `typo028` 0xB5, 0xB6 | police vectorielle | image du pack |
+| « Gear », « Rapport », « Gang », « Marcha », « Marcia » | `typo024` 0xA6, 0xA7, 0xAB, 0xAC, 0xB1 ; `typo028` 0xBE, 0xBC, 0xB9, 0xBB, 0xBD | police vectorielle | image du pack |
+| Pastilles bleue, orange, rouge, verte | `` ` `` de `typo020` à `typo023` | rond net | rond net |
+
+- **Cadre** : mots et pastilles sont des glyphes à part, transparents autour, posés sur les
+  panneaux. Leur case est vidée puis redessinée ; le cadre du pack n'est pas touché.
+- **Mots** : hauteur des lettres d'origine, réduite si le mot devient plus large qu'elles ; même
+  centre ; teintes claire et sombre les plus fréquentes de tous ces mots réunis (un petit mot seul
+  a trop peu de texels pour en donner une sûre).
+- **Pastilles** : centre et surface de celles d'origine, le même rayon pour les quatre ; dégradé
+  d'origine du centre vers le bord ; contour d'un texel du gris moyen de leur bord ; bord lissé.
+- **Non traité** : les marques du radar ne sont pas des pastilles mais de petites voitures
+  tournées selon leur cap. Elles restent celles du pack.
+- Sans pack, rien ne change.
+
+**Qui décide.** Dans `nitro.toml`, le joueur :
+
+```toml
+[interface]
+redraw_cockpit = false   # true : redessinés ; false : ceux du pack
+```
+
+À côté de `pack.toml`, l'auteur d'un pack dont les mots et pastilles sont déjà nets, dans un
+fichier facultatif `cockpit.toml` :
+
+```toml
+ready = true
+```
+
+Le réglage du joueur, s'il est écrit, l'emporte. Sinon le jeu redessine, sauf si le pack se dit
+prêt. Cette déclaration n'est pas une clé de `pack.toml` : `Manifest` refuse les clés inconnues
+(`deny_unknown_fields`), une version du jeu antérieure rejetterait donc le pack entier. Elle ignore
+en revanche un fichier de plus. `redraw_cockpit`, lui, est refusé par ces versions, comme tout
+nouveau réglage de `nitro.toml`.
+
 ### Transparence du HUD (pas de halo)
 
 Les pages du HUD sont transparentes autour des dessins (index 0, noir). Agrandies telles quelles,
@@ -299,7 +343,8 @@ Constats (vus sur captures, pas en mouvement) :
   `apps/game/src/menus.rs` : un argument.
 - `crates/open-pod-nitro` : `ui_pack.rs` (format, empreintes, saignement, alpha, écart),
   `texture_pack.rs` (`Manifest::pictures`, `Manifest::glyph_pages`, `TexturePack::root`,
-  erreur `PictureSize`, `Fnv`), `fonts.rs` (`font_pages_on`), `config.rs` (`[interface]`).
+  erreur `PictureSize`, `Fnv`), `fonts.rs` (`font_pages_on`), `cockpit.rs` (mots et pastilles),
+  `config.rs` (`[interface]`).
 - `apps/nitro-pack/src/interface.rs` : les deux sous-commandes.
 
 Purement visuel : rien ne touche la simulation, le réseau, les replays ni les fantômes.
@@ -310,7 +355,8 @@ Purement visuel : rien ne touche la simulation, le réseau, les replays ni les f
   lecture d'un pack d'images par empreinte (taille fausse = erreur), `[interface]` dans
   `nitro.toml`.
 - Avec données (`OPEN_POD_DATA_DIR`) : page du pack sous la police d'origine et sous la police
-  vectorielle (y compris page de 2048 ramenée à 1024), correspondance des pages par empreinte.
+  vectorielle (y compris page de 2048 ramenée à 1024), correspondance des pages par empreinte ;
+  mots (cinq langues, deux unités, deux tailles) et pastilles redessinés, rien d'autre de changé.
 
 ## Validation manuelle
 

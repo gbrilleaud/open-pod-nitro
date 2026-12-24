@@ -108,6 +108,8 @@ pub(crate) fn nitro_config<S: AssetSource>(data: &GameData<S>) -> NitroConfig {
 pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -> GlyphPages {
     let (config, dir) = load_config(data);
     let mut base = open_pod_nitro::fonts::Pages::new();
+    // The pack's pages whose words and round markers are to be redrawn.
+    let mut redrawn = Vec::new();
     if let Some(pack) = interface_pack(&config, dir.as_deref()) {
         let (pages, notes) = pack.hd_glyph_pages(file);
         for note in notes {
@@ -120,12 +122,20 @@ pub(crate) fn glyph_pages<S: AssetSource>(data: &GameData<S>, file: &FontFile) -
             keys.sort();
             log::info!("Nitro: interface pack glyph pages: {}", keys.join(", "));
         }
+        let (ready, note) = open_pod_nitro::cockpit::pack_ready(pack.root());
+        if let Some(note) = note {
+            log::warn!("Nitro: interface pack: {note}");
+        }
+        if config.interface.redraws_cockpit(ready) {
+            redrawn.extend(pages.keys().cloned());
+        }
         base = pages;
     }
-    let (pages, notes) = open_pod_nitro::font_pages_on(file, &config.fonts, base);
+    let (mut pages, notes) = open_pod_nitro::font_pages_on(file, &config.fonts, base);
     for note in notes {
         log::warn!("Nitro: fonts: {note}");
     }
+    open_pod_nitro::cockpit::redraw(file, config.fonts.style, &redrawn, &mut pages);
     if !pages.is_empty() {
         log::info!(
             "Nitro: fonts {:?}, {} pages replaced",

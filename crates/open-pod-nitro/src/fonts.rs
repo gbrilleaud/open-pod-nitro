@@ -140,9 +140,9 @@ fn original_pages(file: &FontFile) -> impl Iterator<Item = ((String, usize), Rgb
 }
 
 /// The lightness from which a texel belongs to a glyph's fill rather than its rim.
-const CORE_LUMA: u8 = 128;
+pub(crate) const CORE_LUMA: u8 = 128;
 
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
+pub(crate) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
@@ -256,19 +256,28 @@ fn resample(page: &RgbaImage, side: usize) -> RgbaImage {
 
 /// The opaque texels' bounds within a glyph's box, edges inclusive, in page texels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Ink {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
+pub(crate) struct Ink {
+    pub(crate) left: i32,
+    pub(crate) top: i32,
+    pub(crate) right: i32,
+    pub(crate) bottom: i32,
 }
 
 /// The ink of a glyph; none if it is all see-through.
 fn ink(page: &RgbaImage, glyph: &Glyph) -> Option<Ink> {
+    ink_of(page, glyph, |pixel| pixel[3] != 0)
+}
+
+/// The bounds of the texels of a glyph's box that `counts` takes; none without any.
+pub(crate) fn ink_of(
+    page: &RgbaImage,
+    glyph: &Glyph,
+    counts: impl Fn([u8; 4]) -> bool,
+) -> Option<Ink> {
     let mut bounds: Option<Ink> = None;
     for y in glyph.top.max(0)..=glyph.bottom.min(page.height() as i32 - 1) {
         for x in glyph.left.max(0)..=glyph.right.min(page.width() as i32 - 1) {
-            if page.get(x as usize, y as usize)[3] == 0 {
+            if !counts(page.get(x as usize, y as usize)) {
                 continue;
             }
             bounds = Some(match bounds {
@@ -325,17 +334,20 @@ fn median(mut values: Vec<f32>) -> Option<f32> {
 
 /// A font's colours: its letters' fill and their outline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Tones {
-    fill: [u8; 3],
-    edge: [u8; 3],
+pub(crate) struct Tones {
+    pub(crate) fill: [u8; 3],
+    pub(crate) edge: [u8; 3],
     /// Whether the edge is drawn apart: the game's glyphs mostly have a darker rim.
-    outlined: bool,
+    pub(crate) outlined: bool,
 }
 
 /// The most frequent light colour of `glyphs` and the most frequent dark one: a font's glyphs
 /// share them, and a small glyph (a quote) may have too few texels of either. Without dark
 /// texels, no outline.
-fn tones<'a>(page_of: impl Fn(&Glyph) -> Option<&'a RgbaImage>, glyphs: &[Glyph]) -> Tones {
+pub(crate) fn tones<'a>(
+    page_of: impl Fn(&Glyph) -> Option<&'a RgbaImage>,
+    glyphs: &[Glyph],
+) -> Tones {
     let mut light: HashMap<[u8; 3], u32> = HashMap::new();
     let mut dark: HashMap<[u8; 3], u32> = HashMap::new();
     for glyph in glyphs {
@@ -382,7 +394,7 @@ fn tones<'a>(page_of: impl Fn(&Glyph) -> Option<&'a RgbaImage>, glyphs: &[Glyph]
     }
 }
 
-fn luma([r, g, b]: [u8; 3]) -> u8 {
+pub(crate) fn luma([r, g, b]: [u8; 3]) -> u8 {
     ((u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000) as u8
 }
 
@@ -452,7 +464,6 @@ fn draw_vector_glyph(
     };
 
     // The glyph's box in output pixels; coverage drawn into it.
-    let (bx, by) = (glyph.left as usize * scale, glyph.top as usize * scale);
     let (bw, bh) = (
         glyph.width() as usize * scale,
         glyph.height() as usize * scale,
@@ -465,10 +476,27 @@ fn draw_vector_glyph(
             coverage[py as usize * bw + px as usize] = c.clamp(0.0, 1.0);
         }
     });
+    paint(page, scale, glyph, &coverage, tones);
+}
+
+/// A glyph's box of a page `scale` times as large, replaced by `coverage` filled and rimmed (a
+/// texel wide) in `tones`.
+pub(crate) fn paint(
+    page: &mut RgbaImage,
+    scale: usize,
+    glyph: &Glyph,
+    coverage: &[f32],
+    tones: Tones,
+) {
+    let (bx, by) = (glyph.left as usize * scale, glyph.top as usize * scale);
+    let (bw, bh) = (
+        glyph.width() as usize * scale,
+        glyph.height() as usize * scale,
+    );
     let rimmed = if tones.outlined {
-        dilate(&coverage, bw, bh, rim * k)
+        dilate(coverage, bw, bh, scale as f32)
     } else {
-        coverage.clone()
+        coverage.to_vec()
     };
     for y in 0..bh {
         let row = &mut page.row_mut(by + y)[bx..bx + bw];
