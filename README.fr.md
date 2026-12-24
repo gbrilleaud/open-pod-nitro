@@ -132,12 +132,15 @@ de bruit de tonnerre, et les éclairs n'éclairent pas la piste.
 *Un tunnel de BELTANE : à gauche, les lampes sans ombres ; à droite, avec des ombres par lancer de
 rayons.*
 
-- **Les lampes placées** éclairent la route, les murs et les voitures. Sept pistes de POD Gold ont
-  des lampes utilisables dans leurs propres données (BANK, BELTANE, GALLERIA, ROC, SEWER, WEST,
-  ZED), avec un effet parfois discret. Vous pouvez écrire un fichier de lampes pour n'importe quelle
-  piste.
+- **Les lampes placées** éclairent la route, les murs et les voitures. Nitro fournit un fichier de
+  lampes pour 52 pistes : une lumière là où les images de la piste montrent un tube, un néon ou un
+  gyrophare, à sa couleur. Vous pouvez en écrire un pour n'importe quelle piste ; le vôtre passe
+  d'abord.
 - **Les ombres des lampes** sont calculées par lancer de rayons. Il leur faut le programme OpenGL 4.3
   ou Vulkan.
+- **La vue « formes »** (**F10** en course) enlève toutes les textures : la piste et les voitures
+  deviennent blanches, éclairées par le ciel et les lampes seulement. En OpenGL 4.3 ou en Vulkan, des
+  ombres douces par lancer de rayons remplissent les creux.
 - **Le halo** entoure les lumières vives, par défaut seulement dans les tunnels et les vues très
   sombres.
 
@@ -373,7 +376,10 @@ engine = "vulkan"
 | `[lighting] intensity` | `1.0` | 0 à 4 |
 | `[lighting] cars` | `true` | éclairer aussi les voitures |
 | `[lighting] shadows` | `true` | OpenGL 4.3 ou Vulkan seulement |
-| `[lighting] game_lights` | `true` | prendre les lampes des données de la piste |
+| `[lighting] built_in` | `true` | prendre le fichier de lampes fourni avec Nitro, si la piste en a un |
+| `[lighting] game_lights` | `true` | sinon, prendre les lampes des données de la piste |
+| `[lighting] shapes` | `false` | commencer les courses en vue « formes » |
+| `[lighting] shapes_key` | `"F10"` | la touche de la vue « formes » |
 | `[lighting] file` | aucun | un fichier de lampes, ou un dossier de `<PISTE>.toml` |
 | `[bloom] enabled` | `true` | |
 | `[bloom] intensity` | `1.0` | 0 à 4 |

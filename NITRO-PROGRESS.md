@@ -663,3 +663,9 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Premier build automatique (24/12/2026) : échoué, rien de publié. Sous Linux, un `file` de
      `[music.tracks]` écrit dans une autre casse que le fichier n'était pas trouvé (corrigé dans
      `music.rs`) ; et GitHub n'a pas fourni de machine macOS (à relancer, rien à corriger).
+  29. Lampes peintes et vue « formes » (24/12/2026, `feature/nitro-lights-shapes`, demande de
+     Guillaume) : fichiers de lampes fournis pour 52 pistes (`[lighting] built_in`), et F10 en course
+     pour tout voir en blanc, sans textures (`shapes`, `shapes_key`). Détails, fabrication et façon de
+     corriger une piste : `docs/nitro/raytracing-study.md` §5.6. Vu sur captures en pilote automatique :
+     Beltane, Night, Megapol, Arcane. Non vus : les 48 autres pistes à lampes, l'écran partagé, l'appui
+     réel sur F10 (la vue a été lancée par `shapes = true`).

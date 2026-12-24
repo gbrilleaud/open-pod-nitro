@@ -1,0 +1,153 @@
+track = "POMPOEM"
+
+[[light]]
+kind = "point"
+position = [-722.3, 88.3, 1207.8]
+color = [1.0, 0.51, 0.0]
+intensity = 2.41
+radius = 27.2
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-879.1, 95.3, 1377.7]
+color = [1.0, 0.51, 0.0]
+intensity = 2.25
+radius = 25.8
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-862.3, 95.1, 1353.0]
+color = [1.0, 0.51, 0.0]
+intensity = 2.2
+radius = 25.3
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-831.5, 95.1, 1371.1]
+color = [1.0, 0.51, 0.0]
+intensity = 2.2
+radius = 25.3
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-847.6, 95.2, 1394.3]
+color = [1.0, 0.51, 0.0]
+intensity = 2.2
+radius = 25.3
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-843.7, 94.8, 1333.1]
+color = [1.0, 0.51, 0.0]
+intensity = 2.14
+radius = 24.8
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-863.4, 95.6, 1414.4]
+color = [1.0, 0.51, 0.0]
+intensity = 2.13
+radius = 24.7
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-814.6, 94.8, 1349.4]
+color = [1.0, 0.51, 0.0]
+intensity = 2.13
+radius = 24.7
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-731.9, 88.7, 1235.2]
+color = [1.0, 0.51, 0.0]
+intensity = 2.12
+radius = 24.6
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-892.8, 95.6, 1399.5]
+color = [1.0, 0.51, 0.0]
+intensity = 2.11
+radius = 24.5
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-824.9, 94.2, 1317.6]
+color = [1.0, 0.51, 0.0]
+intensity = 2.09
+radius = 24.4
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-797.0, 94.2, 1332.8]
+color = [1.0, 0.51, 0.0]
+intensity = 2.08
+radius = 24.3
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-806.4, 93.3, 1304.8]
+color = [1.0, 0.51, 0.0]
+intensity = 2.06
+radius = 24.1
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-742.8, 89.4, 1254.5]
+color = [1.0, 0.51, 0.0]
+intensity = 2.05
+radius = 24.0
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-788.5, 92.4, 1293.6]
+color = [1.0, 0.51, 0.0]
+intensity = 2.04
+radius = 23.9
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-756.2, 90.3, 1269.8]
+color = [1.0, 0.51, 0.0]
+intensity = 2.02
+radius = 23.8
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-771.6, 91.3, 1282.4]
+color = [1.0, 0.51, 0.0]
+intensity = 2.02
+radius = 23.8
+sector = 24
+
+[[light]]
+kind = "point"
+position = [-878.8, 96.0, 1431.7]
+color = [1.0, 0.51, 0.0]
+intensity = 1.22
+radius = 24.4
+sector = 25
+
+[[light]]
+kind = "point"
+position = [-903.6, 96.0, 1415.9]
+color = [1.0, 0.51, 0.0]
+intensity = 1.16
+radius = 23.5
+sector = 25

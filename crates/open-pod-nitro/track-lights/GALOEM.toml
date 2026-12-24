@@ -1,0 +1,9 @@
+track = "GALOEM"
+
+[[light]]
+kind = "point"
+position = [-476.2, 82.8, -119.7]
+color = [0.0, 0.06, 1.0]
+intensity = 1.04
+radius = 23.6
+sector = 28

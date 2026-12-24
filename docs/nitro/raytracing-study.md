@@ -608,6 +608,42 @@ vaut pour un exe ; le refaire pour `open-pod-gl43.exe`. La simulation est inchan
 Points d'intégration avec l'amont : deux lignes dans `main` (un appel, une fenêtre), un module
 Nitro, une section de `nitro.toml`.
 
+### 5.6 Lampes peintes et vue « formes » (24/12/2026, `feature/nitro-lights-shapes`)
+
+Demande de Guillaume : des fichiers de lampes pour les pistes, avec un effet qui se voie, et une vue
+sans textures comme dans la vidéo du path tracing de Quake 2 (août 2017, vers 5 min 11 s).
+
+**Fichiers de lampes fournis** (`crates/open-pod-nitro/track-lights/<PISTE>.toml`, 52 pistes sur 77,
+compilés dans le jeu comme les ciels dynamiques ; des nombres seulement). Ordre : `[lighting] file`,
+puis le pack, puis eux (`built_in`), puis les lampes du jeu (`game_lights`). Un fichier fourni contient
+aussi les lampes du jeu retenues au §5.4. Fabrication, en deux temps :
+
+1. `nitro-pack lights --all --find --out <dossier>` (`lamp_finder.rs`) cherche dans les pages de texture
+   les taches petites, compactes, très claires sur fond sombre, et place une lumière partout où une face
+   en montre le milieu : à 1,8 unité de la face, à moins de 22 unités des trajectoires, 14 unités au
+   moins entre deux lampes, d'autant moins forte que le secteur est déjà clair.
+2. L'outil prend aussi de la rouille, des bandes peintes, de la neige. Les 586 motifs trouvés ont été
+   regardés un par un (18 au plus par piste, les plus fréquents) ; les 279 images gardées sont dans
+   `track-lights/pictures.txt`, et `--pictures track-lights/pictures.txt` ne place que celles-là. Pour
+   corriger une piste : retirer ou ajouter une ligne, relancer
+   `nitro-pack lights --all --find --pictures .../pictures.txt --out .../track-lights`.
+
+Les 25 autres pistes n'ont pas de motif retenu : rien ne change pour elles.
+
+**Vue « formes »** (`[lighting] shapes`, touche `shapes_key`, F10) : `shapes_glsl` dans `track.rs`. Piste,
+décors, voitures en un seul blanc, éclairés par un ciel uniforme et les lampes ; ni image du ciel, ni
+reflet de soleil, ni halo ; les textures à trous gardent leurs trous. En OpenGL 4.3 et en Vulkan, 12
+rayons courts par pixel dans le BVH de la piste mesurent la part de ciel visible. En OpenGL 3.3, la
+lumière peinte du jeu en tient lieu. Les voitures n'ont pas de rayons et n'en arrêtent pas ; fumée,
+étincelles et HUD ne changent pas.
+
+Mesuré sur Arcane en 4.3 (RTX de cette machine, occupée en même temps par ComfyUI, sans limite
+d'images) : 1 500 à 1 680 images/s avec les lampes du jeu, 290 à 1 190 avec celles fournies, 71 à 119
+dans la vue « formes » (un creux à 35).
+
+Points d'intégration avec l'amont : un bloc dans `TRACK_FS` et `MIRROR_FS`, `GpuTrack::set_shapes`,
+`GpuScene::set_shapes`, quatre conditions dans `race_render.rs`, la touche dans `race_loop.rs`.
+
 ## Sources externes
 
 - Documentation wgpu, extension ray tracing : <https://wgpu.rs/doc/wgpu/documentation/extensions/ray_tracing/index.html>

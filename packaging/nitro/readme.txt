@@ -490,12 +490,16 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
   [lighting]  lampes placées : enabled, intensity (0 à 4), cars, shadows,
-                             game_lights, file ; les lampes d'une piste
+                             built_in, game_lights, file, shapes,
+                             shapes_key ; les lampes d'une piste
                              viennent de file (un fichier, ou un dossier de
                              <PISTE>.toml), sinon du pack de [textures]
-                             (lights/<PISTE>.toml), sinon du fichier de
-                             piste du jeu (game_lights : 7 pistes de POD
+                             (lights/<PISTE>.toml), sinon de celui fourni
+                             avec Nitro (built_in : 52 pistes), sinon du
+                             jeu lui-même (game_lights : 7 pistes de POD
                              Gold en ont, dont Beltane, Zed et Galleria) ;
+                             F10 en course (shapes_key) enlève les
+                             textures : les formes et la lumière seules ;
                              shadows (ombres par lancer de rayons) ne marche
                              qu'en OpenGL 4.3 ou en Vulkan ([render],
                              chapitre 6 bis) ;

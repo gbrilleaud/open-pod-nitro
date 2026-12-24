@@ -40,6 +40,8 @@
 //! game_lights = true           # a track without a file: its own lights, from the game's file
 //! file = "my-lights.toml"      # another file, or a folder of `<TRACK>.toml`, relative to the
 //!                              # save folder [default: the pack's]
+//! shapes = false               # races start in the shapes view: all white, light only
+//! shapes_key = "F10"           # the key that switches it
 //!
 //! [bloom]                      # a glow around bright lights
 //! enabled = true               # off: the game's picture
@@ -115,6 +117,8 @@ pub const FILE_NAME: &str = "nitro.toml";
 const DEFAULT_KEY: Key = Key::from_code(32);
 /// Enter: player 2's nitro.
 const DEFAULT_KEY_PLAYER2: Key = Key::from_code(257);
+/// The shapes view's key by default: F10, which neither the race nor the menus use.
+const DEFAULT_SHAPES_KEY: Key = Key::from_code(299);
 /// The nitro's pad button by default: B, the right face button. No driving control is bound to
 /// a pad by default; B is the one the right thumb reaches without letting go of RT (the usual
 /// throttle), and the one least likely to be bound for driving: a player who mirrors the
@@ -316,13 +320,21 @@ pub struct LightingSettings {
     /// (`docs/nitro/raytracing-study.md` §5.2). Only in a build with the `nitro-gl43` feature
     /// (OpenGL 4.3); elsewhere it does nothing.
     pub shadows: bool,
-    /// Whether a track without a lights file takes its own lights, those the game lights its
+    /// Whether a track without a lights file takes the one Nitro comes with, if there is one:
+    /// its own lights and the lamps painted on its pictures.
+    pub built_in: bool,
+    /// Whether a track without any lights file takes its own lights, those the game lights its
     /// cars with.
     pub game_lights: bool,
     /// A lights file of the player's, or a folder of them named `<TRACK>.toml`, absolute or
     /// relative to the save folder, used over the pack's; a file holds the track it is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
+    /// Whether races start in the shapes view: everything in one white, without pictures, lit by
+    /// the sky and the lamps (`docs/nitro/raytracing-study.md` §5.6).
+    pub shapes: bool,
+    /// The key that switches the shapes view in a race.
+    pub shapes_key: Key,
 }
 
 impl Default for LightingSettings {
@@ -332,8 +344,11 @@ impl Default for LightingSettings {
             intensity: 1.0,
             cars: true,
             shadows: true,
+            built_in: true,
             game_lights: true,
             file: None,
+            shapes: false,
+            shapes_key: DEFAULT_SHAPES_KEY,
         }
     }
 }
@@ -355,6 +370,13 @@ impl LightingSettings {
                 self.intensity
             ));
             self.intensity = 1.0;
+        }
+        if self.shapes_key.is_reserved() {
+            notes.push(format!(
+                "shapes_key {} is a race key: {DEFAULT_SHAPES_KEY}",
+                self.shapes_key
+            ));
+            self.shapes_key = DEFAULT_SHAPES_KEY;
         }
         (self, notes)
     }
@@ -862,6 +884,14 @@ mod tests {
         assert_eq!(path, Some(Path::new("save").join("l.toml")));
         let (lighting, notes) = config.lighting.checked();
         assert_eq!((lighting.intensity, notes.len()), (1.0, 1));
+        // The shapes view: off, on F10; a race key falls back.
+        let read = |text| NitroConfig::from_toml(text).unwrap().lighting.checked();
+        let (lighting, _) = read("");
+        assert!(!lighting.shapes);
+        assert_eq!(lighting.shapes_key.to_string(), "F10");
+        let (lighting, notes) = read("[lighting]\nshapes = true\nshapes_key = \"F2\"\n");
+        assert!(lighting.shapes);
+        assert_eq!((lighting.shapes_key, notes.len()), (DEFAULT_SHAPES_KEY, 1));
     }
 
     #[test]

@@ -1,0 +1,651 @@
+track = "FOREST"
+
+[[light]]
+kind = "point"
+position = [847.4343, -68.8898, 207.32893]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [854.0912, -70.77289, 171.69937]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 7.610779
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 3.8"
+
+[[light]]
+kind = "point"
+position = [765.0121, -69.88971, 284.5714]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [800.557, -69.88971, 228.17899]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [785.1972, -69.88971, 256.2633]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [701.6242, -69.08975, 333.55774]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [731.73846, -70.28964, 319.45416]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [670.65173, -69.08975, 345.20093]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [636.99475, -68.889755, 352.70383]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [604.4058, -68.889755, 351.44098]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [541.38135, -68.889755, 339.14557]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [573.3695, -66.88994, 346.83813]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [486.24722, -67.88988, 302.97272]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [446.5629, -67.88988, 251.68346]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [465.7276, -67.88988, 279.30463]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [513.70886, -67.88988, 321.7574]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [415.48175, -68.8898, 122.655075]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [421.26602, -67.88989, 155.10641]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [427.1587, -67.88989, 222.24135]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [425.9184, -68.8898, 188.59285]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [409.35168, -67.88989, 90.35953]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [860.24774, -71.88957, -4.474121]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [861.0886, -71.28963, 62.651184]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [860.1356, -71.88957, 30.631287]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [855.3291, -71.38954, 97.02658]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [857.894, -69.889755, 136.33652]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [676.9, -60.3, 363.1]
+color = [1.0, 1.0, 0.34]
+intensity = 2.14
+radius = 23.8
+sector = 37
+
+[[light]]
+kind = "point"
+position = [710.6, -60.3, 350.2]
+color = [1.0, 1.0, 0.34]
+intensity = 2.14
+radius = 23.8
+sector = 37
+
+[[light]]
+kind = "point"
+position = [742.0, -60.3, 332.0]
+color = [1.0, 1.0, 0.34]
+intensity = 2.14
+radius = 23.8
+sector = 37
+
+[[light]]
+kind = "point"
+position = [534.1, -60.3, 357.8]
+color = [1.0, 1.0, 0.34]
+intensity = 1.97
+radius = 23.9
+sector = 38
+
+[[light]]
+kind = "point"
+position = [501.3, -60.3, 341.3]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.9
+sector = 39
+
+[[light]]
+kind = "point"
+position = [781.1, -60.3, 295.0]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 36
+
+[[light]]
+kind = "point"
+position = [569.1, -60.3, 368.0]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 38
+
+[[light]]
+kind = "point"
+position = [605.2, -60.3, 372.3]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 38
+
+[[light]]
+kind = "point"
+position = [641.5, -60.3, 370.5]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 38
+
+[[light]]
+kind = "point"
+position = [428.4, -60.3, 261.2]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 39
+
+[[light]]
+kind = "point"
+position = [447.8, -60.3, 292.1]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 39
+
+[[light]]
+kind = "point"
+position = [472.2, -60.3, 319.1]
+color = [1.0, 1.0, 0.34]
+intensity = 1.96
+radius = 23.8
+sector = 39
+
+[[light]]
+kind = "point"
+position = [818.2, -60.3, 233.4]
+color = [1.0, 1.0, 0.34]
+intensity = 1.95
+radius = 23.8
+sector = 36
+
+[[light]]
+kind = "point"
+position = [829.7, -60.3, 199.3]
+color = [1.0, 1.0, 0.34]
+intensity = 1.95
+radius = 23.7
+sector = 36
+
+[[light]]
+kind = "point"
+position = [802.0, -60.3, 265.4]
+color = [1.0, 1.0, 0.34]
+intensity = 1.95
+radius = 23.7
+sector = 36
+
+[[light]]
+kind = "point"
+position = [836.9, -60.3, 164.5]
+color = [1.0, 1.0, 0.34]
+intensity = 1.94
+radius = 23.6
+sector = 36
+
+[[light]]
+kind = "point"
+position = [414.8, -60.3, 227.7]
+color = [1.0, 1.0, 0.34]
+intensity = 1.94
+radius = 23.6
+sector = 64
+
+[[light]]
+kind = "point"
+position = [401.2, -60.3, 161.3]
+color = [1.0, 1.0, 0.34]
+intensity = 1.92
+radius = 23.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [406.9, -60.3, 194.2]
+color = [1.0, 1.0, 0.34]
+intensity = 1.92
+radius = 23.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [395.6, -60.3, 128.4]
+color = [1.0, 1.0, 0.34]
+intensity = 1.92
+radius = 23.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [389.9, -60.3, 95.5]
+color = [1.0, 1.0, 0.34]
+intensity = 1.92
+radius = 23.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [840.8, -60.3, 129.8]
+color = [1.0, 1.0, 0.34]
+intensity = 1.81
+radius = 23.7
+sector = 119
+
+[[light]]
+kind = "point"
+position = [841.6, -60.3, 94.8]
+color = [1.0, 1.0, 0.34]
+intensity = 1.8
+radius = 23.6
+sector = 119
+
+[[light]]
+kind = "point"
+position = [840.7, -60.3, -0.6]
+color = [1.0, 1.0, 0.34]
+intensity = 1.79
+radius = 23.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [841.2, -60.3, 65.8]
+color = [1.0, 1.0, 0.34]
+intensity = 1.79
+radius = 23.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [677.3, -70.7, 380.1]
+color = [1.0, 0.99, 0.25]
+intensity = 1.91
+radius = 21.9
+sector = 37
+
+[[light]]
+kind = "point"
+position = [713.8, -70.7, 366.9]
+color = [1.0, 0.99, 0.25]
+intensity = 1.91
+radius = 21.9
+sector = 37
+
+[[light]]
+kind = "point"
+position = [747.7, -70.7, 348.0]
+color = [1.0, 0.99, 0.25]
+intensity = 1.91
+radius = 21.9
+sector = 37
+
+[[light]]
+kind = "point"
+position = [840.7, -60.3, 32.5]
+color = [1.0, 1.0, 0.34]
+intensity = 1.78
+radius = 23.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [523.9, -70.7, 371.3]
+color = [1.0, 0.99, 0.25]
+intensity = 1.76
+radius = 22.0
+sector = 38
+
+[[light]]
+kind = "point"
+position = [431.9, -70.7, 298.4]
+color = [1.0, 0.99, 0.25]
+intensity = 1.76
+radius = 22.0
+sector = 39
+
+[[light]]
+kind = "point"
+position = [488.6, -70.7, 352.8]
+color = [1.0, 0.99, 0.25]
+intensity = 1.76
+radius = 22.0
+sector = 39
+
+[[light]]
+kind = "point"
+position = [832.3, -70.7, 243.0]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 36
+
+[[light]]
+kind = "point"
+position = [791.7, -70.7, 308.4]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 36
+
+[[light]]
+kind = "point"
+position = [561.5, -70.7, 383.2]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 38
+
+[[light]]
+kind = "point"
+position = [600.2, -70.7, 388.6]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 38
+
+[[light]]
+kind = "point"
+position = [639.2, -70.7, 387.4]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 38
+
+[[light]]
+kind = "point"
+position = [411.7, -70.7, 264.6]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 39
+
+[[light]]
+kind = "point"
+position = [457.8, -70.7, 328.1]
+color = [1.0, 0.99, 0.25]
+intensity = 1.75
+radius = 21.9
+sector = 39
+
+[[light]]
+kind = "point"
+position = [814.5, -70.7, 276.9]
+color = [1.0, 0.99, 0.25]
+intensity = 1.74
+radius = 21.8
+sector = 36
+
+[[light]]
+kind = "point"
+position = [397.8, -70.7, 228.7]
+color = [1.0, 0.99, 0.25]
+intensity = 1.72
+radius = 21.7
+sector = 64
+
+[[light]]
+kind = "point"
+position = [373.1, -70.7, 95.6]
+color = [1.0, 0.99, 0.25]
+intensity = 1.7
+radius = 21.5
+sector = 64
+
+[[light]]
+kind = "point"
+position = [384.3, -70.7, 161.4]
+color = [1.0, 0.99, 0.25]
+intensity = 1.7
+radius = 21.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [390.0, -70.7, 194.3]
+color = [1.0, 0.99, 0.25]
+intensity = 1.7
+radius = 21.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [378.7, -70.7, 128.5]
+color = [1.0, 0.99, 0.25]
+intensity = 1.7
+radius = 21.4
+sector = 64
+
+[[light]]
+kind = "point"
+position = [820.6, -70.6, 163.5]
+color = [1.0, 0.99, 0.25]
+intensity = 1.69
+radius = 21.4
+sector = 36
+
+[[light]]
+kind = "point"
+position = [813.9, -70.6, 196.3]
+color = [1.0, 0.99, 0.25]
+intensity = 1.69
+radius = 21.4
+sector = 36
+
+[[light]]
+kind = "point"
+position = [824.4, -70.6, -3.3]
+color = [1.0, 0.99, 0.25]
+intensity = 1.58
+radius = 21.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [824.4, -70.6, 30.0]
+color = [1.0, 0.99, 0.25]
+intensity = 1.58
+radius = 21.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [824.8, -70.6, 63.3]
+color = [1.0, 0.99, 0.25]
+intensity = 1.58
+radius = 21.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [825.4, -70.6, 96.7]
+color = [1.0, 0.99, 0.25]
+intensity = 1.58
+radius = 21.4
+sector = 119
+
+[[light]]
+kind = "point"
+position = [824.6, -70.6, 130.2]
+color = [1.0, 0.99, 0.25]
+intensity = 1.58
+radius = 21.4
+sector = 119

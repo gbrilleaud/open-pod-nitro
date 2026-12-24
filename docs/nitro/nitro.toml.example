@@ -137,7 +137,8 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
 #  avec un pack à relief, ses creux et bosses depuis la vraie position de la lampe. Pour
 #  chaque piste, le jeu prend le premier fichier de lampes qu'il trouve : celui nommé ici
 #  (ou, si c'est un dossier, son <PISTE>.toml), puis celui du pack de [textures]
-#  (lights/<PISTE>.toml, par exemple lights/BELTANE.toml). Sans fichier, il reprend les
+#  (lights/<PISTE>.toml, par exemple lights/BELTANE.toml), puis celui fourni avec Nitro
+#  (built_in : 52 pistes, les lampes peintes sur leurs images). Sans aucun fichier, il reprend les
 #  lampes que le fichier de piste du jeu contient (game_lights), sauf celles qui ne peuvent
 #  pas atteindre leur secteur (copiées d'une autre piste) ou trop faibles pour se voir :
 #  7 pistes de POD Gold en gardent (Beltane, Zed, Galleria, Roc, Sewer, Bank, West) ; les
@@ -152,12 +153,19 @@ cars = true                   # elles éclairent aussi les voitures
 shadows = true                # ombres des lampes par lancer de rayons (murs, piliers, toits) ;
                               #   seulement en OpenGL 4.3 ou en Vulkan ([render] plus bas) ;
                               #   sans effet en OpenGL 3.3
+built_in = true               # les lampes fournies avec Nitro ; false : seulement les vôtres,
+                              #   celles du pack et celles du jeu
 game_lights = true            # pistes sans fichier : leurs lampes d'origine, en teinte
                               #   chaude, plus fortes et plus étendues (les grandes sphères
                               #   adoucies) ; false : aucune
 # file = "mes-lampes.toml"    # un autre fichier, ou un dossier de fichiers <PISTE>.toml,
                               #   absolu ou relatif au dossier de sauvegarde ; un fichier dit
                               #   lui-même pour quelle piste il est
+shapes = false                # true : la course démarre en vue « formes » : tout en blanc, sans
+                              #   textures, éclairé par le ciel et les lampes seulement. En
+                              #   OpenGL 4.3 ou en Vulkan, avec des ombres douces par lancer
+                              #   de rayons
+shapes_key = "F10"            # touche qui la met et l'enlève en course (pas une touche de conduite)
 
 
 # --------------------------------------------------------------------------------------------

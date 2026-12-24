@@ -1,0 +1,37 @@
+track = "ROC"
+
+[[light]]
+kind = "point"
+position = [151.97433, 20.507813, -432.85654]
+color = [1.0, 0.8, 0.55]
+intensity = 0.82867265
+radius = 30.443115
+sector = 25
+note = "track light (sector 25), Sphere Linear, in the game: intensity 2.03, radius 30.4"
+
+[[light]]
+kind = "point"
+position = [175.55525, 20.507813, -396.12292]
+color = [1.0, 0.8, 0.55]
+intensity = 0.82867265
+radius = 30.443115
+sector = 26
+note = "track light (sector 26), Sphere Linear, in the game: intensity 2.03, radius 30.4"
+
+[[light]]
+kind = "point"
+position = [213.81622, 20.019531, -372.9638]
+color = [1.0, 0.8, 0.55]
+intensity = 0.82867265
+radius = 30.443115
+sector = 26
+note = "track light (sector 26), Sphere Linear, in the game: intensity 2.03, radius 30.4"
+
+[[light]]
+kind = "point"
+position = [284.63757, 28.320328, -345.72507]
+color = [1.0, 0.8, 0.55]
+intensity = 0.21984646
+radius = 45.664673
+sector = 27
+note = "track light (sector 27), Sphere Linear, in the game: intensity 1.19, radius 45.7"

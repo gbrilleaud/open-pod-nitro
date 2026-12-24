@@ -12,7 +12,8 @@
 //! - [`hd_generate`]: HD textures made by the game itself from the player's copy, into a cache
 //!   that is a texture pack.
 //! - [`impacts`]: sparks and debris where cars hit walls and each other; visual only.
-//! - [`lights`]: placed lights of a track, `lights/<TRACK>.toml` in a texture pack.
+//! - [`lamp_finder`]: the lamps painted on a track's pictures, to write such files from.
+//! - [`lights`]: placed lights of a track, `lights/<TRACK>.toml` in a texture pack, or built in.
 //! - [`music`]: the player's own music, a file per track.
 //! - [`particles`]: sprites that drift and fade, for the nitro's flame and smoke and the
 //!   crashes' sparks and debris; visual only.
@@ -34,6 +35,7 @@ pub mod fonts;
 pub mod gauge;
 pub mod hd_generate;
 pub mod impacts;
+pub mod lamp_finder;
 pub mod lights;
 pub mod music;
 pub mod particles;

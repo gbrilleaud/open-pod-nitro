@@ -180,6 +180,22 @@ pub(crate) fn hd_pictures<S: AssetSource>(data: &GameData<S>) -> Option<HdPictur
     }))
 }
 
+/// The shapes view (`[lighting] shapes`): whether races start with it, and its key.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ShapesView {
+    pub(crate) on: bool,
+    pub(crate) key: Option<KeyboardKey>,
+}
+
+/// `nitro.toml`'s shapes view.
+pub(crate) fn shapes_view<S: AssetSource>(data: &GameData<S>) -> ShapesView {
+    let settings = load_config(data).0.lighting;
+    ShapesView {
+        on: settings.shapes,
+        key: raylib::core::input::key_from_i32(i32::from(settings.shapes_key.code())),
+    }
+}
+
 /// A track's placed lights for a race, as `nitro.toml`'s `[lighting]` wants them.
 #[derive(Debug, Default)]
 pub(crate) struct PlacedLights {
@@ -193,7 +209,7 @@ pub(crate) struct PlacedLights {
 
 /// The placed lights of `track`, of file name `name` (`docs/nitro/raytracing-study.md`): the
 /// first lights file for it among `[lighting]`'s (a file, or a folder's `<TRACK>.toml`) and the
-/// race's packs' `lights/<TRACK>.toml`; else, with `[lighting] game_lights`, the track's own
+/// race's packs' `lights/<TRACK>.toml`, then Nitro's own (`built_in`); else, with `game_lights`, the track's own
 /// lights. None with `[lighting]` off, or without either: the track keeps the game's light. A
 /// file of another track, or an unreadable one (logged), is passed over.
 pub(crate) fn placed_lamps<S: AssetSource>(
@@ -238,6 +254,12 @@ pub(crate) fn placed_lamps<S: AssetSource>(
         });
     let (file, source) = match found {
         Some(found) => found,
+        None if let Some(file) = (settings.built_in)
+            .then(|| LightsFile::built_in(name))
+            .flatten() =>
+        {
+            (file, "Nitro's own file".to_owned())
+        }
         None if settings.game_lights => {
             let own = LightsFile::from_track(track, name);
             if !own.left_out.is_empty() {

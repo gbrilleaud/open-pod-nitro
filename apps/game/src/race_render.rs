@@ -110,6 +110,8 @@ pub(crate) struct RaceRenderer {
     animations: AnimationPlayer,
     /// Open-Pod Nitro: the track's placed lights (`[lighting]`, `lights/<TRACK>.toml`).
     placed: crate::nitro::PlacedLights,
+    /// Open-Pod Nitro: the shapes view, everything in one white (`[lighting] shapes`).
+    shapes: bool,
     /// Open-Pod Nitro: the glow of bright lights (`[bloom]`), and by view how far it has faded
     /// in for a tunnel.
     bloom: Option<GpuBloom>,
@@ -152,6 +154,9 @@ struct LightingContext<'a> {
     placed: &'a [PlacedLamp],
     scene: &'a TrackScene,
 }
+
+/// Open-Pod Nitro: the sky of the shapes view.
+const SHAPES_SKY: Color = Color::new(240, 240, 240, 255);
 
 /// Open-Pod Nitro: how near to a car the placed lights' light comes for it to take them.
 const CAR_REACH: f32 = 10.0;
@@ -445,6 +450,7 @@ impl RaceRenderer {
             animations: AnimationPlayer::new(track),
             clock_seconds: 0.0,
             placed: crate::nitro::PlacedLights::default(),
+            shapes: false,
             bloom: None,
             bloom_fade: Vec::new(),
         })
@@ -511,6 +517,25 @@ impl RaceRenderer {
             log::info!("Nitro: placed light shadows on (ray-traced)");
         }
         self.placed = placed;
+    }
+
+    /// Open-Pod Nitro: whether the shapes view is on.
+    pub(crate) fn shapes(&self) -> bool {
+        self.shapes
+    }
+
+    /// Open-Pod Nitro: switches the shapes view: the track and the cars in one white, lit by
+    /// the sky and the lamps, without the sky's picture, the flare or the bloom.
+    pub(crate) fn set_shapes(&mut self, on: bool) {
+        if on == self.shapes {
+            return;
+        }
+        self.shapes = on;
+        self.track.set_shapes(&self.scene, on);
+        for car in self.humans.iter_mut().chain(&mut self.rivals) {
+            car.scene.set_shapes(on);
+        }
+        log::info!("Nitro: shapes view {}", if on { "on" } else { "off" });
     }
 
     /// Lights the track's objects for a view looking along `forward`; Open-Pod Nitro: with the
@@ -642,7 +667,11 @@ impl RaceRenderer {
             _ => Vec::new(),
         };
 
-        let clear = open_pod_render::convert::color(self.scene.sky.clear);
+        let clear = if self.shapes {
+            SHAPES_SKY
+        } else {
+            open_pod_render::convert::color(self.scene.sky.clear)
+        };
         let mut d = rl.begin_drawing(thread);
         d.clear_background(clear);
         for (k, shot) in shots.iter().enumerate() {
@@ -659,7 +688,9 @@ impl RaceRenderer {
                 .clear_background(Color::BLACK);
             self.draw_view(&mut d, session, 0, shot, screen, seconds);
         }
-        self.draw_bloom(&mut d, thread, session, &viewports, dt);
+        if !self.shapes {
+            self.draw_bloom(&mut d, thread, session, &viewports, dt);
+        }
         // Open-Pod Nitro: three players leave a quarter empty.
         for spare in &viewports[shots.len()..] {
             d.draw_rectangle(spare.x, spare.y, spare.width, spare.height, Color::BLACK);
@@ -793,7 +824,9 @@ impl RaceRenderer {
                 far: ClipPlanes::raylib().far.max(f64::from(scene.draw_distance)),
             };
             (shot.viewport).project_squeezed(&shot.camera, aspect, screen.1, clip);
-            self.sky.draw(&mut d3, shot.eye, seconds);
+            if !self.shapes {
+                self.sky.draw(&mut d3, shot.eye, seconds);
+            }
             self.track.draw(
                 &mut d3,
                 |kind| kind != LayerKind::Mirror,
@@ -859,7 +892,7 @@ impl RaceRenderer {
             }
         }
         Viewport::restore(screen);
-        if let Some(flare) = &shot.flare {
+        if let Some(flare) = shot.flare.as_ref().filter(|_| !self.shapes) {
             let at = shot.viewport;
             let mut clipped = d.begin_scissor_mode(at.x, at.y, at.width, at.height);
             let mut d2 = clipped.begin_mode2D(at.camera_2d());

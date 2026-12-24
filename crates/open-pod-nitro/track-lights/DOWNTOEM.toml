@@ -1,0 +1,33 @@
+track = "DOWNTOEM"
+
+[[light]]
+kind = "point"
+position = [-548.2, 3.6, 286.6]
+color = [1.0, 0.03, 0.03]
+intensity = 1.41
+radius = 17.7
+sector = 94
+
+[[light]]
+kind = "point"
+position = [-573.9, 3.6, 298.4]
+color = [1.0, 0.03, 0.03]
+intensity = 1.41
+radius = 17.7
+sector = 94
+
+[[light]]
+kind = "point"
+position = [-562.0, 3.6, 268.2]
+color = [1.0, 0.03, 0.03]
+intensity = 1.41
+radius = 17.7
+sector = 94
+
+[[light]]
+kind = "point"
+position = [-588.5, 3.6, 278.7]
+color = [1.0, 0.03, 0.03]
+intensity = 1.41
+radius = 17.7
+sector = 94

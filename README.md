@@ -123,10 +123,12 @@ by *S.T.A.L.K.E.R.*: the sky turns red and pulses. Every value can be changed pe
 
 *A tunnel on BELTANE: lamps without shadows on the left, with ray-traced shadows on the right.*
 
-- **Placed lights** light the road, walls and cars. Seven POD Gold tracks have usable lamps in their
-  own data (BANK, BELTANE, GALLERIA, ROC, SEWER, WEST, ZED), though the effect is slight on some.
-  You can write lamp files for any track.
+- **Placed lights** light the road, walls and cars. Nitro comes with a lamp file for 52 tracks: a light
+  where the track's pictures show a tube, a neon or a beacon, in its colour. You can write lamp files
+  for any track, and yours come first.
 - **Lamp shadows** are ray-traced. They need the OpenGL 4.3 or Vulkan program.
+- **The shapes view** (**F10** in a race) takes every texture away: track and cars turn white, lit only by
+  the sky and the lamps. With OpenGL 4.3 or Vulkan, ray-traced soft shadows fill the corners.
 - **Glow** surrounds bright lights, by default only in tunnels and very dark views.
 
 ### Sparks and debris
@@ -356,7 +358,10 @@ engine = "vulkan"
 | `[lighting] intensity` | `1.0` | 0 to 4 |
 | `[lighting] cars` | `true` | light the cars too |
 | `[lighting] shadows` | `true` | OpenGL 4.3 or Vulkan only |
-| `[lighting] game_lights` | `true` | use the lamps in the track's own data |
+| `[lighting] built_in` | `true` | use Nitro's own lamp file for the track, if it has one |
+| `[lighting] game_lights` | `true` | otherwise, use the lamps in the track's own data |
+| `[lighting] shapes` | `false` | start races in the shapes view |
+| `[lighting] shapes_key` | `"F10"` | the key that switches the shapes view |
 | `[lighting] file` | none | a lamp file, or a folder of `<TRACK>.toml` |
 | `[bloom] enabled` | `true` | |
 | `[bloom] intensity` | `1.0` | 0 to 4 |

@@ -355,6 +355,7 @@ pub(crate) fn run_race(
     )?;
     let lamps = crate::nitro::placed_lamps(data, &hd, &track, &track_entry.id);
     renderer.set_placed_lamps(lamps);
+    renderer.set_shapes(crate::nitro::shapes_view(data).on);
     renderer.set_bloom(rl, thread, crate::nitro::bloom_look(data));
     let lineup = Lineup {
         track: &track,
@@ -430,6 +431,8 @@ struct RaceLoop {
     last: Instant,
     /// The last `--screenshot-every` frame's tick.
     last_series_tick: u32,
+    /// Open-Pod Nitro: the key of the shapes view.
+    shapes_key: Option<KeyboardKey>,
 }
 
 impl RaceLoop {
@@ -478,6 +481,7 @@ impl RaceLoop {
             started,
             last: started,
             last_series_tick: 0,
+            shapes_key: crate::nitro::shapes_view(host.data).key,
         })
     }
 
@@ -564,6 +568,10 @@ impl RaceLoop {
             }
         }
         self.hud.handle_keys(rl);
+        // Open-Pod Nitro: the shapes view.
+        if self.shapes_key.is_some_and(|key| rl.is_key_pressed(key)) {
+            renderer.set_shapes(!renderer.shapes());
+        }
         for nitro in &mut session.nitros {
             nitro.poll(rl, pads, &self.bindings);
         }

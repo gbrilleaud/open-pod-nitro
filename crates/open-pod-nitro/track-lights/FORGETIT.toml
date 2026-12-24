@@ -1,0 +1,521 @@
+track = "FORGETIT"
+
+[[light]]
+kind = "point"
+position = [-1220.6, -51.5, 31.7]
+color = [0.25, 1.0, 0.66]
+intensity = 2.94
+radius = 32.0
+sector = 40
+
+[[light]]
+kind = "point"
+position = [-1201.3, -43.8, 31.6]
+color = [0.25, 1.0, 0.66]
+intensity = 2.94
+radius = 32.0
+sector = 40
+
+[[light]]
+kind = "point"
+position = [-694.2, 122.5, -821.1]
+color = [1.0, 0.0, 0.0]
+intensity = 2.94
+radius = 32.0
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-711.9, 122.5, -915.5]
+color = [1.0, 0.0, 0.0]
+intensity = 2.94
+radius = 32.0
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-758.7, 122.3, -911.3]
+color = [1.0, 0.0, 0.0]
+intensity = 2.94
+radius = 32.0
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-518.6, -13.3, -16.9]
+color = [0.25, 1.0, 0.66]
+intensity = 2.85
+radius = 31.2
+sector = 15
+
+[[light]]
+kind = "point"
+position = [-1662.1, 141.5, -1174.2]
+color = [1.0, 0.0, 0.0]
+intensity = 2.85
+radius = 31.2
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1675.8, 114.9, -1265.6]
+color = [1.0, 0.0, 0.0]
+intensity = 2.85
+radius = 31.2
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1655.6, 204.8, -1044.9]
+color = [1.0, 0.0, 0.0]
+intensity = 2.84
+radius = 31.1
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1659.9, 170.3, -1133.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.84
+radius = 31.1
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1686.0, 106.0, -1312.3]
+color = [1.0, 0.0, 0.0]
+intensity = 2.84
+radius = 31.1
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1654.9, 221.6, -999.6]
+color = [1.0, 0.0, 0.0]
+intensity = 2.84
+radius = 31.1
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1670.1, 197.3, -1041.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.83
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1712.3, 97.6, -1403.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.83
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1698.2, 100.3, -1358.4]
+color = [1.0, 0.0, 0.0]
+intensity = 2.83
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1667.9, 126.7, -1219.6]
+color = [1.0, 0.0, 0.0]
+intensity = 2.83
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1669.6, 214.1, -996.8]
+color = [1.0, 0.0, 0.0]
+intensity = 2.83
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1674.3, 162.8, -1129.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 31.0
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1684.2, 129.2, -1267.2]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 30.9
+sector = 20
+
+[[light]]
+kind = "point"
+position = [-1657.2, 187.7, -1089.4]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 30.9
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1670.6, 155.2, -1178.3]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 30.9
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1656.3, 250.8, -908.9]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 30.9
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1655.2, 237.0, -954.3]
+color = [1.0, 0.0, 0.0]
+intensity = 2.82
+radius = 30.9
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1671.7, 180.2, -1085.8]
+color = [1.0, 0.0, 0.0]
+intensity = 2.81
+radius = 30.8
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1671.1, 243.3, -907.2]
+color = [1.0, 0.0, 0.0]
+intensity = 2.81
+radius = 30.8
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1670.0, 229.5, -952.0]
+color = [1.0, 0.0, 0.0]
+intensity = 2.81
+radius = 30.8
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1683.9, 131.2, -1218.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.8
+radius = 30.8
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1720.0, 112.3, -1401.5]
+color = [1.0, 0.0, 0.0]
+intensity = 2.8
+radius = 30.7
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-1706.1, 114.9, -1357.4]
+color = [1.0, 0.0, 0.0]
+intensity = 2.8
+radius = 30.7
+sector = 21
+
+[[light]]
+kind = "point"
+position = [-735.1, 121.9, -811.6]
+color = [1.0, 0.0, 0.0]
+intensity = 2.67
+radius = 29.6
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-913.7, 199.7, -890.3]
+color = [0.25, 1.0, 0.66]
+intensity = 2.5
+radius = 28.1
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-253.5, 27.4, -952.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.24
+radius = 25.8
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-250.1, 27.4, -931.5]
+color = [1.0, 0.0, 0.0]
+intensity = 2.24
+radius = 25.8
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-959.8, 294.6, -853.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-953.8, 290.6, -867.5]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-943.8, 286.6, -878.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-930.9, 282.6, -886.4]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-916.2, 278.6, -889.6]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-901.2, 274.6, -888.1]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-887.5, 270.6, -882.1]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-876.2, 266.6, -872.2]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-868.6, 262.6, -859.2]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-961.3, 218.6, -838.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-959.8, 214.6, -853.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-953.8, 210.6, -867.5]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-943.8, 206.6, -878.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-865.4, 258.6, -844.5]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-866.9, 254.6, -829.6]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-872.9, 250.6, -815.8]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-882.9, 246.6, -804.5]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-895.8, 242.6, -796.9]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-910.5, 238.6, -793.7]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-925.5, 234.6, -795.2]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-939.2, 230.6, -801.2]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-950.5, 226.6, -811.2]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-958.1, 222.6, -824.1]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-930.9, 202.6, -886.4]
+color = [0.25, 1.0, 0.66]
+intensity = 2.19
+radius = 25.4
+sector = 37
+
+[[light]]
+kind = "point"
+position = [-198.0, 28.1, -939.7]
+color = [1.0, 0.0, 0.0]
+intensity = 2.07
+radius = 24.3
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-201.4, 28.1, -960.9]
+color = [1.0, 0.0, 0.0]
+intensity = 2.07
+radius = 24.3
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-181.9, 30.0, -967.1]
+color = [1.0, 0.0, 0.0]
+intensity = 2.04
+radius = 24.0
+sector = 41
+
+[[light]]
+kind = "point"
+position = [-178.0, 29.5, -939.8]
+color = [1.0, 0.0, 0.0]
+intensity = 2.02
+radius = 23.8
+sector = 41
+
+[[light]]
+kind = "point"
+position = [351.1, 59.3, 521.0]
+color = [0.09, 1.0, 0.96]
+intensity = 1.95
+radius = 23.2
+sector = 4
+
+[[light]]
+kind = "point"
+position = [375.4, 63.2, 491.5]
+color = [0.09, 1.0, 0.96]
+intensity = 1.94
+radius = 23.1
+sector = 4
+
+[[light]]
+kind = "point"
+position = [345.5, 59.6, 479.0]
+color = [0.09, 1.0, 0.96]
+intensity = 1.93
+radius = 23.0
+sector = 4
+
+[[light]]
+kind = "point"
+position = [380.9, 62.7, 537.0]
+color = [0.09, 1.0, 0.96]
+intensity = 1.92
+radius = 22.9
+sector = 4
