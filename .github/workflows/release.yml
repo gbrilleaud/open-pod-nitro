@@ -1,68 +1,96 @@
-# Open-Pod Nitro: no release on push. Guillaume starts one by hand (Actions → Release → Run
-# workflow) on main, once a version is validated; any other branch fails at the first job.
-# Upstream's behaviour was: a push to main releases the workspace version: CI, then the Linux and Windows packages built
-# in their containers (packaging/container.sh), with the macOS zip CI's macOS job built
-# (packaging/macos/build.sh), tagged v<version>, with the version's section of CHANGELOG.md as
-# notes. A version already released, or without notes, fails: bump `version` in
-# Cargo.toml and write its notes before merging to main.
+# Open-Pod Nitro: a push to main builds and publishes a release, numbered by itself:
+# <Open-Pod's version>-nitro.<number>, tagged v1.3.0-nitro.1, v1.3.0-nitro.2, …
+# (packaging/nitro/next-version.sh). Nothing to edit before a push: the number follows the tags,
+# the notes list the commits since the last release.
+#
+#   version   the number, and whether to publish
+#   ci        every check, and the macOS package (packaging/macos/build.sh)
+#   package   the Linux and Windows packages, in their containers (packaging/container.sh)
+#   release   the tag and the release, only when all of the above passed
+#
+# A push that only changes documents releases nothing, nor does one whose last commit's message
+# has [skip ci]. By hand (Actions → Release → Run workflow): on main, a release; on any other
+# branch, a trial that builds the packages and publishes nothing.
+#
+# Upstream's releases take their number from Cargo.toml and their notes from CHANGELOG.md; both
+# stay Open-Pod's here.
 name: Release
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'screenshots/**'
+      - '.vscode/**'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# One at a time, so that two never take the same number; a waiting one gives way to a newer push.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   version:
     runs-on: ubuntu-24.04
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the tags
 
       - name: Version
         id: version
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::releases come from main only, not $GITHUB_REF"
-            exit 1
-          fi
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          tag=v$version
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-            echo "::error::$tag is released already: bump the version in Cargo.toml"
-            exit 1
-          fi
-          packaging/release-notes.sh "$version" >/dev/null
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          version=$(packaging/nitro/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Open-Pod Nitro $version" >> "$GITHUB_STEP_SUMMARY"
 
   ci:
     needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   package:
-    needs: ci
+    needs: version
     runs-on: ubuntu-24.04
     strategy:
       matrix:
         platform: [linux, windows]
     steps:
       - uses: actions/checkout@v4
+      - name: Version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: packaging/nitro/stamp-version.sh "$VERSION"
       - run: packaging/container.sh ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.platform }}
           path: |
-            target/container/${{ matrix.platform }}/open-pod-*
+            target/container/${{ matrix.platform }}/open-pod-*.AppImage
+            target/container/${{ matrix.platform }}/open-pod-*.tar.gz
+            target/container/${{ matrix.platform }}/open-pod-*.zip
             target/container/${{ matrix.platform }}/ffmpeg-*.tar.xz
-          retention-days: 1
+          if-no-files-found: error
+          retention-days: 7
 
   release:
-    needs: [version, package]
+    needs: [version, ci, package]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the notes: the commits since the last release
 
       - uses: actions/download-artifact@v4
         with:
@@ -73,9 +101,13 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          packaging/release-notes.sh "${TAG#v}" > notes.md
-          gh release create "$TAG" dist/* \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Open-Pod Nitro ${TAG#v}" --notes-file notes.md --generate-notes
+          for file in dist/open-pod-*; do
+            mv "$file" "dist/open-pod-nitro-${file#dist/open-pod-}"
+          done
+          ls -l dist
+          packaging/nitro/release-notes.sh "$VERSION" > notes.md
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Open-Pod Nitro $VERSION" --notes-file notes.md

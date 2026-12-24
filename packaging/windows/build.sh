@@ -4,6 +4,9 @@
 #
 #  open-pod/
 #    open-pod.exe
+#    open-pod-gl43.exe      Open-Pod Nitro: the game in OpenGL 4.3
+#    open-pod-vulkan.exe    Open-Pod Nitro: the game in Vulkan
+#    LICENSE, NOTICE, nitro.toml.example
 #    av*.dll, sw*.dll       replaceable (LGPL)
 #    licenses/ffmpeg/
 #    licenses/saira/        Open-Pod Nitro: the vector font's licence (SIL OFL 1.1)
@@ -40,17 +43,26 @@ build_ffmpeg "$OUT" \
 # whose packing breaks the bindings of clang's AMX intrinsics (__tile1024i).
 rm -f "$FFMPEG"/include/libavutil/hwcontext_d3d1*.h
 
-# 2. The game against it.
-FFMPEG_DIR=$FFMPEG \
-CARGO_TARGET_DIR=$OUT/cargo \
-CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CROSS}gcc \
-    cargo build --release -p open-pod --target $TARGET --manifest-path "$WORKSPACE/Cargo.toml"
-
-# 3. The folder.
+# 2. The game against it. Open-Pod Nitro: three times (docs/nitro/vulkan.md), the OpenGL 4.3
+# build before the 3.3 one, whose name it has.
 rm -rf "$DIST"
 mkdir -p "$DIST"
-cp "$OUT/cargo/$TARGET/release/open-pod.exe" "$DIST/"
-${CROSS}strip "$DIST/open-pod.exe"
+build() {
+    local program=$1 package=$2
+    shift 2
+    FFMPEG_DIR=$FFMPEG \
+    CARGO_TARGET_DIR=$OUT/cargo \
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CROSS}gcc \
+        cargo build --release --target $TARGET --manifest-path "$WORKSPACE/Cargo.toml" -p "$package" "$@"
+    cp "$OUT/cargo/$TARGET/release/$package.exe" "$DIST/$program.exe"
+    ${CROSS}strip "$DIST/$program.exe"
+}
+build open-pod-gl43 open-pod --features nitro-gl43
+build open-pod open-pod
+build open-pod-vulkan open-pod-vulkan
+
+# 3. The folder.
+cp "$WORKSPACE/LICENSE" "$WORKSPACE/NOTICE" "$WORKSPACE/docs/nitro/nitro.toml.example" "$DIST/"
 cp "$FFMPEG"/bin/*.dll "$DIST/"
 ffmpeg_license "$OUT" "$DIST/licenses/ffmpeg"
 # Open-Pod Nitro: the vector font embedded in the game (SIL OFL 1.1) travels with its licence.
@@ -69,9 +81,11 @@ done | sort -u | while read -r dll; do
 done
 
 # The exports asking hybrid-graphics laptops for the dedicated GPU (`apps/game/build.rs`).
-EXPORTED=$(${CROSS}objdump -p "$DIST/open-pod.exe")
-for name in NvOptimusEnablement AmdPowerXpressRequestHighPerformance; do
-    grep -qw "$name" <<<"$EXPORTED" || { echo "not exported: $name" >&2; exit 1; }
+for program in "$DIST"/open-pod*.exe; do
+    EXPORTED=$(${CROSS}objdump -p "$program")
+    for name in NvOptimusEnablement AmdPowerXpressRequestHighPerformance; do
+        grep -qw "$name" <<<"$EXPORTED" || { echo "not exported by ${program##*/}: $name" >&2; exit 1; }
+    done
 done
 
 # 4. The zip, and FFmpeg's source beside it.

@@ -8,11 +8,13 @@
 #    AppRun                 runs usr/bin/open-pod
 #    open-pod.desktop, open-pod.png
 #    usr/bin/open-pod
+#    usr/bin/open-pod-gl43, open-pod-vulkan   Open-Pod Nitro: the other renderers
 #    usr/share/licenses/ffmpeg/
 #    usr/bin/realesrgan/    Open-Pod Nitro: the HD textures' upscaler, with NITRO_REALESRGAN_DIR
 #    usr/share/licenses/realesrgan/
 #  open-pod/                the archive's folder
-#    open-pod
+#    open-pod, open-pod-gl43, open-pod-vulkan
+#    LICENSE, NOTICE, nitro.toml.example
 #    licenses/ffmpeg/
 #
 # Needs: cargo, a C compiler, make, curl. Downloads FFmpeg's source and appimagetool once.
@@ -40,15 +42,23 @@ ARCHIVE=$OUT/open-pod-linux-x86_64.tar.gz
 build_ffmpeg "$OUT" "${FFMPEG_STATIC[@]}"
 
 # 2. The game with it. Its own target dir: another FFMPEG_DIR would rebuild the everyday one.
-FFMPEG_DIR=$FFMPEG \
-CARGO_TARGET_DIR=$OUT/cargo \
-    cargo build --release -p open-pod --features static-ffmpeg --manifest-path "$WORKSPACE/Cargo.toml"
-
-# 3. The AppDir.
+# Open-Pod Nitro: three times (docs/nitro/vulkan.md), the OpenGL 4.3 build before the 3.3 one,
+# whose name it has.
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin"
-cp "$OUT/cargo/release/open-pod" "$APPDIR/usr/bin/"
-strip "$APPDIR/usr/bin/open-pod"
+build() {
+    local program=$1 package=$2 features=$3
+    FFMPEG_DIR=$FFMPEG \
+    CARGO_TARGET_DIR=$OUT/cargo \
+        cargo build --release -p "$package" --features "$features" --manifest-path "$WORKSPACE/Cargo.toml"
+    cp "$OUT/cargo/release/$package" "$APPDIR/usr/bin/$program"
+    strip "$APPDIR/usr/bin/$program"
+}
+build open-pod-gl43 open-pod static-ffmpeg,nitro-gl43
+build open-pod open-pod static-ffmpeg
+build open-pod-vulkan open-pod-vulkan static-ffmpeg
+
+# 3. The AppDir.
 cp "$HERE/AppRun" "$HERE/open-pod.desktop" "$HERE/open-pod.png" "$APPDIR/"
 chmod +x "$APPDIR/AppRun"
 
@@ -69,7 +79,8 @@ ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APPDIR" "$IMAGE"
 # 5. The archive.
 rm -rf "$DIST"
 mkdir -p "$DIST/licenses"
-cp "$APPDIR/usr/bin/open-pod" "$DIST/"
+cp "$APPDIR"/usr/bin/open-pod* "$DIST/"
+cp "$WORKSPACE/LICENSE" "$WORKSPACE/NOTICE" "$WORKSPACE/docs/nitro/nitro.toml.example" "$DIST/"
 cp -r "$APPDIR/usr/share/licenses/ffmpeg" "$DIST/licenses/"
 cp -r "$APPDIR/usr/share/licenses/saira" "$DIST/licenses/"
 if [ -d "$APPDIR/usr/bin/realesrgan" ]; then
