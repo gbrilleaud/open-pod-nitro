@@ -73,8 +73,8 @@ vitesse) et `bounce` (rebond sur un sol plat sous le point d'émission) ; `Parti
 | Style (`nitro.toml`) | Variante | Aspect |
 | --- | --- | --- |
 | `short` | A | étincelles courtes et vives, rondes |
-| `trails` | B | moins d'étincelles, plus longues, dessinées en traînées |
-| `shards` (**défaut**, retenu) | C | étincelles à courte traînée, éclats de métal incandescents qui tombent et rebondissent, éclair sur les chocs durs |
+| `trails` (**défaut** depuis le 24/12/2026, à l'intensité 4) | B | moins d'étincelles, plus longues, dessinées en traînées |
+| `shards` (premier défaut) | C | étincelles à courte traînée, éclats de métal incandescents qui tombent et rebondissent, éclair sur les chocs durs |
 
 Toutes ajoutent les mêmes débris et la même poussière sur un choc dur. Captures (premier réglage,
 hors dépôt, `pod-fork/nitro-captures/chocs-*-reglage1.png`) : 4 vues du même instant, en haut
@@ -91,8 +91,8 @@ agrandit les sprites, allonge les vies, relève la gerbe et éclaircit les débr
 ```toml
 [impacts]
 enabled = true     # false : pas d'étincelles ni de débris
-intensity = 1.0    # nombre de particules, 0 à 4
-style = "shards"   # "shards" (défaut), "short" ou "trails"
+intensity = 4.0    # nombre de particules, 0 à 4
+style = "trails"   # "trails" (défaut), "shards" ou "short"
 ```
 
 Relu à chaque course. Toutes les courses, y compris écran partagé, championnat et réseau : les

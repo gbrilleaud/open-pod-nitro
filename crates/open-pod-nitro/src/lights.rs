@@ -18,6 +18,10 @@ use open_pod_formats::track::Track;
 use open_pod_mesh::coords;
 use serde::{Deserialize, Serialize};
 
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/track_lights.rs"));
+}
+
 /// The game's plain light: a light index of 8192 leaves a texel as painted
 /// (`open_pod_render`'s `PLAIN_LIGHT`).
 const PLAIN_LIGHT: f32 = 8192.0;
@@ -210,6 +214,21 @@ impl LightsFile {
         lights
     }
 
+    /// The lights Nitro comes with for the track of file name `name` (`track-lights/`): its own,
+    /// with the lamps painted on its pictures ([`crate::lamp_finder`]). Numbers only.
+    #[must_use]
+    pub fn built_in(name: &str) -> Option<Self> {
+        let (track, text) =
+            (generated::TRACK_LIGHTS.iter()).find(|(track, _)| track.eq_ignore_ascii_case(name))?;
+        match Self::from_toml(text) {
+            Ok(file) => Some(file.checked(track)),
+            Err(e) => {
+                log::warn!("built-in lights of {track}: {e}");
+                None
+            }
+        }
+    }
+
     /// Reads a `lights.toml`, dropping (with a warning) the lights that cannot shine: radius or
     /// intensity not above 0, or not finite.
     pub fn load(path: &Path) -> Result<Self, LightsError> {
@@ -386,6 +405,17 @@ angle = 40.0
         assert_eq!(file.lights[1].kind, LightShape::Spot);
         assert_eq!(file.lights[1].angle, Some(40.0));
         assert_eq!(file.lights[0].sector, None);
+    }
+
+    #[test]
+    fn the_built_in_lights_read_and_all_shine() {
+        assert!(LightsFile::built_in("NO SUCH TRACK").is_none());
+        for (track, text) in generated::TRACK_LIGHTS {
+            let file = LightsFile::from_toml(text).unwrap_or_else(|e| panic!("{track}: {e}"));
+            assert!(file.is_for(track), "{track}");
+            assert!(!file.lights.is_empty(), "{track}");
+            assert_eq!(LightsFile::built_in(track), Some(file), "{track}");
+        }
     }
 
     #[test]

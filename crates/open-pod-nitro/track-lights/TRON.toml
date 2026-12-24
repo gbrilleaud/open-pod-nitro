@@ -1,0 +1,235 @@
+track = "TRON"
+
+[[light]]
+kind = "point"
+position = [847.4343, -68.8898, 207.32893]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [854.0912, -70.77289, 171.69937]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 7.610779
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 3.8"
+
+[[light]]
+kind = "point"
+position = [765.0121, -69.88971, 284.5714]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [800.557, -69.88971, 228.17899]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [785.1972, -69.88971, 256.2633]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 36
+note = "track light (sector 36), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [701.6242, -69.08975, 333.55774]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [731.73846, -70.28964, 319.45416]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [670.65173, -69.08975, 345.20093]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 37
+note = "track light (sector 37), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [636.99475, -68.889755, 352.70383]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [604.4058, -68.889755, 351.44098]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [541.38135, -68.889755, 339.14557]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [573.3695, -66.88994, 346.83813]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 38
+note = "track light (sector 38), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [486.24722, -67.88988, 302.97272]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [446.5629, -67.88988, 251.68346]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [465.7276, -67.88988, 279.30463]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [513.70886, -67.88988, 321.7574]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 39
+note = "track light (sector 39), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [415.48175, -68.8898, 122.655075]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [421.26602, -67.88989, 155.10641]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [427.1587, -67.88989, 222.24135]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [425.9184, -68.8898, 188.59285]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [409.35168, -67.88989, 90.35953]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 64
+note = "track light (sector 64), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [860.24774, -71.88957, -4.474121]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [861.0886, -71.28963, 62.651184]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [860.1356, -71.88957, 30.631287]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [855.3291, -71.38954, 97.02658]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"
+
+[[light]]
+kind = "point"
+position = [857.894, -69.889755, 136.33652]
+color = [1.0, 0.8, 0.55]
+intensity = 1.6116943
+radius = 15.221558
+sector = 119
+note = "track light (sector 119), Cylinder Linear, in the game: intensity 1.07, radius 7.6"

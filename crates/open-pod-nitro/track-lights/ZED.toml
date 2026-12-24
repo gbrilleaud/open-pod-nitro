@@ -1,0 +1,213 @@
+track = "ZED"
+
+[[light]]
+kind = "point"
+position = [851.09985, 97.13562, 187.11786]
+color = [1.0, 0.8, 0.55]
+intensity = 0.25326312
+radius = 38.053894
+sector = 1
+note = "track light (sector 1), Sphere Linear, in the game: intensity 0.96, radius 38.1"
+
+[[light]]
+kind = "point"
+position = [1010.8926, 54.341553, 529.95544]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 4
+note = "track light (sector 4), Sphere Linear, in the game: intensity 2.67, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [974.95593, 52.560593, 544.2417]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 4
+note = "track light (sector 4), Sphere Linear, in the game: intensity 2.67, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [870.85, 53.054, 594.3403]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 4
+note = "track light (sector 4), Sphere Linear, in the game: intensity 2.67, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [901.98303, 54.71611, 579.49744]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 4
+note = "track light (sector 4), Sphere Linear, in the game: intensity 2.68, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [938.6657, 55.10913, 564.2091]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 4
+note = "track light (sector 4), Sphere Linear, in the game: intensity 2.67, radius 8.2"
+
+[[light]]
+kind = "spot"
+position = [939.5482, 36.01674, 374.4113]
+color = [1.0, 0.8, 0.55]
+intensity = 1.082348
+radius = 53.27545
+direction = [0.0, 1.0, -0.0]
+angle = 62.233624
+sector = 5
+note = "track light (sector 5), Cone None, in the game: intensity 3.63, radius 26.6"
+
+[[light]]
+kind = "point"
+position = [2148.5488, 99.32762, 982.91626]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 12
+note = "track light (sector 12), Sphere Linear, in the game: intensity 2.68, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [2248.6968, 69.030396, 811.90936]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 12
+note = "track light (sector 12), Sphere Linear, in the game: intensity 2.68, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [2277.9316, 83.42908, 950.72833]
+color = [1.0, 0.8, 0.55]
+intensity = 2.837728
+radius = 16.45111
+sector = 12
+note = "track light (sector 12), Sphere Linear, in the game: intensity 2.68, radius 8.2"
+
+[[light]]
+kind = "point"
+position = [851.6, 46.2, 311.9]
+color = [1.0, 0.98, 0.0]
+intensity = 2.83
+radius = 32.0
+sector = 32
+
+[[light]]
+kind = "point"
+position = [790.7, 133.2, 97.1]
+color = [1.0, 0.98, 0.02]
+intensity = 2.76
+radius = 32.0
+sector = 30
+
+[[light]]
+kind = "point"
+position = [813.4, 132.9, 84.4]
+color = [1.0, 0.98, 0.02]
+intensity = 2.76
+radius = 32.0
+sector = 30
+
+[[light]]
+kind = "point"
+position = [981.6, 47.0, 512.3]
+color = [0.99, 1.0, 0.91]
+intensity = 2.67
+radius = 30.9
+sector = 35
+
+[[light]]
+kind = "point"
+position = [945.3, 44.5, 529.2]
+color = [0.99, 1.0, 0.91]
+intensity = 2.66
+radius = 30.9
+sector = 35
+
+[[light]]
+kind = "point"
+position = [2126.6, 39.4, 815.7]
+color = [1.0, 0.92, 0.75]
+intensity = 2.01
+radius = 26.7
+sector = 11
+
+[[light]]
+kind = "point"
+position = [2144.0, 40.0, 800.4]
+color = [1.0, 0.92, 0.75]
+intensity = 1.93
+radius = 25.9
+sector = 11
+
+[[light]]
+kind = "point"
+position = [2119.2, 39.4, 850.0]
+color = [1.0, 0.92, 0.75]
+intensity = 1.77
+radius = 27.0
+sector = 10
+
+[[light]]
+kind = "point"
+position = [2108.4, 39.4, 882.4]
+color = [1.0, 0.92, 0.75]
+intensity = 1.74
+radius = 26.7
+sector = 10
+
+[[light]]
+kind = "point"
+position = [2043.8, 39.4, 955.0]
+color = [1.0, 0.92, 0.75]
+intensity = 1.73
+radius = 26.6
+sector = 10
+
+[[light]]
+kind = "point"
+position = [2091.3, 39.4, 910.4]
+color = [1.0, 0.92, 0.75]
+intensity = 1.73
+radius = 26.6
+sector = 10
+
+[[light]]
+kind = "point"
+position = [2068.5, 39.4, 933.1]
+color = [1.0, 0.92, 0.75]
+intensity = 1.72
+radius = 26.5
+sector = 10
+
+[[light]]
+kind = "point"
+position = [2006.5, 30.9, 842.5]
+color = [1.0, 0.0, 0.0]
+intensity = 1.79
+radius = 23.9
+sector = 53
+
+[[light]]
+kind = "point"
+position = [2008.0, 28.4, 826.4]
+color = [1.0, 0.0, 0.0]
+intensity = 1.7
+radius = 23.1
+sector = 53
+
+[[light]]
+kind = "point"
+position = [1990.4, 28.4, 857.0]
+color = [1.0, 0.0, 0.0]
+intensity = 1.58
+radius = 21.8
+sector = 53

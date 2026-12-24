@@ -1,7 +1,7 @@
 # Polices : textes des menus et du HUD
 
 Statut : **implémenté et testé** (variante D, choisie par Guillaume le 14 décembre 2026), vu en
-jeu sur captures (menus et course sur Beltane, 2560×1440). Désactivé par défaut.
+jeu sur captures (menus et course sur Beltane, 2560×1440). Activé par défaut depuis le 24/12/2026.
 
 ## Ce qui existe dans open-pod
 
@@ -29,7 +29,7 @@ les libellés peints demanderait d'agrandir les images d'écran, hors périmètr
 
 | | Variante | Principe | Verdict |
 | --- | --- | --- | --- |
-| A | Origine | pages du jeu, pixels nets | conservée, par défaut |
+| A | Origine | pages du jeu, pixels nets | conservée, au choix |
 | B | Real-ESRGAN ×4 | pages agrandies hors du jeu (modèle `realesrgan-x4plus-anime`, couleurs et couverture traitées séparément), chargées comme un pack | non retenue |
 | C | Lissage par champ de distances | contours des glyphes d'origine lissés au chargement (distance signée, cœur clair et liseré lissés séparément) | non retenue |
 | D | Police vectorielle | lettres, chiffres et ponctuation redessinés à partir d'une police libre | **retenue** |
@@ -84,7 +84,7 @@ ce poste pour les deux fichiers). Mémoire GPU : 8 pages de 1024² RGBA avec mip
 
 ```toml
 [fonts]
-style = "vector"   # "original" (par défaut) : polices du jeu telles quelles
+style = "vector"   # par défaut ; "original" : polices du jeu telles quelles
 scale = 4          # taille des pages par rapport à celles du jeu, de 2 à 8
 ```
 

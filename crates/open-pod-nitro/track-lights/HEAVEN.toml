@@ -1,0 +1,137 @@
+track = "HEAVEN"
+
+[[light]]
+kind = "point"
+position = [-28.1, 36.9, 66.9]
+color = [0.32, 1.0, 0.56]
+intensity = 2.94
+radius = 32.0
+sector = 4
+
+[[light]]
+kind = "point"
+position = [-31.1, 56.0, 97.9]
+color = [0.32, 1.0, 0.56]
+intensity = 2.94
+radius = 32.0
+sector = 4
+
+[[light]]
+kind = "point"
+position = [-27.8, 29.8, 116.8]
+color = [0.32, 1.0, 0.56]
+intensity = 2.94
+radius = 32.0
+sector = 4
+
+[[light]]
+kind = "point"
+position = [-206.3, -38.5, 657.0]
+color = [0.57, 0.94, 1.0]
+intensity = 2.37
+radius = 27.2
+sector = 1
+
+[[light]]
+kind = "point"
+position = [-225.4, -47.3, 661.0]
+color = [0.57, 0.94, 1.0]
+intensity = 2.0
+radius = 23.8
+sector = 1
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1245.0]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1250.3]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1214.5]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1219.8]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1148.0]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1153.3]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1114.0]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1119.3]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1085.0]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1090.3]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-217.6, -41.8, 1181.5]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26
+
+[[light]]
+kind = "point"
+position = [-245.3, -41.8, 1186.8]
+color = [0.32, 1.0, 0.56]
+intensity = 1.48
+radius = 21.7
+sector = 26

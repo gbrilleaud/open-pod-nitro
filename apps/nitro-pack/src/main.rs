@@ -61,7 +61,8 @@ use open_pod_math::FixedVec3;
 use open_pod_mesh::light::RenderProfile;
 use open_pod_mesh::{LayerKind, PartKind, TextureAtlas, TrackScene, VehicleScene};
 use open_pod_nitro::hd_generate::{self, HdCache, RealEsrgan, file_stem, page_image};
-use open_pod_nitro::lights::LeftOut;
+use open_pod_nitro::lamp_finder::{Picture, painted_lamps};
+use open_pod_nitro::lights::{LeftOut, PlacedLight};
 use open_pod_nitro::png_io::write_png;
 use open_pod_nitro::texture_pack::{MANIFEST, MAX_SCALE, Manifest, PageEntry, page_hash};
 
@@ -113,17 +114,7 @@ enum Command {
     },
     /// List the track's own light sources and write them as a `lights.toml` to start from: as
     /// the game places them on a track without a file.
-    Lights {
-        /// Track, by file name.
-        #[arg(long, default_value = "BELTANE", conflicts_with = "all")]
-        track: String,
-        /// Every track of the game, each written to `<TRACK>.toml` in the folder `--out` names.
-        #[arg(long)]
-        all: bool,
-        /// File (with --all: folder) to write the lights to [default: only list them].
-        #[arg(long)]
-        out: Option<PathBuf>,
-    },
+    Lights(LightsArgs),
     /// Write a chapter's pages as PNG files, with a manifest template.
     Export {
         /// A car, by file name (`AV1`…), whose texture chapter to take instead of a track's.
@@ -402,7 +393,7 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Chapters { track } => list_chapters(&load_track(&data, variant, &track)?),
         Command::Tunnel { track } => print_tunnel(&load_track(&data, variant, &track)?),
-        Command::Lights { track, all, out } => lights(&data, variant, &track, all, out.as_deref())?,
+        Command::Lights(args) => lights(&data, variant, &args)?,
         Command::Export {
             car,
             atlas,
@@ -754,24 +745,69 @@ fn tunnel_sectors(track: &Track) -> BTreeMap<usize, Vec<usize>> {
     out
 }
 
-/// `lights`: [`write_lights`] for the track of file name `name`, or with `all` [`all_lights`].
-fn lights(
-    data: &GameData<DirSource>,
-    variant: AssetVariant,
-    name: &str,
+/// What `lights` takes.
+#[derive(clap::Args, Debug)]
+struct LightsArgs {
+    /// Track, by file name.
+    #[arg(long, default_value = "BELTANE", conflicts_with = "all")]
+    track: String,
+    /// Every track of the game, each written to `<TRACK>.toml` in the folder `--out` names.
+    #[arg(long)]
     all: bool,
-    out: Option<&Path>,
-) -> Result<()> {
-    if all {
-        all_lights(data, variant, out)
-    } else {
-        write_lights(&load_track(data, variant, name)?, &name.to_uppercase(), out)
+    /// Add the lamps painted on the track's pictures: small bright patches on dark walls.
+    /// To be looked over: a guess.
+    #[arg(long)]
+    find: bool,
+    /// With --find, a list of the pictures that do hold lamps, one a line, `TRACK atlas page
+    /// x y` (the texel): only these give lamps. Without it, each lamp's note says its picture.
+    #[arg(long, requires = "find")]
+    pictures: Option<PathBuf>,
+    /// File (with --all: folder) to write the lights to [default: only list them].
+    #[arg(long)]
+    out: Option<PathBuf>,
+}
+
+/// Which lamps painted on the pictures `lights` adds.
+enum Find {
+    No,
+    All,
+    /// Those of the pictures this list names, `TRACK atlas page x y` a line.
+    Only(String),
+}
+
+impl Find {
+    /// As `--find` and `--pictures` ask.
+    fn wanted(find: bool, pictures: Option<&Path>) -> Result<Self> {
+        Ok(match (find, pictures) {
+            (false, _) => Self::No,
+            (true, None) => Self::All,
+            (true, Some(path)) => Self::Only(
+                std::fs::read_to_string(path)
+                    .with_context(|| format!("reading {}", path.display()))?,
+            ),
+        })
     }
 }
 
+/// `lights`: [`write_lights`] for a track, or for all [`all_lights`].
+fn lights(data: &GameData<DirSource>, variant: AssetVariant, args: &LightsArgs) -> Result<()> {
+    let find = Find::wanted(args.find, args.pictures.as_deref())?;
+    let out = args.out.as_deref();
+    if args.all {
+        return all_lights(data, variant, &find, out);
+    }
+    let name = args.track.to_uppercase();
+    write_lights(&load_track(data, variant, &args.track)?, &name, &find, out).map(drop)
+}
+
 /// `lights --all`: [`write_lights`] for every track, to `<TRACK>.toml` in the folder `out`
-/// for those with lights; then one line per track.
-fn all_lights(data: &GameData<DirSource>, variant: AssetVariant, out: Option<&Path>) -> Result<()> {
+/// for those with lights (`find`: painted ones too); then one line per track.
+fn all_lights(
+    data: &GameData<DirSource>,
+    variant: AssetVariant,
+    find: &Find,
+    out: Option<&Path>,
+) -> Result<()> {
     if let Some(out) = out {
         std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     }
@@ -780,15 +816,9 @@ fn all_lights(data: &GameData<DirSource>, variant: AssetVariant, out: Option<&Pa
         let track = (data.load_track(&entry)).with_context(|| format!("loading {}", entry.id))?;
         let name = entry.id.to_uppercase();
         println!("== {name}");
-        let own = open_pod_nitro::lights::LightsFile::from_track(&track, &name);
-        let file = (out.filter(|_| !own.file.lights.is_empty()))
-            .map(|out| open_pod_nitro::lights::folder_file(out, &name));
-        write_lights(&track, &name, file.as_deref())?;
-        lines.push(format!(
-            "{name:<10} {:>3} placed, {:>2} left out",
-            own.file.lights.len(),
-            own.left_out.len()
-        ));
+        let file = out.map(|out| open_pod_nitro::lights::folder_file(out, &name));
+        let placed = write_lights(&track, &name, find, file.as_deref())?;
+        lines.push(format!("{name:<10} {placed:>3} placed"));
     }
     println!("== every track");
     for line in lines {
@@ -800,12 +830,65 @@ fn all_lights(data: &GameData<DirSource>, variant: AssetVariant, out: Option<&Pa
 /// Lists the track's light sources (global list, then per sector), as the game has them, and
 /// writes them, with `out`, as a `lights.toml` as the game places them on a track without a
 /// file (`open_pod_nitro::lights::LightsFile::from_track`: tuned, those that cannot reach their
-/// sector left out).
-fn write_lights(track: &Track, name: &str, out: Option<&Path>) -> Result<()> {
-    let Some(lighting) = &track.lighting else {
+/// sector left out); with `find`, also the lamps painted on its pictures. Gives how many.
+fn write_lights(track: &Track, name: &str, find: &Find, out: Option<&Path>) -> Result<usize> {
+    let mut own = open_pod_nitro::lights::LightsFile::from_track(track, name);
+    if let Some(lighting) = &track.lighting {
+        list_lights(track, lighting, &own);
+    } else {
         println!("no light part");
-        return Ok(());
-    };
+    }
+    if !matches!(find, Find::No) {
+        let scene = TrackScene::from_track(track, RenderProfile::Software);
+        let line = |picture: Picture| {
+            let Picture { atlas, page, texel } = picture;
+            format!("{name} {atlas} {page} {} {}", texel[0], texel[1])
+        };
+        let wanted = |picture| match find {
+            Find::Only(list) => list.lines().any(|l| l.trim() == line(picture)),
+            _ => true,
+        };
+        let found = painted_lamps(&scene, &driven_way(track), &own.file.lights, wanted);
+        println!("{} lamps found on the pictures", found.len());
+        own.file
+            .lights
+            .extend(found.into_iter().map(|(lamp, picture)| PlacedLight {
+                note: matches!(find, Find::All).then(|| line(picture)),
+                ..lamp
+            }));
+    }
+    let placed = own.file.lights.len();
+    if let Some(out) = out.filter(|_| placed > 0) {
+        std::fs::write(out, own.file.to_toml())
+            .with_context(|| format!("writing {}", out.display()))?;
+        println!("written to {}", out.display());
+    }
+    Ok(placed)
+}
+
+/// Points of the cars' way in renderer space: every driving line of `track`, both directions,
+/// a point every few units.
+fn driven_way(track: &Track) -> Vec<glam::Vec3> {
+    let levels = (std::iter::once(&track.forward).chain(&track.reverse))
+        .flat_map(|direction| &direction.difficulties);
+    let mut way: Vec<glam::Vec3> = Vec::new();
+    for lines in levels.filter_map(|level| level.driving_lines.as_ref()) {
+        for &point in &lines.positions {
+            let at = open_pod_mesh::coords::to_render(point);
+            if way.iter().all(|w| w.distance(at) > 4.0) {
+                way.push(at);
+            }
+        }
+    }
+    way
+}
+
+/// Lists `lighting`, `track`'s light part: `own` says which lights are placed.
+fn list_lights(
+    track: &Track,
+    lighting: &open_pod_formats::track::TrackLighting,
+    own: &open_pod_nitro::lights::TrackLights,
+) {
     println!(
         "ambient {}, tunnel level {}, direction {:?}",
         lighting.object_ambient,
@@ -813,7 +896,6 @@ fn write_lights(track: &Track, name: &str, out: Option<&Path>) -> Result<()> {
         lighting.direction.to_f32_array()
     );
     let tunnel = tunnel_sectors(track);
-    let own = open_pod_nitro::lights::LightsFile::from_track(track, name);
     let lists = std::iter::once((None, &lighting.global)).chain(
         lighting
             .sectors
@@ -850,12 +932,6 @@ fn write_lights(track: &Track, name: &str, out: Option<&Path>) -> Result<()> {
         own.file.lights.len() + own.left_out.len(),
         own.file.lights.len()
     );
-    if let Some(out) = out {
-        std::fs::write(out, own.file.to_toml())
-            .with_context(|| format!("writing {}", out.display()))?;
-        println!("written to {}", out.display());
-    }
-    Ok(())
 }
 
 fn tunnel_pages(sectors: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {

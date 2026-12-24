@@ -65,9 +65,9 @@ dépannage, visionneuses), voyez le
 
 <img src="screenshots/nitro-boost.jpg" alt="Le nitro en action, flamme et fumée à l'échappement" width="720">
 
-Une jauge, à côté de l'indicateur de dégâts, se remplit dès que la voiture a 10 % de dégâts, ou dès
-le départ dans une course sans dégâts. Quand elle clignote en cyan, déclenchez : un coup de pied de
-15 km/h, puis deux secondes de poussée et de couple en plus, avec flamme, fumée et souffle de
+Une jauge, à côté de l'indicateur de dégâts, se remplit dès le départ, même avec une
+voiture intacte ; un réglage peut exiger des dégâts d'abord. Quand elle clignote en cyan, déclenchez : un coup de pied de
+35 km/h, puis deux secondes de poussée et de couple en plus, avec flamme, fumée et souffle de
 bouteille de gaz. La voiture peut dépasser sa vitesse de pointe.
 
 - En course simple et en championnat, avec une jauge par joueur en écran partagé.
@@ -103,7 +103,7 @@ prise pour du relief.
 - **Interface HD :** un pack peut remplacer les images des menus et du tableau de bord par des
   versions quatre fois plus fines, aux mêmes places. Il se fabrique avec `nitro-pack` ; le jeu ne le
   fait pas encore tout seul ([guide](docs/nitro/interface-hd.md)).
-- **Police nette :** les textes des menus et du tableau de bord peuvent s'afficher avec la police
+- **Police nette :** les textes des menus et du tableau de bord s'affichent avec la police
   vectorielle Saira, fournie. Les libellés peints dans les images des menus ne changent pas
   ([détails](docs/nitro/fonts.md)).
 
@@ -132,12 +132,15 @@ de bruit de tonnerre, et les éclairs n'éclairent pas la piste.
 *Un tunnel de BELTANE : à gauche, les lampes sans ombres ; à droite, avec des ombres par lancer de
 rayons.*
 
-- **Les lampes placées** éclairent la route, les murs et les voitures. Sept pistes de POD Gold ont
-  des lampes utilisables dans leurs propres données (BANK, BELTANE, GALLERIA, ROC, SEWER, WEST,
-  ZED), avec un effet parfois discret. Vous pouvez écrire un fichier de lampes pour n'importe quelle
-  piste.
+- **Les lampes placées** éclairent la route, les murs et les voitures. Nitro fournit un fichier de
+  lampes pour 52 pistes : une lumière là où les images de la piste montrent un tube, un néon ou un
+  gyrophare, à sa couleur. Vous pouvez en écrire un pour n'importe quelle piste ; le vôtre passe
+  d'abord.
 - **Les ombres des lampes** sont calculées par lancer de rayons. Il leur faut le programme OpenGL 4.3
   ou Vulkan.
+- **La vue « formes »** (**F10** en course) enlève toutes les textures : la piste et les voitures
+  deviennent blanches, éclairées par le ciel et les lampes seulement. En OpenGL 4.3 ou en Vulkan, des
+  ombres douces par lancer de rayons remplissent les creux.
 - **Le halo** entoure les lumières vives, par défaut seulement dans les tunnels et les vues très
   sombres.
 
@@ -162,6 +165,20 @@ Le nitro (**B**) et la caméra suivante (**Y** ou **Back**) marchent à la manet
 Les manettes 3 et 4 sont entièrement réglées pour les joueurs 3 et 4. Pour les joueurs 1 et 2,
 réglez la conduite dans *Options → Commandes*, comme dans Open-Pod ; un bouton lié à la conduite
 reste à la conduite.
+
+### Compteur d'images par seconde
+
+**F11**, ou un clic du stick droit (**RS**), affiche ou masque le nombre d'images par seconde et la durée
+d'une image, en bas à gauche, à côté de la vitesse. Il n'apparaît qu'une fois par écran, même partagé, et
+reste comme vous l'avez laissé d'une course à l'autre, jusqu'à la fermeture du jeu.
+
+**Back** (Select) change déjà de caméra. Pour le donner au compteur, mettez ceci dans `nitro.toml` ; **Y**
+continue de changer de caméra :
+
+```toml
+[fps]
+pad_button = "Back"
+```
 
 ### Vue capot
 
@@ -262,6 +279,7 @@ ajoute :
 |---|---|---|---|
 | Nitro | Espace, manette B | Entrée, manette B | manette B |
 | Caméra suivante | F2, manette Y ou Back | Inser, manette Y ou Back | manette Y ou Back |
+| Afficher ou masquer le compteur d'images | F11, manette RS | manette RS | manette RS |
 | Conduite | à régler dans les options pour une manette | à régler dans les options pour une manette | RT / LT, stick gauche, RB / LB pour les rapports |
 
 ## Configuration : nitro.toml
@@ -277,7 +295,7 @@ où chaque réglage est expliqué en français.
 
 ```toml
 [boost]
-kick_kmh = 40.0            # un coup de pied plus fort
+kick_kmh = 60.0            # un coup de pied plus fort
 charge_seconds = 5.0       # une charge plus rapide
 
 [textures]
@@ -286,8 +304,8 @@ pack = "../NITRO/TEXTURES/mon-pack"
 [textures.generate]
 enabled = true             # fabriquer ce qui manque au pack
 
-[fonts]
-style = "vector"
+[impacts]
+intensity = 1.0            # moins d'étincelles
 
 [skies]
 mode = "dynamic"
@@ -322,12 +340,12 @@ engine = "vulkan"
 | `enabled` | `true` | |
 | `key`, `key_player2` | `"Space"`, `"Enter"` | noms de touches de `controls.toml` ; pas une touche utilisée en course, et deux touches différentes |
 | `pad_button` | `"B"` | `"A"`, `"X"`, `"LB"`…, ou `"none"` ; pas `"Back"` ni `"Start"` |
-| `damage_threshold` | `10` | 0 à 100 : % de dégâts à partir duquel la jauge se remplit |
+| `damage_threshold` | `0` | 0 à 100 : % de dégâts à partir duquel la jauge se remplit ; 0 : dès le départ |
 | `charge_without_damage` | `true` | remplir dès le départ dans une course sans dégâts |
 | `charge_seconds` | `8.0` | plus de 0, jusqu'à 600 : durée de charge pour une voiture de la vitesse de pointe ci-dessous |
 | `reference_kmh` | `300.0` | plus de 0, jusqu'à 2000 : une voiture plus lente charge plus vite, en proportion |
 | `boost_seconds` | `2.0` | plus de 0, jusqu'à 60 |
-| `kick_kmh` | `15.0` | 0 à 200 : vitesse ajoutée d'un coup |
+| `kick_kmh` | `35.0` | 0 à 200 : vitesse ajoutée d'un coup |
 | `thrust_kmh_per_s` | `25.0` | 0 à 200 : vitesse gagnée par seconde |
 | `torque_gain` | `0.5` | 0 à 4 : 0.5 donne +50 % de couple moteur |
 
@@ -351,7 +369,7 @@ engine = "vulkan"
 | Clé | Défaut | Valeurs |
 |---|---|---|
 | `[interface] pack` | aucun | dossier d'un pack d'interface |
-| `[fonts] style` | `"original"` | `"original"` ou `"vector"` |
+| `[fonts] style` | `"vector"` | `"original"` ou `"vector"` |
 | `[fonts] scale` | `4` | 2 à 8 : finesse de la police nette |
 
 ### `[skies]` : ciels et horizon
@@ -373,7 +391,10 @@ engine = "vulkan"
 | `[lighting] intensity` | `1.0` | 0 à 4 |
 | `[lighting] cars` | `true` | éclairer aussi les voitures |
 | `[lighting] shadows` | `true` | OpenGL 4.3 ou Vulkan seulement |
-| `[lighting] game_lights` | `true` | prendre les lampes des données de la piste |
+| `[lighting] built_in` | `true` | prendre le fichier de lampes fourni avec Nitro, si la piste en a un |
+| `[lighting] game_lights` | `true` | sinon, prendre les lampes des données de la piste |
+| `[lighting] shapes` | `false` | commencer les courses en vue « formes » |
+| `[lighting] shapes_key` | `"F10"` | la touche de la vue « formes » |
 | `[lighting] file` | aucun | un fichier de lampes, ou un dossier de `<PISTE>.toml` |
 | `[bloom] enabled` | `true` | |
 | `[bloom] intensity` | `1.0` | 0 à 4 |
@@ -385,10 +406,10 @@ engine = "vulkan"
 | Clé | Défaut | Valeurs |
 |---|---|---|
 | `[impacts] enabled` | `true` | |
-| `[impacts] intensity` | `1.0` | 0 à 4 : quantité de particules |
-| `[impacts] style` | `"shards"` | `"shards"` (éclats), `"short"` (courtes) ou `"trails"` (traînées) |
+| `[impacts] intensity` | `4.0` | 0 à 4 : quantité de particules |
+| `[impacts] style` | `"trails"` | `"shards"` (éclats), `"short"` (courtes) ou `"trails"` (traînées) |
 | `[sounds] enabled` | `true` | |
-| `[sounds] nitro`, `impacts`, `bass` | `1.0` chacun | 0 (aucun) à 2 |
+| `[sounds] nitro`, `impacts`, `bass` | `1.0`, `1.0`, `2.0` | 0 (aucun) à 2 |
 
 ### `[music]` : vos musiques
 
@@ -400,6 +421,16 @@ engine = "vulkan"
 | `[music.tracks]` | vide | `PISTE = "fichier.mp3"`, `{ file = "fichier.mp3", volume = 0.6 }` (0 à 4) ou `"original"` |
 
 L'ordre : la ligne du circuit, un fichier au nom du circuit, `default`, puis la musique du jeu.
+
+### `[fps]` : le compteur d'images
+
+| Clé | Défaut | Valeurs |
+|---|---|---|
+| `shown` | `false` | commencer avec le compteur affiché |
+| `key` | `"F11"` | la touche qui l'affiche et le masque ; pas une touche de conduite |
+| `pad_button` | `"RS"` | `"Back"` (Select), `"X"`, `"LS"`…, ou `"none"` ; pas `"Start"` |
+
+Un bouton lié à la conduite, ou choisi pour le nitro, garde cet usage.
 
 ### `[render]` : le moteur
 
@@ -414,6 +445,8 @@ L'ordre : la ligne du circuit, un fichier au nom du circuit, `default`, puis la 
 Certains ajouts sont actifs par défaut. Pour les couper :
 
 ```toml
+[fonts]
+style = "original"
 [boost]
 enabled = false
 [impacts]

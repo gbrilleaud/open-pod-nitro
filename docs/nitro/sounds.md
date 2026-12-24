@@ -42,7 +42,7 @@ question de licence. Les mêmes échantillons sont produits sur chaque machine.
   - au-dessus : un clic court, net, pour rester calé sur l'image, puis trois modes de métal
     (420 à 1250 Hz) et des grains de débris, assourdis sous 2,5 kHz.
   - `bass` multiplie toute la partie grave (sinus, octave, coup filtré). L'échelle est celle de
-    `bass = 1`, donc moins de grave rend le son plus discret, pas plus fort ailleurs ; au-delà, la
+    `bass = 1` (le défaut est 2 depuis le 24/12/2026), donc moins de grave rend le son plus discret, pas plus fort ailleurs ; au-delà, la
     crête est limitée à 0,95. Un passe-haut à 18 Hz retire toute composante continue.
 - Deux autres conceptions restent dans le code pour comparer (`write_wavs`) : B « carrosserie »
   (boum à 45 Hz, choc à 130 Hz, tôle froissée) et C « grondement » (sub à 36 Hz et bruit grave,

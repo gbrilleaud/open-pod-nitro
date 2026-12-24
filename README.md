@@ -63,8 +63,8 @@ troubleshooting, viewers), see
 
 <img src="screenshots/nitro-boost.jpg" alt="The nitro firing, with flame and smoke at the exhaust" width="720">
 
-A gauge beside the damage display fills once your car has taken 10 % damage, or from the start in
-a race without damage. When it blinks cyan, fire it: a kick of 15 km/h, then two seconds of extra
+A gauge beside the damage display fills from the start, even with an intact car; a setting can ask
+for damage first. When it blinks cyan, fire it: a kick of 35 km/h, then two seconds of extra
 thrust and torque, with flame, smoke and a gas-bottle hiss. The car can go past its top speed.
 
 - Single races and championships, with a gauge for each split-screen player.
@@ -96,7 +96,7 @@ details, so some roads stay blurry, and paint may be read as relief.
 - **HD interface:** a pack can replace the images of the menus and the race HUD with versions four
   times finer, in the same places. You make it with `nitro-pack`; the game does not generate it
   yet ([guide](docs/nitro/interface-hd.md)).
-- **Vector font:** the texts of the menus and HUD can be drawn with the sharp Saira font, which is
+- **Vector font:** the texts of the menus and HUD are drawn with the sharp Saira font, which is
   included. Labels painted into the menu images are not affected
   ([details](docs/nitro/fonts.md)).
 
@@ -123,10 +123,12 @@ by *S.T.A.L.K.E.R.*: the sky turns red and pulses. Every value can be changed pe
 
 *A tunnel on BELTANE: lamps without shadows on the left, with ray-traced shadows on the right.*
 
-- **Placed lights** light the road, walls and cars. Seven POD Gold tracks have usable lamps in their
-  own data (BANK, BELTANE, GALLERIA, ROC, SEWER, WEST, ZED), though the effect is slight on some.
-  You can write lamp files for any track.
+- **Placed lights** light the road, walls and cars. Nitro comes with a lamp file for 52 tracks: a light
+  where the track's pictures show a tube, a neon or a beacon, in its colour. You can write lamp files
+  for any track, and yours come first.
 - **Lamp shadows** are ray-traced. They need the OpenGL 4.3 or Vulkan program.
+- **The shapes view** (**F10** in a race) takes every texture away: track and cars turn white, lit only by
+  the sky and the lamps. With OpenGL 4.3 or Vulkan, ray-traced soft shadows fill the corners.
 - **Glow** surrounds bright lights, by default only in tunnels and very dark views.
 
 ### Sparks and debris
@@ -148,6 +150,20 @@ purely visual: handling and damage are unchanged ([details](docs/nitro/impacts.m
 The nitro (**B**) and the next camera (**Y** or **Back**) work on a pad without any setup. Pads 3 and 4 are
 fully bound for players 3 and 4. For players 1 and 2, bind the driving under *Options → Controls*,
 as in Open-Pod; a button you bind to driving stays with driving.
+
+### Frame counter
+
+**F11**, or a click of the right stick (**RS**), shows or hides the frames per second and the time a frame
+takes, at the bottom left beside the speed. It appears once per screen, split screen included, and stays
+as you left it from race to race until you close the game.
+
+**Back** (Select) already changes the camera. To use it for the counter instead, put this in `nitro.toml`;
+**Y** still changes the camera:
+
+```toml
+[fps]
+pad_button = "Back"
+```
 
 ### Hood view
 
@@ -245,6 +261,7 @@ The driving keys are [Open-Pod's](https://github.com/wberger/open-pod#controls).
 |---|---|---|---|
 | Nitro | Space, pad B | Enter, pad B | pad B |
 | Next camera | F2, pad Y or Back | Insert, pad Y or Back | pad Y or Back |
+| Show or hide the frame counter | F11, pad RS | pad RS | pad RS |
 | Drive | bind a pad in the options | bind a pad in the options | RT / LT, left stick, RB / LB for gears |
 
 ## Configuration: nitro.toml
@@ -260,7 +277,7 @@ with every setting explained (comments in French).
 
 ```toml
 [boost]
-kick_kmh = 40.0            # a stronger kick
+kick_kmh = 60.0            # a stronger kick
 charge_seconds = 5.0       # a faster charge
 
 [textures]
@@ -269,8 +286,8 @@ pack = "../NITRO/TEXTURES/my-pack"
 [textures.generate]
 enabled = true             # make what the pack lacks
 
-[fonts]
-style = "vector"
+[impacts]
+intensity = 1.0            # fewer sparks
 
 [skies]
 mode = "dynamic"
@@ -305,12 +322,12 @@ engine = "vulkan"
 | `enabled` | `true` | |
 | `key`, `key_player2` | `"Space"`, `"Enter"` | key names as in `controls.toml`; not a key the race uses, and two different keys |
 | `pad_button` | `"B"` | `"A"`, `"X"`, `"LB"`…, or `"none"`; not `"Back"` or `"Start"` |
-| `damage_threshold` | `10` | 0 to 100: % of damage from which the gauge fills |
+| `damage_threshold` | `0` | 0 to 100: % of damage from which the gauge fills; 0: from the start |
 | `charge_without_damage` | `true` | fill from the start in a race without damage |
 | `charge_seconds` | `8.0` | above 0, to 600: time to fill, for a car with the top speed below |
 | `reference_kmh` | `300.0` | above 0, to 2000: slower cars charge faster, in proportion |
 | `boost_seconds` | `2.0` | above 0, to 60 |
-| `kick_kmh` | `15.0` | 0 to 200: speed added at once |
+| `kick_kmh` | `35.0` | 0 to 200: speed added at once |
 | `thrust_kmh_per_s` | `25.0` | 0 to 200: speed gained per second |
 | `torque_gain` | `0.5` | 0 to 4: 0.5 is +50 % engine torque |
 
@@ -334,7 +351,7 @@ engine = "vulkan"
 | Key | Default | Values |
 |---|---|---|
 | `[interface] pack` | none | folder of an interface pack |
-| `[fonts] style` | `"original"` | `"original"` or `"vector"` |
+| `[fonts] style` | `"vector"` | `"original"` or `"vector"` |
 | `[fonts] scale` | `4` | 2 to 8: sharpness of the vector font |
 
 ### `[skies]`: skies and horizon
@@ -356,7 +373,10 @@ engine = "vulkan"
 | `[lighting] intensity` | `1.0` | 0 to 4 |
 | `[lighting] cars` | `true` | light the cars too |
 | `[lighting] shadows` | `true` | OpenGL 4.3 or Vulkan only |
-| `[lighting] game_lights` | `true` | use the lamps in the track's own data |
+| `[lighting] built_in` | `true` | use Nitro's own lamp file for the track, if it has one |
+| `[lighting] game_lights` | `true` | otherwise, use the lamps in the track's own data |
+| `[lighting] shapes` | `false` | start races in the shapes view |
+| `[lighting] shapes_key` | `"F10"` | the key that switches the shapes view |
 | `[lighting] file` | none | a lamp file, or a folder of `<TRACK>.toml` |
 | `[bloom] enabled` | `true` | |
 | `[bloom] intensity` | `1.0` | 0 to 4 |
@@ -368,10 +388,10 @@ engine = "vulkan"
 | Key | Default | Values |
 |---|---|---|
 | `[impacts] enabled` | `true` | |
-| `[impacts] intensity` | `1.0` | 0 to 4: amount of particles |
-| `[impacts] style` | `"shards"` | `"shards"`, `"short"` or `"trails"` |
+| `[impacts] intensity` | `4.0` | 0 to 4: amount of particles |
+| `[impacts] style` | `"trails"` | `"shards"`, `"short"` or `"trails"` |
 | `[sounds] enabled` | `true` | |
-| `[sounds] nitro`, `impacts`, `bass` | `1.0` each | 0 (none) to 2 |
+| `[sounds] nitro`, `impacts`, `bass` | `1.0`, `1.0`, `2.0` | 0 (none) to 2 |
 
 ### `[music]`: your music
 
@@ -383,6 +403,16 @@ engine = "vulkan"
 | `[music.tracks]` | empty | `TRACK = "file.mp3"`, `{ file = "file.mp3", volume = 0.6 }` (0 to 4) or `"original"` |
 
 The order is: the circuit's line, a file with the circuit's name, `default`, then the game's own music.
+
+### `[fps]`: the frame counter
+
+| Key | Default | Values |
+|---|---|---|
+| `shown` | `false` | start with the counter on screen |
+| `key` | `"F11"` | the key that shows and hides it; not a driving key |
+| `pad_button` | `"RS"` | `"Back"` (Select), `"X"`, `"LS"`…, or `"none"`; not `"Start"` |
+
+A button bound to driving, or chosen for the nitro, keeps that use.
 
 ### `[render]`: the renderer
 
@@ -397,6 +427,8 @@ The order is: the circuit's line, a file with the circuit's name, `default`, the
 Some additions are on by default. To turn them off:
 
 ```toml
+[fonts]
+style = "original"
 [boost]
 enabled = false
 [impacts]

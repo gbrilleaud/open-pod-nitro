@@ -1,0 +1,37 @@
+track = "SEWER"
+
+[[light]]
+kind = "point"
+position = [-362.6977, 99.9886, -19.75386]
+color = [1.0, 0.8, 0.55]
+intensity = 0.6876563
+radius = 20.0
+sector = 0
+note = "track light (sector 0), Sphere None, in the game: intensity 0.72, radius 19.0"
+
+[[light]]
+kind = "point"
+position = [-403.56934, 99.9886, -19.413345]
+color = [1.0, 0.8, 0.55]
+intensity = 0.6876563
+radius = 20.0
+sector = 0
+note = "track light (sector 0), Sphere None, in the game: intensity 0.72, radius 19.0"
+
+[[light]]
+kind = "point"
+position = [-406.80823, 103.662384, 78.07773]
+color = [1.0, 0.8, 0.55]
+intensity = 0.45843753
+radius = 20.0
+sector = 0
+note = "track light (sector 0), Sphere None, in the game: intensity 0.48, radius 15.2"
+
+[[light]]
+kind = "point"
+position = [-362.8629, 102.44168, 76.857025]
+color = [1.0, 0.8, 0.55]
+intensity = 0.6876563
+radius = 20.0
+sector = 0
+note = "track light (sector 0), Sphere None, in the game: intensity 0.72, radius 19.0"

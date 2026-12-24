@@ -1,0 +1,97 @@
+track = "BEACH"
+
+[[light]]
+kind = "point"
+position = [54.4, 20.8, -309.9]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [40.1, 22.6, -313.9]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [52.4, 25.9, -329.7]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [41.8, 28.6, -348.1]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [31.6, 28.7, -337.5]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [26.6, 30.7, -361.2]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [18.5, 30.7, -347.6]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [9.9, 32.2, -365.1]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [2.7, 32.2, -350.7]
+color = [0.03, 0.52, 1.0]
+intensity = 3.06
+radius = 32.0
+sector = 29
+
+[[light]]
+kind = "point"
+position = [-34.8, 17.0, 124.5]
+color = [0.03, 0.52, 1.0]
+intensity = 2.9
+radius = 30.2
+sector = 63
+
+[[light]]
+kind = "point"
+position = [45.5, 16.1, -293.2]
+color = [0.03, 0.52, 1.0]
+intensity = 2.73
+radius = 32.0
+sector = 71
+
+[[light]]
+kind = "point"
+position = [-34.9, 18.3, 62.8]
+color = [0.03, 0.52, 1.0]
+intensity = 2.68
+radius = 28.3
+sector = 63

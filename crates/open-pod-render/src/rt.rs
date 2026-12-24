@@ -85,8 +85,14 @@ impl TrackRt {
     /// Switches the shadows: the first time on, builds and uploads `scene`'s BVH. Gives whether
     /// they are on: never in an OpenGL 3.3 build or if the shaders lack them.
     pub(crate) fn enable(&mut self, scene: &TrackScene, on: bool) -> bool {
+        self.on = on && self.prepare(scene);
+        self.on
+    }
+
+    /// Builds and uploads `scene`'s BVH, once. Gives whether the shaders can trace through it.
+    pub(crate) fn prepare(&mut self, scene: &TrackScene) -> bool {
         #[cfg(feature = "nitro-gl43")]
-        if on && self.traced && self.buffers.is_none() {
+        if self.traced && self.buffers.is_none() {
             self.buffers = gl43::Buffers::upload(scene);
         }
         #[cfg(feature = "nitro-gl43")]
@@ -96,11 +102,10 @@ impl TrackRt {
             let _ = scene;
             false
         };
-        self.on = on && self.traced && ready;
-        self.on
+        self.traced && ready
     }
 
-    /// Gives `shader` the switch and, when on, binds the buffers (they are global GL state:
+    /// Gives `shader` the switch and binds the buffers, if there are any (they are global GL state:
     /// bound again at each view, in case anything else bound others).
     pub(crate) fn set(&self, shader: &mut Shader) {
         if !self.traced {
@@ -109,9 +114,7 @@ impl TrackRt {
         let at = shader.get_shader_location("placedShadows");
         shader.set_shader_value(at, i32::from(self.on));
         #[cfg(feature = "nitro-gl43")]
-        if self.on
-            && let Some(buffers) = &self.buffers
-        {
+        if let Some(buffers) = &self.buffers {
             buffers.bind();
         }
     }

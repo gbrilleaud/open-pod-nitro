@@ -653,3 +653,39 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      Real-ESRGAN n'y est pas : la licence des poids du modèle reste à confirmer.
      Divergence amont : `ci.yml` (ALSA, entrée `version`), `packaging/{ffmpeg.sh,Containerfile}`,
      `packaging/{windows,appimage}/build.sh`.
+  28. Nouvelles valeurs par défaut (24/12/2026, `feature/nitro-defaults`, demande de Guillaume), pour
+     la release après `1.3.0-nitro.1` : police nette (`[fonts] style = "vector"`), étincelles
+     `trails` à l'intensité 4, coup de pied de 35 km/h, graves à 2, jauge du nitro qui se remplit dès
+     le départ même sans dégât (`damage_threshold = 0`). Elles sont dans le code, donc actives sans
+     `nitro.toml` ; un fichier existant garde ses valeurs. Un test compare `nitro.toml.example` au
+     code. Une valeur hors bornes de `[impacts]` ou `[sounds]` reprend le défaut, plus 1.
+     Premier build automatique (24/12/2026) : échoué, rien de publié. Sous Linux, un `file` de
+     `[music.tracks]` écrit dans une autre casse que le fichier n'était pas trouvé (corrigé dans
+     `music.rs`) ; et GitHub n'a pas fourni de machine macOS (à relancer, rien à corriger).
+  29. Lampes peintes et vue « formes » (24/12/2026, `feature/nitro-lights-shapes`, demande de
+     Guillaume) : fichiers de lampes fournis pour 52 pistes (`[lighting] built_in`), et F10 en course
+     pour tout voir en blanc, sans textures (`shapes`, `shapes_key`). Détails, fabrication et façon de
+     corriger une piste : `docs/nitro/raytracing-study.md` §5.6. Vu sur captures en pilote automatique :
+     Beltane, Night, Megapol, Arcane. Non vus : les 48 autres pistes à lampes, l'écran partagé, l'appui
+     réel sur F10 (la vue a été lancée par `shapes = true`).
+  30. Compteur d'images par seconde (24/12/2026, `feature/nitro-fps-counter` sur
+     `feature/nitro-lights-shapes`, demande de Guillaume) : F11 ou le clic du stick droit (RS)
+     l'affiche et le masque en course. Select (Back) était déjà pris par la caméra : il se choisit par
+     `[fps] pad_button = "Back"`, Y gardant alors la caméra. Un bouton lié à la conduite ou au nitro
+     garde cet usage ; une touche réservée, ou déjà prise par le nitro ou la vue « formes », est
+     remplacée avec une note. Valeur : moyenne de la dernière demi-seconde, renouvelée quatre fois par
+     seconde, pauses exclues. Placé à droite du compteur de vitesse de la première vue, les quatre
+     coins étant au HUD ; côte à côte à deux, sans les millisecondes, faute de place. Le choix vit dans
+     `Peripherals`, donc d'une course à l'autre. Rien dans la simulation, rien dans la démonstration.
+     Modules : `crates/open-pod-nitro/src/fps.rs` (mesure), `FpsSettings` (`config.rs`),
+     `apps/game/src/fps.rs` (commande, dessin). Accroches : `race_loop.rs`, `race_render.rs`
+     (`Overlays::fps`), `input.rs` (`NitroButtons`), `hud.rs` (`first_seat`).
+     Testé : fmt ; clippy `-D warnings` du workspace et de `nitro-gl43` ; 1 374 tests sans données.
+     Vu sur captures (Beltane, OpenGL 3.3, 2560x1440) : scène sombre, vue « formes », deux joueurs
+     dans les deux découpages, quatre joueurs ; affiché aussi en Vulkan. F11 envoyée à la fenêtre du
+     jeu en OpenGL 3.3 : il s'affiche, et reste après un redémarrage (déclenché par un exécutable
+     d'essai, Ctrl n'arrivant pas à une fenêtre sans focus).
+     Non essayé : une vraie manette, F11 en Vulkan, le passage par les menus et la pause, OpenGL 4.3
+     en jeu, Linux et macOS.
+     À vérifier, hors de ce lot : en Vulkan, F10 envoyée à la fenêtre a figé le jeu (touche de menu
+     de Windows) ; à essayer au clavier.

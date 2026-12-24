@@ -68,6 +68,7 @@ Options utiles du programme (dans un terminal, depuis ce dossier) :
   NITRO à la manette     B               B (chacun la sienne)
 
   Échap / Start manette  pause
+  F11 / clic stick droit afficher ou masquer les images par seconde
   Retour arrière         remettre la voiture sur la piste
   F3 à F9                éléments du tableau de bord (compte-tours, cadran,
                          radar, dégâts + jauge nitro, classement, temps, carte)
@@ -97,7 +98,13 @@ rapports). B est réservé au nitro : si vous le liez à une commande de
 conduite, il reste à la conduite et ne déclenche plus le nitro. Y (ou Back)
 passe à la caméra suivante, Start met en pause. De même, Y lié à une commande
 de conduite, ou choisi pour le nitro (pad_button = "Y"), ne change plus de
-caméra ; Back le fait toujours.
+caméra ; Back le fait toujours, sauf si vous le donnez au compteur d'images.
+
+Compteur d'images par seconde : F11, ou un clic du stick droit (RS). Select
+(Back) change déjà de caméra ; pour qu'il commande le compteur, écrivez dans
+SAVES\nitro.toml une section [fps] avec la ligne pad_button = "Back" : Y
+continue alors de changer de caméra. Un bouton lié à la conduite ou au nitro
+garde cet usage.
 
 Régler les manettes à la main : fichier SAVES\controls.toml, une section par
 joueur. Fermez le jeu avant de le modifier (l'écran Commandes le réécrit).
@@ -134,11 +141,11 @@ En course simple et en championnat, à un joueur ou à deux en écran partagé
 nitro.
 
   - La jauge est à droite de l'indicateur de dégâts (F6).
-  - Elle se remplit une fois que la voiture a au moins 10 % de dégâts
-    (dans une course sans dégâts : dès le départ).
+  - Elle se remplit dès le départ, même sans dégât. Avec damage_threshold = 10,
+    il faut d'abord 10 % de dégâts.
   - Couleurs : grise = verrouillée, ambre = se remplit, cyan qui clignote =
     prête, blanche = nitro en cours.
-  - Jauge pleine : Espace (joueur 2 : Entrée), ou B à la manette. La voiture reçoit un coup de pied (+15 km/h d'un
+  - Jauge pleine : Espace (joueur 2 : Entrée), ou B à la manette. La voiture reçoit un coup de pied (+35 km/h d'un
     coup), puis pendant 2 s une poussée (+25 km/h par seconde) et +50 % de
     couple moteur. Elle peut dépasser sa vitesse de pointe. Flamme et fumée
     sortent de l'échappement, avec un « pfiiiuuuu » de bouteille de gaz
@@ -147,10 +154,10 @@ nitro.
 
 Tout se règle dans SAVES\nitro.toml, section [boost] : voir le chapitre 6.
 Pour un nitro très marqué, essayez par exemple :
-  kick_kmh = 40.0
+  kick_kmh = 60.0
   thrust_kmh_per_s = 60.0
   boost_seconds = 3.0
-Pour l'essayer sans abîmer la voiture : charge_seconds = 0.5.
+Pour l'essayer tout de suite : charge_seconds = 0.5.
 
 
 --------------------------------------------------------------------------------
@@ -376,13 +383,13 @@ Réglages dans SAVES\nitro.toml (relus à chaque course) :
 
   [impacts]
   enabled = true      false : pas d'étincelles ni de débris
-  intensity = 1.0     nombre de particules, de 0 (aucune) à 4
-  style = "shards"    "shards" : étincelles, éclats de métal rougeoyants qui
+  intensity = 4.0     nombre de particules, de 0 (aucune) à 4
+  style = "trails"    "shards" : étincelles, éclats de métal rougeoyants qui
                                  rebondissent, éclair sur les gros chocs
                       "short"  : étincelles courtes et vives, plus sobre
                       "trails" : étincelles longues, en traînées
 
-Trop chargé ? intensity = 0.5 calme le jeu sans changer le style.
+Trop chargé ? intensity = 1.0 calme le jeu sans changer le style.
 
 Bruitages : un choc sourd à chaque impact (un petit coup pour un contact
 léger, un boum profond qui fait travailler le caisson de basses pour un gros
@@ -395,7 +402,7 @@ des effets du menu. Réglages :
   enabled = true      false : les sons du jeu seulement
   nitro = 1.0         volume du nitro, de 0 (muet) à 2
   impacts = 1.0       volume des chocs et frottements, de 0 (muet) à 2
-  bass = 1.0          grave des chocs, de 0 (aucun) à 2 (plus de boum)
+  bass = 2.0          grave des chocs, de 0 (aucun) à 2 (plus de boum)
 
 
 --------------------------------------------------------------------------------
@@ -490,12 +497,16 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [textures.generate]      : enabled, tool, model, cache, gpu (chapitre 4 bis)
   [interface] interface HD : pack (chapitre 4 ter)
   [lighting]  lampes placées : enabled, intensity (0 à 4), cars, shadows,
-                             game_lights, file ; les lampes d'une piste
+                             built_in, game_lights, file, shapes,
+                             shapes_key ; les lampes d'une piste
                              viennent de file (un fichier, ou un dossier de
                              <PISTE>.toml), sinon du pack de [textures]
-                             (lights/<PISTE>.toml), sinon du fichier de
-                             piste du jeu (game_lights : 7 pistes de POD
+                             (lights/<PISTE>.toml), sinon de celui fourni
+                             avec Nitro (built_in : 52 pistes), sinon du
+                             jeu lui-même (game_lights : 7 pistes de POD
                              Gold en ont, dont Beltane, Zed et Galleria) ;
+                             F10 en course (shapes_key) enlève les
+                             textures : les formes et la lumière seules ;
                              shadows (ombres par lancer de rayons) ne marche
                              qu'en OpenGL 4.3 ou en Vulkan ([render],
                              chapitre 6 bis) ;
@@ -512,6 +523,9 @@ défaut). Les nombres à virgule s'écrivent avec un point : 2.5.
   [sounds]    bruitages    : enabled, nitro, impacts (chapitre 4 quater)
   [music]     musiques     : enabled, folder, default, [music.tracks]
                              (chapitre 4 quinquies)
+  [fps]       compteur     : shown (affiché au départ), key (F11),
+                             pad_button ("RS", clic du stick droit ;
+                             "Back" pour Select ; "none" pour aucun)
   [render]    moteur       : engine ("opengl" ou "vulkan"), opengl ("3.3" ou
                              "4.3"), hardware_rays, chapitre 6 bis
 

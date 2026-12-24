@@ -892,6 +892,12 @@ impl GpuScene {
         }
     }
 
+    /// Open-Pod Nitro: switches the shapes view, the car in one white (`GpuTrack::set_shapes`).
+    pub fn set_shapes(&mut self, on: bool) {
+        let [faces, _] = &mut self.shaders;
+        crate::track::set_shapes(faces, i32::from(on));
+    }
+
     /// How the car takes the view for its next draws; only with [`PartLight::Shader`].
     pub fn set_view(&mut self, view: SpecularView) {
         let [faces, _] = &mut self.shaders;

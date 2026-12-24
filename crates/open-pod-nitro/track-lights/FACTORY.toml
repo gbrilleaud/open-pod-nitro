@@ -1,0 +1,121 @@
+track = "FACTORY"
+
+[[light]]
+kind = "point"
+position = [-486.9, -7.9, 105.8]
+color = [0.41, 1.0, 0.59]
+intensity = 3.11
+radius = 31.9
+sector = 132
+
+[[light]]
+kind = "point"
+position = [54.0, -7.0, -357.6]
+color = [0.41, 1.0, 0.59]
+intensity = 2.74
+radius = 32.0
+sector = 45
+
+[[light]]
+kind = "point"
+position = [42.4, -7.0, -377.8]
+color = [0.41, 1.0, 0.59]
+intensity = 2.74
+radius = 32.0
+sector = 45
+
+[[light]]
+kind = "point"
+position = [39.0, -7.0, -401.7]
+color = [0.41, 1.0, 0.59]
+intensity = 2.74
+radius = 32.0
+sector = 45
+
+[[light]]
+kind = "point"
+position = [523.9, 26.9, -375.3]
+color = [0.41, 1.0, 0.59]
+intensity = 2.54
+radius = 32.0
+sector = 77
+
+[[light]]
+kind = "point"
+position = [-542.7, -9.3, 39.0]
+color = [0.41, 1.0, 0.59]
+intensity = 2.52
+radius = 32.0
+sector = 32
+
+[[light]]
+kind = "point"
+position = [-514.3, -8.5, 39.2]
+color = [0.41, 1.0, 0.59]
+intensity = 2.52
+radius = 32.0
+sector = 32
+
+[[light]]
+kind = "point"
+position = [-505.7, -4.9, 105.6]
+color = [0.41, 1.0, 0.59]
+intensity = 2.7
+radius = 28.5
+sector = 132
+
+[[light]]
+kind = "point"
+position = [-444.1, -11.1, 41.1]
+color = [0.41, 1.0, 0.59]
+intensity = 2.3
+radius = 32.0
+sector = 136
+
+[[light]]
+kind = "point"
+position = [-547.3, 0.1, 124.4]
+color = [0.41, 1.0, 0.59]
+intensity = 2.61
+radius = 27.8
+sector = 132
+
+[[light]]
+kind = "point"
+position = [520.5, 26.9, -89.0]
+color = [0.41, 1.0, 0.59]
+intensity = 2.21
+radius = 32.0
+sector = 82
+
+[[light]]
+kind = "point"
+position = [483.5, 26.9, -90.4]
+color = [0.41, 1.0, 0.59]
+intensity = 2.08
+radius = 32.0
+sector = 83
+
+[[light]]
+kind = "point"
+position = [487.4, 26.9, -366.2]
+color = [0.41, 1.0, 0.59]
+intensity = 1.89
+radius = 32.0
+sector = 81
+
+[[light]]
+kind = "point"
+position = [-386.3, -14.1, 26.0]
+color = [0.41, 1.0, 0.59]
+intensity = 1.98
+radius = 28.5
+sector = 136
+
+[[light]]
+kind = "point"
+position = [-414.5, -15.7, 37.7]
+color = [0.41, 1.0, 0.59]
+intensity = 1.94
+radius = 28.0
+sector = 136

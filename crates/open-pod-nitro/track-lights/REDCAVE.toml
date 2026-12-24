@@ -1,0 +1,97 @@
+track = "REDCAVE"
+
+[[light]]
+kind = "point"
+position = [638.8, 6.5, 33.2]
+color = [1.0, 0.88, 0.19]
+intensity = 2.39
+radius = 32.0
+sector = 62
+
+[[light]]
+kind = "point"
+position = [572.7, 3.8, 69.6]
+color = [1.0, 0.8, 0.0]
+intensity = 2.39
+radius = 32.0
+sector = 62
+
+[[light]]
+kind = "point"
+position = [503.9, 5.3, 74.2]
+color = [0.99, 1.0, 0.15]
+intensity = 2.39
+radius = 32.0
+sector = 62
+
+[[light]]
+kind = "point"
+position = [466.1, 5.2, 63.3]
+color = [1.0, 1.0, 0.15]
+intensity = 2.39
+radius = 32.0
+sector = 62
+
+[[light]]
+kind = "point"
+position = [652.9, 16.3, 21.2]
+color = [1.0, 0.66, 0.12]
+intensity = 2.16
+radius = 29.5
+sector = 62
+
+[[light]]
+kind = "point"
+position = [481.1, 4.4, 68.3]
+color = [1.0, 0.81, 0.12]
+intensity = 2.15
+radius = 29.3
+sector = 62
+
+[[light]]
+kind = "point"
+position = [605.1, 5.7, 55.8]
+color = [1.0, 0.83, 0.11]
+intensity = 2.11
+radius = 28.9
+sector = 62
+
+[[light]]
+kind = "point"
+position = [436.1, 5.3, 123.9]
+color = [1.0, 0.88, 0.19]
+intensity = 2.1
+radius = 28.8
+sector = 62
+
+[[light]]
+kind = "point"
+position = [518.3, 4.9, 74.9]
+color = [1.0, 0.8, 0.12]
+intensity = 2.09
+radius = 28.7
+sector = 62
+
+[[light]]
+kind = "point"
+position = [539.0, 10.9, 75.8]
+color = [1.0, 0.66, 0.06]
+intensity = 2.09
+radius = 28.7
+sector = 62
+
+[[light]]
+kind = "point"
+position = [626.1, 5.7, 44.0]
+color = [1.0, 0.46, 0.14]
+intensity = 2.03
+radius = 28.1
+sector = 62
+
+[[light]]
+kind = "point"
+position = [425.4, 15.3, 123.9]
+color = [1.0, 0.66, 0.12]
+intensity = 1.86
+radius = 26.3
+sector = 62

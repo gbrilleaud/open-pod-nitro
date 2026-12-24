@@ -1,0 +1,9 @@
+track = "TWYLITE"
+
+[[light]]
+kind = "point"
+position = [-580.6, 45.5, 97.6]
+color = [0.02, 0.42, 1.0]
+intensity = 1.05
+radius = 19.9
+sector = 32

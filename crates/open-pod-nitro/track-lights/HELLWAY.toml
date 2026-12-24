@@ -1,0 +1,129 @@
+track = "HELLWAY"
+
+[[light]]
+kind = "point"
+position = [-210.0, 62.1, 261.3]
+color = [0.61, 1.0, 0.44]
+intensity = 1.62
+radius = 24.0
+sector = 31
+
+[[light]]
+kind = "point"
+position = [-508.3, 74.9, 474.7]
+color = [1.0, 0.77, 0.68]
+intensity = 1.6
+radius = 21.1
+sector = 53
+
+[[light]]
+kind = "point"
+position = [-149.5, 64.3, 214.9]
+color = [0.61, 1.0, 0.44]
+intensity = 1.32
+radius = 25.4
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-227.3, 67.1, 267.6]
+color = [0.61, 1.0, 0.44]
+intensity = 1.46
+radius = 22.1
+sector = 31
+
+[[light]]
+kind = "point"
+position = [-235.0, 67.5, 217.9]
+color = [0.61, 1.0, 0.44]
+intensity = 1.27
+radius = 24.7
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-217.9, 64.7, 216.1]
+color = [0.61, 1.0, 0.44]
+intensity = 1.25
+radius = 24.4
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-684.0, 75.0, 361.8]
+color = [1.0, 0.77, 0.68]
+intensity = 1.4
+radius = 21.7
+sector = 55
+
+[[light]]
+kind = "point"
+position = [-665.6, 75.0, 483.4]
+color = [1.0, 0.77, 0.68]
+intensity = 1.4
+radius = 21.7
+sector = 55
+
+[[light]]
+kind = "point"
+position = [-693.3, 75.0, 425.4]
+color = [1.0, 0.77, 0.68]
+intensity = 1.4
+radius = 21.7
+sector = 55
+
+[[light]]
+kind = "point"
+position = [-193.5, 63.3, 227.9]
+color = [0.61, 1.0, 0.44]
+intensity = 1.22
+radius = 23.9
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-171.2, 63.6, 271.1]
+color = [0.61, 1.0, 0.44]
+intensity = 1.34
+radius = 20.8
+sector = 31
+
+[[light]]
+kind = "point"
+position = [-110.6, 58.8, 225.2]
+color = [0.61, 1.0, 0.44]
+intensity = 1.17
+radius = 23.2
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-401.0, 74.9, 466.8]
+color = [1.0, 0.77, 0.68]
+intensity = 1.26
+radius = 21.1
+sector = 52
+
+[[light]]
+kind = "point"
+position = [-418.5, 74.9, 510.4]
+color = [1.0, 0.77, 0.68]
+intensity = 1.26
+radius = 21.1
+sector = 52
+
+[[light]]
+kind = "point"
+position = [-131.5, 68.2, 222.6]
+color = [0.61, 1.0, 0.44]
+intensity = 1.05
+radius = 21.4
+sector = 33
+
+[[light]]
+kind = "point"
+position = [-172.2, 67.1, 232.9]
+color = [0.61, 1.0, 0.44]
+intensity = 1.02
+radius = 21.0
+sector = 33

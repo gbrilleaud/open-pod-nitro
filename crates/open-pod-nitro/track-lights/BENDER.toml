@@ -1,0 +1,49 @@
+track = "BENDER"
+
+[[light]]
+kind = "point"
+position = [171.7, 26.6, 59.3]
+color = [1.0, 0.77, 0.52]
+intensity = 2.07
+radius = 24.3
+sector = 32
+
+[[light]]
+kind = "point"
+position = [168.4, 27.3, 98.9]
+color = [1.0, 0.77, 0.52]
+intensity = 2.06
+radius = 24.2
+sector = 32
+
+[[light]]
+kind = "point"
+position = [112.4, 26.9, 96.9]
+color = [1.0, 0.77, 0.52]
+intensity = 2.05
+radius = 24.1
+sector = 32
+
+[[light]]
+kind = "point"
+position = [115.8, 27.6, 57.4]
+color = [1.0, 0.77, 0.52]
+intensity = 2.05
+radius = 24.1
+sector = 32
+
+[[light]]
+kind = "point"
+position = [141.7, 30.5, 100.9]
+color = [1.0, 0.77, 0.52]
+intensity = 2.01
+radius = 23.7
+sector = 32
+
+[[light]]
+kind = "point"
+position = [141.7, 30.4, 55.4]
+color = [1.0, 0.77, 0.52]
+intensity = 2.01
+radius = 23.7
+sector = 32

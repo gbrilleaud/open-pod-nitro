@@ -6,14 +6,14 @@
 //! ```toml
 //! [boost]
 //! enabled = true
-//! damage_threshold = 10        # percent of the car's damage from which the gauge fills
+//! damage_threshold = 0         # percent of the car's damage from which the gauge fills (0: at once)
 //! charge_without_damage = true # races without damage: the gauge fills from the start
 //! charge_seconds = 8.0         # empty to full at reference_kmh …
 //! reference_kmh = 300.0        # … in proportion to the car's top speed
 //! boost_seconds = 2.0
 //! torque_gain = 0.5            # +50 % engine drive while boosting
 //! thrust_kmh_per_s = 25.0      # a push of its own, past the top speed too
-//! kick_kmh = 15.0              # speed added at once as it fires
+//! kick_kmh = 35.0              # speed added at once as it fires
 //! key = "Space"
 //! pad_button = "B"            # a gamepad's button too (Xbox names; "none": no button)
 //!
@@ -40,6 +40,8 @@
 //! game_lights = true           # a track without a file: its own lights, from the game's file
 //! file = "my-lights.toml"      # another file, or a folder of `<TRACK>.toml`, relative to the
 //!                              # save folder [default: the pack's]
+//! shapes = false               # races start in the shapes view: all white, light only
+//! shapes_key = "F10"           # the key that switches it
 //!
 //! [bloom]                      # a glow around bright lights
 //! enabled = true               # off: the game's picture
@@ -72,7 +74,7 @@
 //! enabled = true               # Nitro's own sounds: the nitro's rush, the hits' cracks
 //! nitro = 1.0                  # the nitro's rush, 0 (silent) to 2
 //! impacts = 1.0                # the cracks and grinds of the hits and scrapes, 0 to 2
-//! bass = 1.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
+//! bass = 2.0                   # the hits' boom, for a subwoofer, 0 (none) to 2
 //!
 //! [music]                      # the player's own music, a file per track
 //! enabled = true
@@ -83,6 +85,11 @@
 //! BELTANE = "another song.mp3"
 //! ZED = { file = "loud.mp3", volume = 0.6 }
 //! ARCADE = "original"          # the game's
+//!
+//! [fps]                        # the frame counter, in races
+//! shown = false                # races start with it
+//! key = "F11"                  # the key that shows and hides it
+//! pad_button = "RS"            # a gamepad's button too ("Back": Select; "none": no button)
 //!
 //! [render]                     # read once, as the game starts
 //! engine = "opengl"            # "vulkan": the wgpu build, open-pod-vulkan beside open-pod;
@@ -115,6 +122,14 @@ pub const FILE_NAME: &str = "nitro.toml";
 const DEFAULT_KEY: Key = Key::from_code(32);
 /// Enter: player 2's nitro.
 const DEFAULT_KEY_PLAYER2: Key = Key::from_code(257);
+/// The shapes view's key by default: F10, which neither the race nor the menus use.
+const DEFAULT_SHAPES_KEY: Key = Key::from_code(299);
+/// The frame counter's key by default: F11, which neither the race nor the menus use, and the
+/// next ones if another setting has it.
+const FPS_KEYS: [Key; 3] = [Key::from_code(300), DEFAULT_SHAPES_KEY, Key::from_code(301)];
+/// The frame counter's pad button by default: a click of the right stick, which nothing else
+/// uses. Back (Select) changes the camera.
+const DEFAULT_FPS_BUTTON: PadButton = PadButton::RightStick;
 /// The nitro's pad button by default: B, the right face button. No driving control is bound to
 /// a pad by default; B is the one the right thumb reaches without letting go of RT (the usual
 /// throttle), and the one least likely to be bound for driving: a player who mirrors the
@@ -166,6 +181,8 @@ pub struct NitroConfig {
     pub music: MusicSettings,
     /// A glow around the bright lights, the tunnels' first.
     pub bloom: BloomSettings,
+    /// The frame counter.
+    pub fps: FpsSettings,
     /// The engine, and the OpenGL, the game draws with.
     pub render: RenderSettings,
 }
@@ -316,13 +333,21 @@ pub struct LightingSettings {
     /// (`docs/nitro/raytracing-study.md` §5.2). Only in a build with the `nitro-gl43` feature
     /// (OpenGL 4.3); elsewhere it does nothing.
     pub shadows: bool,
-    /// Whether a track without a lights file takes its own lights, those the game lights its
+    /// Whether a track without a lights file takes the one Nitro comes with, if there is one:
+    /// its own lights and the lamps painted on its pictures.
+    pub built_in: bool,
+    /// Whether a track without any lights file takes its own lights, those the game lights its
     /// cars with.
     pub game_lights: bool,
     /// A lights file of the player's, or a folder of them named `<TRACK>.toml`, absolute or
     /// relative to the save folder, used over the pack's; a file holds the track it is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
+    /// Whether races start in the shapes view: everything in one white, without pictures, lit by
+    /// the sky and the lamps (`docs/nitro/raytracing-study.md` §5.6).
+    pub shapes: bool,
+    /// The key that switches the shapes view in a race.
+    pub shapes_key: Key,
 }
 
 impl Default for LightingSettings {
@@ -332,8 +357,11 @@ impl Default for LightingSettings {
             intensity: 1.0,
             cars: true,
             shadows: true,
+            built_in: true,
             game_lights: true,
             file: None,
+            shapes: false,
+            shapes_key: DEFAULT_SHAPES_KEY,
         }
     }
 }
@@ -355,6 +383,13 @@ impl LightingSettings {
                 self.intensity
             ));
             self.intensity = 1.0;
+        }
+        if self.shapes_key.is_reserved() {
+            notes.push(format!(
+                "shapes_key {} is a race key: {DEFAULT_SHAPES_KEY}",
+                self.shapes_key
+            ));
+            self.shapes_key = DEFAULT_SHAPES_KEY;
         }
         (self, notes)
     }
@@ -573,7 +608,8 @@ impl TextureSettings {
 pub struct BoostTuning {
     /// The nitro in races for one player or two on a split screen. Off, races are open-pod's.
     pub enabled: bool,
-    /// Damage, in percent of the car's, from which the gauge fills (0–100).
+    /// Damage, in percent of the car's, from which the gauge fills (0–100): 0, from the start,
+    /// intact or not.
     pub damage_threshold: u8,
     /// In a race without damage (easy, damage off), whether the gauge fills from the start.
     pub charge_without_damage: bool,
@@ -639,14 +675,14 @@ impl Default for BoostTuning {
     fn default() -> Self {
         Self {
             enabled: true,
-            damage_threshold: 10,
+            damage_threshold: 0,
             charge_without_damage: true,
             charge_seconds: 8.0,
             reference_kmh: 300.0,
             boost_seconds: 2.0,
             torque_gain: 0.5,
             thrust_kmh_per_s: 25.0,
-            kick_kmh: 15.0,
+            kick_kmh: 35.0,
             key: DEFAULT_KEY,
             key_player2: DEFAULT_KEY_PLAYER2,
             pad_button: Some(DEFAULT_PAD_BUTTON),
@@ -734,6 +770,57 @@ impl BoostTuning {
     }
 }
 
+/// `[fps]`: the frame counter of the races.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FpsSettings {
+    /// Whether the game's first race starts with it; the player's choice then stands until the
+    /// game closes.
+    pub shown: bool,
+    /// The key that shows and hides it.
+    pub key: Key,
+    /// The pad button that does too, on any pad, by the names of `[boost]`'s: `Back` (Select)
+    /// as well, which then changes no camera. Not `Start`, the pause.
+    #[serde(with = "pad_button_name")]
+    pub pad_button: Option<PadButton>,
+}
+
+impl Default for FpsSettings {
+    fn default() -> Self {
+        Self {
+            shown: false,
+            key: FPS_KEYS[0],
+            pad_button: Some(DEFAULT_FPS_BUTTON),
+        }
+    }
+}
+
+impl FpsSettings {
+    /// The settings with a key of the race's or of `taken`, those of the other settings, and the
+    /// pause's button replaced, with a note for each.
+    #[must_use]
+    pub fn checked(mut self, taken: &[Key]) -> (Self, Vec<String>) {
+        let mut notes = Vec::new();
+        if self.key.is_reserved() || taken.contains(&self.key) {
+            let free = (FPS_KEYS.into_iter())
+                .find(|key| !taken.contains(key))
+                .unwrap_or(FPS_KEYS[0]);
+            notes.push(format!(
+                "[fps] key {} is a race key or another setting's: {free}",
+                self.key
+            ));
+            self.key = free;
+        }
+        if self.pad_button == Some(PadButton::Start) {
+            notes.push(format!(
+                "[fps] pad_button Start is the pause's: {DEFAULT_FPS_BUTTON:?}"
+            ));
+            self.pad_button = Some(DEFAULT_FPS_BUTTON);
+        }
+        (self, notes)
+    }
+}
+
 impl NitroConfig {
     /// `nitro.toml` in `save_dir`.
     #[must_use]
@@ -784,6 +871,9 @@ impl NitroConfig {
         notes.extend(music_notes);
         let (bloom, bloom_notes) = config.bloom.checked();
         notes.extend(bloom_notes);
+        let taken = [boost.key, boost.key_player2, lighting.shapes_key];
+        let (fps, fps_notes) = config.fps.checked(&taken);
+        notes.extend(fps_notes);
         for note in notes {
             log::warn!("{FILE_NAME}: {note}");
         }
@@ -798,6 +888,7 @@ impl NitroConfig {
             sounds,
             music,
             bloom,
+            fps,
             render: config.render,
         }
     }
@@ -861,6 +952,14 @@ mod tests {
         assert_eq!(path, Some(Path::new("save").join("l.toml")));
         let (lighting, notes) = config.lighting.checked();
         assert_eq!((lighting.intensity, notes.len()), (1.0, 1));
+        // The shapes view: off, on F10; a race key falls back.
+        let read = |text| NitroConfig::from_toml(text).unwrap().lighting.checked();
+        let (lighting, _) = read("");
+        assert!(!lighting.shapes);
+        assert_eq!(lighting.shapes_key.to_string(), "F10");
+        let (lighting, notes) = read("[lighting]\nshapes = true\nshapes_key = \"F2\"\n");
+        assert!(lighting.shapes);
+        assert_eq!((lighting.shapes_key, notes.len()), (DEFAULT_SHAPES_KEY, 1));
     }
 
     #[test]
@@ -942,6 +1041,36 @@ mod tests {
         }
     }
 
+    /// `[fps]`: hidden, on F11 and the right stick's click; Back may be chosen, Start not.
+    #[test]
+    fn the_frame_counter_has_a_key_and_a_button() {
+        let read = |text: &str| NitroConfig::from_toml(text).unwrap().fps.checked(&[]);
+        let (fps, notes) = read("");
+        assert_eq!((fps.shown, fps.key.to_string()), (false, "F11".to_owned()));
+        assert_eq!(fps.pad_button, Some(PadButton::RightStick));
+        assert!(!fps.key.is_reserved() && notes.is_empty());
+
+        let (fps, notes) = read("[fps]\nshown = true\nkey = \"P\"\npad_button = \"Back\"\n");
+        assert!(fps.shown && notes.is_empty());
+        assert_eq!(fps.key, Key::from_code(80));
+        assert_eq!(fps.pad_button, Some(PadButton::Back));
+        assert_eq!(read("[fps]\npad_button = \"none\"\n").0.pad_button, None);
+
+        let (fps, notes) = read("[fps]\nkey = \"F2\"\npad_button = \"Start\"\n");
+        assert_eq!((fps, notes.len()), (FpsSettings::default(), 2));
+        assert!(NitroConfig::from_toml("[fps]\npad_button = \"Select\"\n").is_err());
+    }
+
+    /// A key another setting has is left to it.
+    #[test]
+    fn the_frame_counters_key_gives_way() {
+        let key = |code| Key::from_code(code);
+        let (fps, notes) = FpsSettings::default().checked(&[key(32), key(300)]);
+        assert_eq!((fps.key, notes.len()), (DEFAULT_SHAPES_KEY, 1));
+        let (fps, _) = FpsSettings::default().checked(&[key(300), DEFAULT_SHAPES_KEY]);
+        assert_eq!(fps.key, key(301));
+    }
+
     #[test]
     fn a_misspelt_key_is_an_error() {
         assert!(NitroConfig::from_toml("[boost]\ntorque = 1.0\n").is_err());
@@ -1003,14 +1132,28 @@ mod tests {
         );
     }
 
-    /// `[fonts]`: the original look by default, the vector font when asked; the file round
+    /// Guillaume's defaults (24 December 2026), and the commented file shipped with the releases,
+    /// which must give them.
+    #[test]
+    fn the_shipped_example_gives_the_defaults() {
+        let config = NitroConfig::default();
+        assert_eq!(config.boost.damage_threshold, 0);
+        assert_eq!(config.boost.kick_kmh, 35.0);
+        assert_eq!(config.impacts.style, crate::ImpactStyle::Trails);
+        assert_eq!(config.impacts.intensity, 4.0);
+        assert_eq!(config.sounds.bass, 2.0);
+        let example = include_str!("../../../docs/nitro/nitro.toml.example");
+        assert_eq!(NitroConfig::from_toml(example).unwrap(), config);
+    }
+
+    /// `[fonts]`: the vector font by default, the original look when asked; the file round
     /// trips and an unknown look is refused.
     #[test]
-    fn fonts_take_the_original_look_unless_asked() {
+    fn fonts_take_the_vector_look_unless_asked() {
         use crate::fonts::FontStyle;
-        assert_eq!(NitroConfig::default().fonts.style, FontStyle::Original);
-        let config = NitroConfig::from_toml("[fonts]\nstyle = \"vector\"\n").unwrap();
-        assert_eq!(config.fonts.style, FontStyle::Vector);
+        assert_eq!(NitroConfig::default().fonts.style, FontStyle::Vector);
+        let config = NitroConfig::from_toml("[fonts]\nstyle = \"original\"\n").unwrap();
+        assert_eq!(config.fonts.style, FontStyle::Original);
         assert_eq!(config.fonts.scale, 4);
         assert_eq!(NitroConfig::from_toml(&config.to_toml()).unwrap(), config);
         assert!(NitroConfig::from_toml("[fonts]\nstyle = \"comic\"\n").is_err());
@@ -1107,11 +1250,11 @@ mod tests {
     /// A section this build does not know, or a bad key in one, costs only that section.
     #[test]
     fn an_unknown_section_leaves_the_others_standing() {
-        let text = "[fonts]\nstyle = \"vector\"\n\n[future]\npack = \"x\"\n\n\
-                    [boost]\nkick_kmh = 35.0\nnot_a_key = 1\n";
+        let text = "[fonts]\nstyle = \"original\"\n\n[future]\npack = \"x\"\n\n\
+                    [boost]\nkick_kmh = 50.0\nnot_a_key = 1\n";
         assert!(NitroConfig::from_toml(text).is_err());
         let (config, notes) = NitroConfig::from_toml_lenient(text).unwrap();
-        assert_eq!(config.fonts.style, crate::FontStyle::Vector);
+        assert_eq!(config.fonts.style, crate::FontStyle::Original);
         assert_eq!(config.boost, BoostTuning::default());
         assert_eq!(notes.len(), 2);
         assert!(notes.iter().any(|n| n.starts_with("[future]")));

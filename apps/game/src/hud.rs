@@ -190,6 +190,11 @@ impl GameHud {
         }
     }
 
+    /// Open-Pod Nitro: the first view's place on the screen.
+    pub(crate) fn first_seat(&self) -> Seat {
+        self.views[PLAYER].hud.seat()
+    }
+
     /// `--hud`: whether `draw` draws anything.
     pub(crate) fn set_visibility(&mut self, visibility: HudVisibility) {
         self.visibility = visibility;

@@ -193,6 +193,62 @@ vec3 placedLamps(vec3 at, vec3 n, vec3 face, vec3 eye, float gloss, float shine)
     };
 }
 
+/// GLSL of Open-Pod Nitro's shapes view ([`GpuTrack::set_shapes`], `docs/nitro/raytracing-study.md` §5.6):
+/// everything in one white, lit by an even white sky and the lamps. How much of the sky a point
+/// sees comes from rays through the track's BVH where the build traces, which gives the soft
+/// shadows of corners and tunnels; elsewhere from the way its face looks and the game's light.
+macro_rules! shapes_glsl {
+    () => {
+        r"
+// 0: off, 1: without rays, 2: with rays (NITRO_RT).
+uniform int shapes;
+const vec3 SHAPES_WHITE = vec3(0.92);
+#ifdef NITRO_RT
+const int SKY_RAYS = 12;
+// The longest ray, in units: what lies further hides no sky.
+const float SKY_REACH = 45.0;
+// The share of the sky seen from `at` on a face of normal `n`, 0 to 1: rays spread over the
+// half sphere by the cosine, turned from pixel to pixel. Their lengths differ, short ones more
+// often, so that what is near darkens more than what is far.
+float skySeen(vec3 at, vec3 n) {
+    vec3 side = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    vec3 along = cross(n, side);
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 from = at + n * SHADOW_BIAS;
+    float seen = 0.0;
+    for (int i = 0; i < SKY_RAYS; i++) {
+        float u = (float(i) + noise) / float(SKY_RAYS);
+        float turn = 2.39996323 * float(i) + 6.2831853 * noise;
+        float r = sqrt(u);
+        vec3 way = side * (r * cos(turn)) + along * (r * sin(turn)) + n * sqrt(1.0 - u);
+        float far = fract(float(i) * 0.61803399 + noise);
+        seen += shadowRay(from, from + way * (LAMP_CLEARANCE + 0.2 + SKY_REACH * far * far));
+    }
+    return seen / float(SKY_RAYS);
+}
+#endif
+// The white under `light`, bright lamps held short of a flat white.
+vec3 shapesTone(vec3 light) {
+    return SHAPES_WHITE * (1.0 - exp(-1.5 * light));
+}
+// The colour of a point in the shapes view: `n` its face's normal, `baked` the game's light there
+// (1: plain), `lamps` what the lamps add.
+vec3 shapesColor(vec3 at, vec3 n, float baked, vec3 lamps) {
+    // The sky is brighter above than at the horizon; the ground sends some back.
+    float sky = 0.55 + 0.15 * n.y;
+#ifdef NITRO_RT
+    if (shapes == 2) {
+        sky *= 0.06 + 0.94 * skySeen(at, n);
+        return shapesTone(sky + lamps);
+    }
+#endif
+    sky *= clamp(0.25 + 0.75 * baked, 0.0, 1.0);
+    return shapesTone(sky + lamps);
+}
+"
+    };
+}
+
 /// Vertex shader of track geometry: raylib's inputs plus the view depth for the game view
 /// and the place in the world for the headlights. For Glide it splits the vertex's light `s`
 /// (the doubled colour) into the α and the grey PODX3DFX gives a vertex, which Glide then
@@ -504,6 +560,7 @@ void main() {
 pub(crate) const TRACK_FS: &str = concat!(
     headlights_glsl!(),
     placed_lamps_glsl!(),
+    shapes_glsl!(),
     r"
 centroid in vec2 fragTexCoord;
 in vec4 fragColor;
@@ -680,6 +737,12 @@ void main() {
     if (placedCount > 0 && !unlit) {
         extra += placedLamps(fragWorld, placedNormal, faceNormal, eyeWay, placedGloss, placedShine);
     }
+    if (shapes != 0) {
+        float baked = glide != 0 ? fragAlpha.g : 2.0 * fragColor.g;
+        vec3 white = unlit ? vec3(1.0) : shapesColor(fragWorld, faceNormal, baked, extra);
+        finalColor = vec4(white, 1.0);
+        return;
+    }
     vec3 lit;
     if (glide != 0) {
         vec3 alpha = min(fragAlpha + extra, 1.0);
@@ -749,12 +812,15 @@ uniform sampler2D texture0;
 uniform int gameView;
 uniform float drawDistance;
 uniform float alpha;
+// Open-Pod Nitro: the shapes view, a plain face.
+uniform int shapes;
 out vec4 finalColor;
 void main() {
     if (gameView != 0 && fragDepth > drawDistance) {
         discard;
     }
-    vec3 lit = min(texture(texture0, fragTexCoord).rgb * alpha + fragColor.rgb, 1.0);
+    vec3 texel = shapes != 0 ? vec3(0.8) : texture(texture0, fragTexCoord).rgb;
+    vec3 lit = min(texel * alpha + fragColor.rgb, 1.0);
     finalColor = vec4(lit, alpha);
 }
 ";
@@ -823,6 +889,12 @@ const SHINE: f32 = 0.6;
 /// The grain's strength at `detail` 1: at one standard deviation of the grain, about ±12 % of
 /// the light, close up.
 const DETAIL: f32 = 0.3;
+
+/// Sets a track shader's shapes view (`shapes_glsl`): 0 off, 1 without rays, 2 with.
+pub(crate) fn set_shapes(shader: &mut Shader, shapes: i32) {
+    let at = shader.get_shader_location("shapes");
+    shader.set_shader_value(at, shapes);
+}
 
 /// Sets a relief shader's uniforms (`relief_shaders`) for `look`.
 pub(crate) fn set_relief_look(shader: &mut Shader, look: ReliefLook) {
@@ -1289,6 +1361,24 @@ impl GpuTrack {
             self.rt.set(&mut objects.shader);
         }
         on
+    }
+
+    /// Open-Pod Nitro: switches the shapes view: the track in one white, without its pictures.
+    /// The first time on, a build that traces builds `scene`'s BVH for the light of the sky.
+    pub fn set_shapes(&mut self, scene: &TrackScene, on: bool) {
+        let traced = on && self.rt.prepare(scene);
+        let shapes = if traced { 2 } else { i32::from(on) };
+        set_shapes(&mut self.shader, shapes);
+        set_shapes(&mut self.mirror_shader, shapes);
+        self.rt.set(&mut self.shader);
+        if let Some((shader, _, _)) = &mut self.relief {
+            set_shapes(shader, shapes);
+            self.rt.set(shader);
+        }
+        for objects in object_shaders(&mut self.objects_lit, &mut self.objects_relief) {
+            set_shapes(&mut objects.shader, shapes);
+            self.rt.set(&mut objects.shader);
+        }
     }
 
     /// Draws the layers of the kinds `shows` and the route sectors `sectors` accepts. Animated
