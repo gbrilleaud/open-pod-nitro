@@ -688,5 +688,10 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      d'essai, Ctrl n'arrivant pas à une fenêtre sans focus).
      Non essayé : une vraie manette, F11 en Vulkan, le passage par les menus et la pause, OpenGL 4.3
      en jeu, Linux et macOS.
-     À vérifier, hors de ce lot : en Vulkan, F10 envoyée à la fenêtre a figé le jeu (touche de menu
-     de Windows) ; à essayer au clavier.
+     Vérifié ensuite : F10 en Vulkan, envoyée au niveau du système à la fenêtre au premier plan,
+     bascule la vue sans figer le jeu ; le gel venait sans doute de la touche simulée par message.
+  31. Release sans attendre macOS (24/12/2026, `feature/nitro-release-macos`, demande de Guillaume) :
+     GitHub n'a donné aucune machine macOS, deux fois de suite, et la release attendait ce contrôle.
+     Elle sort maintenant dès que Linux et Windows passent ; le paquet macOS s'y ajoute quand ses
+     contrôles passent (`macos` puis `add-macos` dans `release.yml`). Sans machine : relancer ce qui a
+     échoué, « Re-run failed jobs ». Accroche amont : l'entrée `jobs` de `ci.yml`.

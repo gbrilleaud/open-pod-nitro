@@ -4,9 +4,13 @@
 # the notes list the commits since the last release.
 #
 #   version   the number, and whether to publish
-#   ci        every check, and the macOS package (packaging/macos/build.sh)
+#   ci        every check but macOS's
 #   package   the Linux and Windows packages, in their containers (packaging/container.sh)
 #   release   the tag and the release, only when all of the above passed
+#   macos     macOS's checks and package (packaging/macos/build.sh); GitHub often has no such
+#             machine to give, so the release does not wait for it
+#   add-macos its package, added to the release once its checks passed. When no machine came:
+#             "Re-run failed jobs", within 30 days
 #
 # A push that only changes documents releases nothing, nor does one whose last commit's message
 # has [skip ci]. By hand (Actions → Release → Run workflow): on main, a release; on any other
@@ -56,6 +60,14 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.version.outputs.version }}
+      jobs: others
+
+  macos:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      jobs: macos
 
   package:
     needs: version
@@ -111,3 +123,23 @@ jobs:
           gh release create "v$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Open-Pod Nitro $VERSION" --notes-file notes.md
+
+  add-macos:
+    needs: [version, release, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-macos
+          path: dist
+
+      - name: Add
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mv dist/open-pod-macos-arm64.zip dist/open-pod-nitro-macos-arm64.zip
+          gh release upload "v$VERSION" dist/open-pod-nitro-macos-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" --clobber

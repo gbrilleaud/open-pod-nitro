@@ -17,6 +17,9 @@ on:
       version:   # Open-Pod Nitro: the release's, for the macOS package; none: Cargo.toml's
         type: string
         default: ''
+      jobs:   # Open-Pod Nitro: 'macos', only that job; 'others', all but it; none: all
+        type: string
+        default: ''
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,6 +31,7 @@ env:
 
 jobs:
   linux:
+    if: inputs.jobs != 'macos'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +69,7 @@ jobs:
       - run: cargo test --workspace --no-fail-fast
 
   windows-build:
+    if: inputs.jobs != 'macos'
     runs-on: ubuntu-24.04
     env:
       TARGET: x86_64-pc-windows-gnu
@@ -119,6 +124,7 @@ jobs:
 
   windows:
     needs: windows-build
+    if: inputs.jobs != 'macos'
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -137,6 +143,7 @@ jobs:
           done
 
   macos:
+    if: inputs.jobs != 'others'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -186,6 +193,7 @@ jobs:
           retention-days: 1
 
   deny:
+    if: inputs.jobs != 'macos'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
