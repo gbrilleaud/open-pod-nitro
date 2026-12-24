@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The cockpit's small pictures redrawn over an interface pack's HUD pages: the words under the
-//! speed (its unit, the gear) in the vector font, the ranking's round markers as true discs, and
-//! the radar's cars.
+//! speed (its unit, the gear) in the vector font, the ranking's round markers and the rev
+//! counter's segments in relief, lit from the top left, and the radar's cars.
 //! In the game they are a dozen texels high, which every enlarger smears. All is read from the
 //! game's pictures, never the pack's, so a pack's author has nothing to prepare; one whose
 //! pictures are clean already says so in [`PACK_FILE`] (`docs/nitro/interface-hd.md`).
@@ -44,6 +44,19 @@ const DISCS: [(&str, u8); 4] = [
     ("typo022", b'`'),
     ("typo023", b'`'),
 ];
+/// The rev counter's segments, a colour per font (element 2), alone on the screen and in split
+/// screen.
+const SEGMENTS: [(&str, u8); 6] = [
+    ("typo021", b'$'),
+    ("typo022", b'$'),
+    ("typo023", b'$'),
+    ("typo030", b'$'),
+    ("typo031", b'$'),
+    ("typo032", b'$'),
+];
+/// A segment's lit and shadowed edges, and its corners' radius, in the game's texels.
+const BEVEL: f32 = 1.0;
+const SEGMENT_CORNER: f32 = 0.75;
 /// The radar's cars, a colour per font (element 5): a frame and a cabin towards one end, which
 /// says where the car heads.
 const CARS: [&str; 4] = ["typo029", "typo030", "typo031", "typo032"];
@@ -57,16 +70,18 @@ const CAR_CORNER: f32 = 1.0;
 /// Its cabin: length and width, and how far it lies from the middle.
 const CABIN: (f32, f32) = (4.5, 2.5);
 const CABIN_OFFSET: f32 = 3.0;
-/// Texels whose channels differ by this much are a radar car's colour.
-const CAR_CHROMA: u8 = 40;
+/// Texels whose channels differ by this much are coloured, the others a grey edge.
+const CHROMA: u8 = 40;
 /// The room added between a word's letters, in capital heights.
 const WORD_SPACING: f32 = 0.05;
 /// The size a word is measured at before it is fitted.
 const REFERENCE: f32 = 400.0;
-/// Texels whose channels differ by this much are a disc's colour; the others its grey edge.
-const CHROMA: u8 = 60;
-/// A disc's rim, in the game's texels.
-const DISC_RIM: f32 = 1.0;
+/// A marker's metal ring, the dark gap inside it and the cap's side wall, in the game's texels.
+const RING: f32 = 0.7;
+const GAP: f32 = 0.2;
+const WALL: f32 = 0.45;
+/// The ring's grey.
+const METAL: [f32; 3] = [118.0, 118.0, 122.0];
 
 /// The file beside `pack.toml` where a pack says that its words and markers are clean already.
 /// Not a key of `pack.toml`: the versions before it refuse a pack with a key they do not know.
@@ -129,23 +144,34 @@ pub fn redraw(file: &FontFile, style: FontStyle, packed: &[(String, usize)], pag
     };
 
     let discs: Vec<Spot> = DISCS.iter().filter_map(|&(f, c)| spot(f, c)).collect();
-    let edge = rim_grey(&discs);
     // One size for all the colours.
-    let radius = (discs.iter().filter_map(Disc::of))
-        .map(|disc| disc.radius)
+    let radius = (discs.iter().filter_map(disc_place))
+        .map(|(_, radius)| radius)
         .fold(f32::INFINITY, f32::min);
     for spot in &discs {
-        if let (Some(disc), Some(page)) = (Disc::of(spot), pages.get_mut(&spot.key)) {
-            let scale = page.width() / spot.original.width();
-            disc.draw(page, scale, &spot.glyph, radius, edge);
+        if let (Some((centre, _)), Some((colour, _)), Some(page)) = (
+            disc_place(spot),
+            colours(std::iter::once(spot)),
+            pages.get_mut(&spot.key),
+        ) {
+            draw_button(page, spot, centre, radius, colour);
         }
     }
-
+    for (font, character) in SEGMENTS {
+        let Some(spot) = spot(font, character) else {
+            continue;
+        };
+        if let (Some((colour, _)), Some(page)) =
+            (colours(std::iter::once(&spot)), pages.get_mut(&spot.key))
+        {
+            draw_segment(page, &spot, colour);
+        }
+    }
     for font in CARS {
         let cars: Vec<(usize, Spot)> = (HEADINGS.iter().enumerate())
             .filter_map(|(turn, &c)| Some((turn, spot(font, c)?)))
             .collect();
-        let Some((cabin, frame)) = car_colours(cars.iter().map(|(_, spot)| spot)) else {
+        let Some((cabin, frame)) = colours(cars.iter().map(|(_, spot)| spot)) else {
             continue;
         };
         for (turn, spot) in &cars {
@@ -182,33 +208,10 @@ fn shared_tones(spots: &[Spot]) -> Tones {
     )
 }
 
-/// The mean of the dark greys around the markers' colours; black without any.
-fn rim_grey(discs: &[Spot]) -> [u8; 3] {
-    let mut sum = [0u32; 3];
-    let mut count = 0;
-    for Spot {
-        glyph, original, ..
-    } in discs
-    {
-        for y in glyph.top..=glyph.bottom {
-            for x in glyph.left..=glyph.right {
-                let [r, g, b, a] = original.get(x as usize, y as usize);
-                if a != 0 && chroma([r, g, b]) < CHROMA && luma([r, g, b]) < CORE_LUMA {
-                    for (sum, channel) in sum.iter_mut().zip([r, g, b]) {
-                        *sum += u32::from(channel);
-                    }
-                    count += 1;
-                }
-            }
-        }
-    }
-    sum.map(|sum| (sum / count.max(1)) as u8)
-}
-
-/// The colours of a radar car over all its headings: its cabin's, the brightest, and its
-/// frame's on the lit side; none without any colour.
-fn car_colours<'a>(cars: impl Iterator<Item = &'a Spot>) -> Option<([f32; 3], [f32; 3])> {
-    let texels: Vec<[u8; 3]> = cars
+/// The colours of pictures of one hue: the brightest (a marker's, a segment's, a car's cabin) and
+/// the next one down (a car's frame on its lit side); none without any colour.
+fn colours<'a>(spots: impl Iterator<Item = &'a Spot>) -> Option<([f32; 3], [f32; 3])> {
+    let texels: Vec<[u8; 3]> = spots
         .flat_map(
             |Spot {
                  glyph, original, ..
@@ -220,7 +223,7 @@ fn car_colours<'a>(cars: impl Iterator<Item = &'a Spot>) -> Option<([f32; 3], [f
         )
         .filter(|pixel| pixel[3] != 0)
         .map(|[r, g, b, _]| [r, g, b])
-        .filter(|&colour| chroma(colour) >= CAR_CHROMA)
+        .filter(|&colour| chroma(colour) >= CHROMA)
         .collect();
     let light = |colour: &[u8; 3]| f32::from(colour.iter().copied().max().unwrap_or(0));
     let most = texels.iter().map(light).fold(0.0, f32::max);
@@ -235,8 +238,8 @@ fn car_colours<'a>(cars: impl Iterator<Item = &'a Spot>) -> Option<([f32; 3], [f
         }
         (count > 0.0).then(|| sum.map(|sum| sum / count))
     };
-    let cabin = mean(0.9..=1.0)?;
-    Some((cabin, mean(0.5..=0.8).unwrap_or(cabin)))
+    let bright = mean(0.9..=1.0)?;
+    Some((bright, mean(0.5..=0.8).unwrap_or(bright)))
 }
 
 /// Replaces a radar car's box by the car, `turn` eighths of a turn from the cabin down, in the
@@ -271,12 +274,6 @@ fn draw_car(page: &mut RgbaImage, spot: &Spot, turn: usize, cabin: [f32; 3], fra
         reach(cos, sin),
     );
 
-    // The signed distance to a rectangle with round corners, negative inside.
-    let outside = |(along, across): (f32, f32), (length, width): (f32, f32), corner: f32| {
-        let a = along.abs() - length / 2.0 + corner;
-        let b = across.abs() - width / 2.0 + corner;
-        a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0) - corner
-    };
     let covered = |distance: f32| (0.5 - distance * k).clamp(0.0, 1.0);
     fill_box(page, scale, glyph, |x, y| {
         let (dx, dy) = (x - x0, y - y0);
@@ -296,6 +293,127 @@ fn draw_car(page: &mut RgbaImage, spot: &Spot, turn: usize, cabin: [f32; 3], fra
         };
         let [r, g, b] = colour.map(|channel| channel.round() as u8);
         [r, g, b, (alpha * 255.0).round() as u8]
+    });
+}
+
+/// The signed distance to a rectangle with round corners around the origin, negative inside.
+fn outside((x, y): (f32, f32), (width, height): (f32, f32), corner: f32) -> f32 {
+    let a = x.abs() - width / 2.0 + corner;
+    let b = y.abs() - height / 2.0 + corner;
+    a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0) - corner
+}
+
+/// A colour lit (towards white, up to 1) or in the shade (towards black, down to −1).
+fn lit(colour: [f32; 3], light: f32) -> [f32; 3] {
+    let light = light.clamp(-1.0, 1.0);
+    colour.map(|channel| {
+        if light > 0.0 {
+            lerp(channel, 255.0, light)
+        } else {
+            channel * (1.0 + light)
+        }
+    })
+}
+
+/// A pixel under layers painted one over the other.
+#[derive(Default)]
+struct Layers {
+    colour: [f32; 3],
+    alpha: f32,
+}
+
+impl Layers {
+    fn paint(&mut self, colour: [f32; 3], alpha: f32) {
+        let all = alpha + self.alpha * (1.0 - alpha);
+        if all > 0.0 {
+            let share = alpha / all;
+            self.colour = std::array::from_fn(|c| lerp(self.colour[c], colour[c], share));
+        }
+        self.alpha = all;
+    }
+
+    fn pixel(&self) -> [u8; 4] {
+        let [r, g, b] = self.colour.map(|channel| channel.round() as u8);
+        [r, g, b, (self.alpha * 255.0).round() as u8]
+    }
+}
+
+/// Replaces a round marker's box by an arcade button: a cap a little dished, lighter to the top
+/// left with a soft shine there, its darker wall showing below, in a metal ring over a small
+/// shadow. Broad shapes only: on a screen it is some twenty pixels wide.
+fn draw_button(
+    page: &mut RgbaImage,
+    spot: &Spot,
+    centre: (f32, f32),
+    radius: f32,
+    colour: [f32; 3],
+) {
+    let scale = page.width() / spot.original.width();
+    let k = scale as f32;
+    let covered = |distance: f32| (0.5 - distance * k).clamp(0.0, 1.0);
+    // The shadow takes the marker's place whole; the button is a little smaller, up and left.
+    let ring = radius - 0.2;
+    let wall = ring - RING - GAP;
+    let cap = wall - WALL / 2.0;
+    fill_box(page, scale, &spot.glyph, |x, y| {
+        let from = |dx: f32, dy: f32| (x - centre.0 - dx, y - centre.1 - dy);
+        let away = |(x, y): (f32, f32)| x.hypot(y);
+        // 1 towards the light at the edge of a circle, −1 on its other side.
+        let facing = |(x, y): (f32, f32), radius: f32| {
+            (-(x + y) * std::f32::consts::FRAC_1_SQRT_2 / radius).clamp(-1.0, 1.0)
+        };
+        let mut layers = Layers::default();
+        layers.paint([0.0; 3], covered(away(from(0.0, 0.0)) - radius) * 0.6);
+        let at = from(-0.15, -0.15);
+        let metal = lit(METAL, facing(at, ring) * 0.5);
+        layers.paint(metal, covered(away(at) - ring));
+        layers.paint([12.0; 3], covered(away(at) - ring + RING));
+        layers.paint(lit(colour, -0.55), covered(away(at) - wall));
+        let at = from(-0.15, -0.15 - WALL);
+        let light = facing(at, cap);
+        // The shine: a crescent just inside the cap's edge.
+        let shine = (1.0 - ((away(at) / cap - 0.78) / 0.24).powi(2)).max(0.0);
+        let light = light * 0.3 + light.max(0.0).powi(2) * shine * 0.45;
+        layers.paint(lit(colour, light), covered(away(at) - cap));
+        layers.pixel()
+    });
+}
+
+/// Replaces a rev counter segment's box by a key in relief: its top and left edges lit, the
+/// others in the shade, on the game's dark surround.
+fn draw_segment(page: &mut RgbaImage, spot: &Spot, colour: [f32; 3]) {
+    let glyph = &spot.glyph;
+    let most = colour.into_iter().fold(0.0, f32::max);
+    let Some(ink) = ink_of(&spot.original, glyph, |[r, g, b, a]| {
+        a != 0 && chroma([r, g, b]) >= CHROMA && f32::from(r.max(g).max(b)) >= most * 0.8
+    }) else {
+        return;
+    };
+    let scale = page.width() / spot.original.width();
+    let k = scale as f32;
+    let covered = |distance: f32| (0.5 - distance * k).clamp(0.0, 1.0);
+    // The game shades a texel more to the left, above and below its plain colour.
+    let left = (ink.left - glyph.left - 1).max(0) as f32;
+    let right = (ink.right - glyph.left + 1) as f32;
+    let top = (ink.top - glyph.top - 1).max(0) as f32;
+    let bottom = (ink.bottom - glyph.top + 2).min(glyph.height()) as f32;
+    let size = (right - left, bottom - top);
+    let centre = (f32::midpoint(left, right), f32::midpoint(top, bottom));
+    fill_box(page, scale, glyph, |x, y| {
+        let at = (x - centre.0, y - centre.1);
+        let edge = outside(at, size, SEGMENT_CORNER);
+        let mut layers = Layers::default();
+        layers.paint([10.0; 3], covered(edge - 1.0));
+        // A slope from top to bottom, then the edges: the nearest side's light.
+        let slope = -at.1 / size.1 * 0.35;
+        let (to_left, to_right) = (x - left, right - x);
+        let (to_top, to_bottom) = (y - top, bottom - y);
+        let lit_side = to_left.min(to_top);
+        let dark_side = to_right.min(to_bottom);
+        let near = 1.0 - (lit_side.min(dark_side) / BEVEL).clamp(0.0, 1.0);
+        let bevel = if lit_side < dark_side { 0.45 } else { -0.5 };
+        layers.paint(lit(colour, slope + bevel * near), covered(edge));
+        layers.pixel()
     });
 }
 
@@ -320,95 +438,24 @@ fn chroma([r, g, b]: [u8; 3]) -> u8 {
     r.max(g).max(b) - r.min(g).min(b)
 }
 
-/// A round marker as the game drew it.
-struct Disc {
-    /// Its middle, in texels from the corner of its box.
-    centre: (f32, f32),
-    /// Its radius in texels, rim included.
-    radius: f32,
-    /// Its colour from the middle outwards, a texel apart: the game's small gradient.
-    shades: Vec<[f32; 3]>,
-}
-
-impl Disc {
-    /// The disc with the middle and the area of the drawn texels, kept inside the box; none
-    /// without any colour.
-    fn of(spot: &Spot) -> Option<Self> {
-        let glyph = &spot.glyph;
-        let texels: Vec<(f32, f32, [u8; 4])> = (glyph.top..=glyph.bottom)
-            .flat_map(|y| (glyph.left..=glyph.right).map(move |x| (x, y)))
-            .map(|(x, y)| {
-                (
-                    (x - glyph.left) as f32 + 0.5,
-                    (y - glyph.top) as f32 + 0.5,
-                    spot.original.get(x as usize, y as usize),
-                )
-            })
-            .filter(|(.., pixel)| pixel[3] != 0)
-            .collect();
-        let count = texels.len() as f32;
-        if texels.is_empty() {
-            return None;
-        }
-        let x = texels.iter().map(|t| t.0).sum::<f32>() / count;
-        let y = texels.iter().map(|t| t.1).sum::<f32>() / count;
-        let room = x.min(y).min(glyph.width() as f32 - x);
-        let room = room.min(glyph.height() as f32 - y);
-        let radius = (count / std::f32::consts::PI).sqrt().min(room);
-
-        // Each coloured texel counts in the two shades around its distance.
-        let mut sums = vec![([0.0f32; 3], 0.0f32); radius.ceil() as usize + 1];
-        for &(tx, ty, [r, g, b, _]) in &texels {
-            if chroma([r, g, b]) < CHROMA {
-                continue;
-            }
-            let distance = (tx - x).hypot(ty - y).min(sums.len() as f32 - 1.0);
-            let near = distance as usize;
-            let part = distance - near as f32;
-            for (shade, weight) in [(near, 1.0 - part), (near + 1, part)] {
-                if let Some((sum, total)) = sums.get_mut(shade) {
-                    for (sum, channel) in sum.iter_mut().zip([r, g, b]) {
-                        *sum += f32::from(channel) * weight;
-                    }
-                    *total += weight;
-                }
-            }
-        }
-        let shades: Vec<[f32; 3]> = (sums.iter())
-            .filter(|(_, total)| *total > 0.0)
-            .map(|(sum, total)| sum.map(|channel| channel / total))
-            .collect();
-        (!shades.is_empty()).then_some(Self {
-            centre: (x, y),
-            radius,
-            shades,
-        })
+/// A round marker's middle, in texels from the corner of its box, and its radius: those of the
+/// drawn texels, the disc kept inside the box; none without any.
+fn disc_place(spot: &Spot) -> Option<((f32, f32), f32)> {
+    let glyph = &spot.glyph;
+    let texels: Vec<(f32, f32)> = (glyph.top..=glyph.bottom)
+        .flat_map(|y| (glyph.left..=glyph.right).map(move |x| (x, y)))
+        .filter(|&(x, y)| spot.original.get(x as usize, y as usize)[3] != 0)
+        .map(|(x, y)| ((x - glyph.left) as f32 + 0.5, (y - glyph.top) as f32 + 0.5))
+        .collect();
+    if texels.is_empty() {
+        return None;
     }
-
-    /// The colour at a distance from the middle.
-    fn shade(&self, distance: f32) -> [f32; 3] {
-        let last = self.shades.len() - 1;
-        let near = (distance as usize).min(last);
-        let (a, b) = (self.shades[near], self.shades[(near + 1).min(last)]);
-        let part = (distance - near as f32).clamp(0.0, 1.0);
-        std::array::from_fn(|k| lerp(a[k], b[k], part))
-    }
-
-    /// Replaces the marker's box of a page `scale` times as large by the disc, rimmed in `edge`,
-    /// its borders smooth.
-    fn draw(&self, page: &mut RgbaImage, scale: usize, glyph: &Glyph, radius: f32, edge: [u8; 3]) {
-        let k = scale as f32;
-        fill_box(page, scale, glyph, |x, y| {
-            let distance = (x - self.centre.0).hypot(y - self.centre.1);
-            // How much of the pixel lies within a circle.
-            let within = |radius: f32| ((radius - distance) * k + 0.5).clamp(0.0, 1.0);
-            let (inner, outer) = (within(radius - DISC_RIM), within(radius));
-            let fill = self.shade(distance);
-            let [r, g, b] =
-                std::array::from_fn(|c| lerp(f32::from(edge[c]), fill[c], inner).round() as u8);
-            [r, g, b, (outer * 255.0).round() as u8]
-        });
-    }
+    let count = texels.len() as f32;
+    let x = texels.iter().map(|t| t.0).sum::<f32>() / count;
+    let y = texels.iter().map(|t| t.1).sum::<f32>() / count;
+    let room = x.min(y).min(glyph.width() as f32 - x);
+    let room = room.min(glyph.height() as f32 - y);
+    Some(((x, y), (count / std::f32::consts::PI).sqrt().min(room)))
 }
 
 /// Redraws a word that is one glyph's picture: its box cleared, then `word` in `font`, as tall
@@ -526,18 +573,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A square blot of a colour darker at its edge, in a grey rim: a round disc comes back, of
-    /// that colour and gradient, see-through outside, its corners cleared.
-    #[test]
-    fn a_blot_becomes_a_disc() {
+    /// A box of `rows` characters: `#` the bright colour, `+` its shade, `.` a dark edge.
+    fn spot(rows: &[&str], bright: [u8; 4], shade: [u8; 4]) -> Spot {
         let mut original = RgbaImage::filled(32, 32, [0; 4]);
-        for y in 10..21 {
-            for x in 10..21 {
-                let far = (x as i32 - 15).abs().max((y as i32 - 15).abs());
-                original.row_mut(y)[x] = match far {
-                    5 => [30, 30, 30, 255],
-                    4 => [120, 0, 0, 255],
-                    _ => [250, 0, 0, 255],
+        for (y, row) in rows.iter().enumerate() {
+            for (x, texel) in row.bytes().enumerate() {
+                original.row_mut(10 + y)[10 + x] = match texel {
+                    b'#' => bright,
+                    b'+' => shade,
+                    b'.' => [30, 30, 30, 255],
+                    _ => [0; 4],
                 };
             }
         }
@@ -546,28 +591,66 @@ mod tests {
             page: 0,
             left: 10,
             top: 10,
-            right: 20,
-            bottom: 20,
+            right: 9 + rows[0].len() as i32,
+            bottom: 9 + rows.len() as i32,
         };
-        let spot = Spot {
+        Spot {
             key: (String::new(), 0),
             glyph,
             original,
-        };
-        let disc = Disc::of(&spot).unwrap();
-        assert_eq!((disc.centre, disc.radius), ((5.5, 5.5), 5.5));
-        let mut page = RgbaImage::filled(128, 128, [9; 4]);
-        disc.draw(&mut page, 4, &glyph, disc.radius, [30; 3]);
-        assert_eq!(page.get(62, 62), [250, 0, 0, 255]);
-        assert_eq!(page.get(40, 40)[3], 0);
-        assert_eq!(page.get(41, 62), [30, 30, 30, 255]);
-        let near_rim = page.get(46, 62);
-        assert!(near_rim[0] < 200 && near_rim[1] == 0, "{near_rim:?}");
-        // The same from every side, and nothing touched around.
-        for t in 40..84 {
-            assert_eq!(page.get(t, 62), page.get(62, t));
-            assert_eq!(page.get(t, 50), page.get(123 - t, 50));
         }
+    }
+
+    fn sum(pixel: [u8; 4]) -> u32 {
+        pixel[..3].iter().map(|c| u32::from(*c)).sum()
+    }
+
+    /// A square blot becomes a round button of its colour: see-through at the corners, lit to
+    /// the top left, darker to the bottom right, nothing touched around.
+    #[test]
+    fn a_blot_becomes_a_button() {
+        let mut rows = vec!["..........."];
+        rows.extend([".#########."; 9]);
+        rows.push("...........");
+        let spot = spot(&rows, [200, 0, 0, 255], [100, 0, 0, 255]);
+        let (centre, radius) = disc_place(&spot).unwrap();
+        assert_eq!((centre, radius), ((5.5, 5.5), 5.5));
+        let (colour, _) = colours(std::iter::once(&spot)).unwrap();
+        assert_eq!(colour, [200.0, 0.0, 0.0]);
+        let mut page = RgbaImage::filled(128, 128, [9; 4]);
+        draw_button(&mut page, &spot, centre, radius, colour);
+        assert_eq!(page.get(40, 40)[3], 0);
+        assert_eq!(page.get(83, 83)[3], 0);
         assert_eq!(page.get(39, 62), [9; 4]);
+        let middle = page.get(61, 60);
+        assert!(middle[0] > 180 && middle[1] < 30, "{middle:?}");
+        let (lit, dark) = (page.get(54, 53), page.get(68, 67));
+        assert!(sum(lit) > sum(middle) && sum(middle) > sum(dark));
+        assert!(dark[0] > 2 * dark[1], "{dark:?} is no red");
+    }
+
+    /// A segment: its colour in the middle, lit above and to the left, in the shade below and to
+    /// the right, dark around.
+    #[test]
+    fn a_segment_becomes_a_key() {
+        let mut rows = vec![" ............ ", ".++++++++++++ "];
+        rows.extend([".+###########."; 8]);
+        rows.push(".++++++++++++.");
+        let spot = spot(&rows, [0, 150, 0, 255], [0, 80, 0, 255]);
+        let (colour, _) = colours(std::iter::once(&spot)).unwrap();
+        let mut page = RgbaImage::filled(128, 128, [9; 4]);
+        draw_segment(&mut page, &spot, colour);
+        let middle = page.get(40 + 28, 40 + 24);
+        assert!(
+            middle[1].abs_diff(150) < 10 && middle[3] == 255,
+            "{middle:?}"
+        );
+        let (above, below) = (page.get(68, 45), page.get(68, 82));
+        let (left, right) = (page.get(45, 64), page.get(90, 64));
+        for (lit, dark) in [(above, below), (left, right)] {
+            assert!(sum(lit) > sum(middle) && sum(middle) > sum(dark));
+        }
+        assert_eq!(page.get(41, 64), [10, 10, 10, 255]);
+        assert_eq!(page.get(39, 64), [9; 4]);
     }
 }

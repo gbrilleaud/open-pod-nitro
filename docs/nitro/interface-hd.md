@@ -69,7 +69,8 @@ par-dessus les pages du pack (les panneaux et cadrans restent ceux du pack).
 
 ### Mots et pastilles du cockpit, redessinés par le jeu (24/12/2026)
 
-L'unité de vitesse, le mot du rapport, les pastilles du classement et les voitures du radar sont des images d'une dizaine
+L'unité de vitesse, le mot du rapport, les pastilles du classement, les
+segments du compte-tours et les voitures du radar sont des images d'une dizaine
 de texels de haut : tout agrandisseur les rend baveuses. Avec un pack, le jeu les redessine au
 chargement de la course (`crates/open-pod-nitro/src/cockpit.rs`), **quel que soit le pack** : tout
 est lu sur les images d'origine, jamais sur celles du pack.
@@ -78,7 +79,8 @@ est lu sur les images d'origine, jamais sur celles du pack.
 | --- | --- | --- | --- |
 | « KMH », « MPH » (anglais) | `typo024` 0xA3, 0xA5 ; à demi-taille `typo028` 0xB5, 0xB6 | police vectorielle | image du pack |
 | « Gear », « Rapport », « Gang », « Marcha », « Marcia » | `typo024` 0xA6, 0xA7, 0xAB, 0xAC, 0xB1 ; `typo028` 0xBE, 0xBC, 0xB9, 0xBB, 0xBD | police vectorielle | image du pack |
-| Pastilles bleue, orange, rouge, verte | `` ` `` de `typo020` à `typo023` | rond net | rond net |
+| Pastilles bleue, orange, rouge, verte | `` ` `` de `typo020` à `typo023` | bouton en relief | bouton en relief |
+| Segments du compte-tours, vert, orange, rouge | `$` de `typo021` à `typo023` ; à demi-taille `typo030` à `typo032` | touche en relief | touche en relief |
 | Voitures du radar, 4 couleurs × 8 caps | `(!?,".&%` de `typo029` à `typo032` | tracé net | tracé net |
 
 - **Cadre** : mots et pastilles sont des glyphes à part, transparents autour, posés sur les
@@ -86,8 +88,13 @@ est lu sur les images d'origine, jamais sur celles du pack.
 - **Mots** : hauteur des lettres d'origine, réduite si le mot devient plus large qu'elles ; même
   centre ; teintes claire et sombre les plus fréquentes de tous ces mots réunis (un petit mot seul
   a trop peu de texels pour en donner une sûre).
-- **Pastilles** : centre et surface de celles d'origine, le même rayon pour les quatre ; dégradé
-  d'origine du centre vers le bord ; contour d'un texel du gris moyen de leur bord ; bord lissé.
+- **Pastilles** : boutons d'arcade en relief, éclairés d'en haut à gauche (dessus plus clair de ce
+  côté, reflet doux, tranche sombre en bas, anneau de métal, petite ombre). Teinte vive d'origine,
+  centre et surface d'origine, le même rayon pour les quatre. Formes larges seulement : la pastille
+  fait une trentaine de pixels à 1440p, moitié moins à quatre joueurs.
+- **Compte-tours** : seul le dessin du segment change (arêtes claires en haut et à gauche, sombres
+  en bas et à droite, sur fond sombre). Nombre de segments, seuils et places viennent toujours de
+  `HABI.BIN` et de `open-pod-hud`. Le cinquième segment passe en partie sous le cadre, comme avant.
 - **Voitures du radar** : une seule forme (cadre de 16 × 7 texels et habitacle), tournée par huitième
   de tour ; l'habitacle garde sa place, qui dit le cap. Centre de l'image d'origine ; teinte vive
   de l'habitacle et teinte claire du cadre d'origine, sans le côté sombre du cadre.
@@ -345,7 +352,7 @@ Constats (vus sur captures, pas en mouvement) :
   `apps/game/src/menus.rs` : un argument.
 - `crates/open-pod-nitro` : `ui_pack.rs` (format, empreintes, saignement, alpha, écart),
   `texture_pack.rs` (`Manifest::pictures`, `Manifest::glyph_pages`, `TexturePack::root`,
-  erreur `PictureSize`, `Fnv`), `fonts.rs` (`font_pages_on`), `cockpit.rs` (mots, pastilles, radar),
+  erreur `PictureSize`, `Fnv`), `fonts.rs` (`font_pages_on`), `cockpit.rs` (mots, pastilles, compte-tours, radar),
   `config.rs` (`[interface]`).
 - `apps/nitro-pack/src/interface.rs` : les deux sous-commandes.
 
@@ -358,7 +365,7 @@ Purement visuel : rien ne touche la simulation, le réseau, les replays ni les f
   `nitro.toml`.
 - Avec données (`OPEN_POD_DATA_DIR`) : page du pack sous la police d'origine et sous la police
   vectorielle (y compris page de 2048 ramenée à 1024), correspondance des pages par empreinte ;
-  mots (cinq langues, deux unités, deux tailles), pastilles et voitures du radar (habitacle à sa
+  mots (cinq langues, deux unités, deux tailles), pastilles, segments et voitures du radar (habitacle à sa
   place d'origine) redessinés, rien d'autre de changé.
 
 ## Validation manuelle
@@ -371,6 +378,10 @@ Purement visuel : rien ne touche la simulation, le réseau, les replays ni les f
 
 ## Limites
 
+- De fins traits colorés d'un pixel longent certains panneaux du HUD (à droite du compteur, autour
+  des dégâts). Ils ne viennent pas d'un pack : ils y sont aussi sans pack, avec la police
+  vectorielle. Le filtrage lisse lit un demi-texel au-delà de la case d'un dessin et ramène la
+  couleur du dessin voisin sur la page. Non corrigé.
 - Les images sont devinées par un agrandisseur : textes peints plus nets mais parfois arrondis,
   textures rouillées lissées ; à juger par Guillaume.
 - Tracé de la carte non lissé (traits aliasés, comme l'original) ; un lissage demanderait du MSAA

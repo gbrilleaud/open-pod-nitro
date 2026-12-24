@@ -248,6 +248,13 @@ fn the_cockpit_is_redrawn_over_an_interface_pack() {
             ("typo023", b"`"),
         ],
     );
+    let segments = glyphs(
+        &hud,
+        &[
+            "typo021", "typo022", "typo023", "typo030", "typo031", "typo032",
+        ]
+        .map(|font| (font, &b"$"[..])),
+    );
     let cars = glyphs(&hud, &RADAR);
 
     let key = |glyph: &Glyph| (name.clone(), glyph.page);
@@ -282,23 +289,28 @@ fn the_cockpit_is_redrawn_over_an_interface_pack() {
             assert!(!drawn.contains(&marked), "the pack's marker is left");
             assert_eq!(drawn[0][3], 0, "a corner is not clear");
             let middle = drawn[drawn.len() / 2 + glyph.width() as usize * 2];
-            let near = (middle.iter().zip(colour)).all(|(a, b)| a.abs_diff(b) <= 8);
+            let near = (middle.iter().zip(colour)).all(|(a, b)| a.abs_diff(b) <= 40);
             assert!(near, "{middle:?} for {colour:?}");
         }
     }
-    for glyph in &cars {
+    for glyph in cars.iter().chain(&segments) {
         for pages in [&vector, &original] {
             let drawn = texels(&pages[&key(glyph)], 4, glyph);
-            assert!(!drawn.contains(&marked), "the pack's car is left");
+            assert!(!drawn.contains(&marked), "the pack's picture is left");
         }
     }
     // Every texel outside those boxes is the pack's still.
     let inside = |page: usize, x: usize, y: usize| {
-        words.iter().chain(&discs).chain(&cars).any(|g| {
-            g.page == page
-                && (g.left..=g.right).contains(&(x as i32 / 4))
-                && (g.top..=g.bottom).contains(&(y as i32 / 4))
-        })
+        words
+            .iter()
+            .chain(&discs)
+            .chain(&cars)
+            .chain(&segments)
+            .any(|g| {
+                g.page == page
+                    && (g.left..=g.right).contains(&(x as i32 / 4))
+                    && (g.top..=g.bottom).contains(&(y as i32 / 4))
+            })
     };
     for ((_, page), picture) in &vector {
         for y in 0..1024 {

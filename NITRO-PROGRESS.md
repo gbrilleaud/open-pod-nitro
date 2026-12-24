@@ -692,16 +692,19 @@ données du jeu (non versionné, non redistribuable). Les packs libres de la roa
      de Windows) ; à essayer au clavier.
   31. Mots et pastilles du cockpit redessinés (24/12/2026, `feature/nitro-hud-words`, demande de
      Guillaume) : avec un pack d'interface, le jeu réécrit « KMH »/« MPH » et « Rapport » (cinq langues)
-     dans la police vectorielle, et refait les quatre pastilles du classement en ronds nets, aux
-     couleurs et au dégradé d'origine, et les petites voitures du radar en tracé net. Marche avec
+     dans la police vectorielle, et refait aux couleurs d'origine les quatre pastilles du classement et
+     les segments du compte-tours, en relief, et les petites voitures du radar, en tracé net. Marche avec
      tout pack. `[interface] redraw_cockpit` pour le
      joueur ; fichier facultatif `cockpit.toml` (`ready = true`) pour l'auteur d'un pack, à part de
      `pack.toml` dont les versions antérieures refusent les clés inconnues. Module
      `crates/open-pod-nitro/src/cockpit.rs`, accroche dans `apps/game/src/nitro.rs` (`glyph_pages`) ;
      aucun fichier amont touché. Détails : `docs/nitro/interface-hd.md`.
-     Testé : fmt, clippy `-D warnings` ; 1 379 tests sans données, aucun échec. Avec les données du
+     Testé : fmt, clippy `-D warnings` ; 1 380 tests sans données, aucun échec. Avec les données du
      jeu, 20 échecs dans des crates qui ne dépendent pas d'`open-pod-nitro` : la copie de ce poste
      n'a pas tout ce que ces tests attendent.
      Vu sur captures au départ de Beltane (2560x1440) : x4plus et Qwen, sans pack, style d'origine,
      les deux interrupteurs, cinq langues (Platinum), 2 à 4 joueurs, OpenGL 3.3, 4.3 et Vulkan.
-     Non vu : en mouvement, une vraie partie en réseau, Linux et macOS.
+     Relief, compte-tours et radar : captures en course à plusieurs régimes, x4plus et Qwen, 1 et
+     4 joueurs, les trois moteurs. Non vu : une partie en réseau, Linux et macOS.
+     À part : fins traits d'un pixel au bord des panneaux du HUD, dus au filtrage et non aux packs
+     (`interface-hd.md`, Limites). Chantier annoncé par Guillaume : redessin complet du cockpit.
