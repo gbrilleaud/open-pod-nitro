@@ -129,8 +129,9 @@ cache = "hd-cache"            # dossier du cache, relatif au dossier de sauvegar
                                        #   au dossier de sauvegarde ; sans ligne : d'origine
 # redraw_cockpit = true                # avec un pack : le jeu redessine les mots du compteur
                                        #   (« KMH », « Rapport ») dans la police de [fonts] et les
-                                       #   pastilles du classement en ronds nets ; false : ceux du
-                                       #   pack. Sans ligne : true, sauf si le pack se dit prêt
+                                       #   pastilles du classement en ronds nets, les voitures du
+                                       #   radar en tracé net ; false : ceux du pack.
+                                       #   Sans ligne : true, sauf si le pack se dit prêt
 
 
 # --------------------------------------------------------------------------------------------

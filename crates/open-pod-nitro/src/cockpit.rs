@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The cockpit's small pictures redrawn over an interface pack's HUD pages: the words under the
-//! speed (its unit, the gear) in the vector font, and the ranking's round markers as true discs.
+//! speed (its unit, the gear) in the vector font, the ranking's round markers as true discs, and
+//! the radar's cars.
 //! In the game they are a dozen texels high, which every enlarger smears. All is read from the
 //! game's pictures, never the pack's, so a pack's author has nothing to prepare; one whose
 //! pictures are clean already says so in [`PACK_FILE`] (`docs/nitro/interface-hd.md`).
@@ -36,14 +37,28 @@ const WORDS: [(&str, u8, &str); 14] = [
     ("typo028", 0xBB, "Marcha"),
     ("typo028", 0xBD, "Marcia"),
 ];
-/// The ranking's round markers, a colour per font (element 9). The radar's marks are no discs:
-/// they are cars, drawn along their heading.
+/// The ranking's round markers, a colour per font (element 9).
 const DISCS: [(&str, u8); 4] = [
     ("typo020", b'`'),
     ("typo021", b'`'),
     ("typo022", b'`'),
     ("typo023", b'`'),
 ];
+/// The radar's cars, a colour per font (element 5): a frame and a cabin towards one end, which
+/// says where the car heads.
+const CARS: [&str; 4] = ["typo029", "typo030", "typo031", "typo032"];
+/// The radar's characters: the cabin down, then an eighth of a turn clockwise each.
+const HEADINGS: &[u8; 8] = b"(!?,\".&%";
+/// A radar car's frame, as the game's, in its texels: length and width, the line's width and the
+/// corners' radius.
+const CAR: (f32, f32) = (16.0, 7.0);
+const CAR_LINE: f32 = 1.25;
+const CAR_CORNER: f32 = 1.0;
+/// Its cabin: length and width, and how far it lies from the middle.
+const CABIN: (f32, f32) = (4.5, 2.5);
+const CABIN_OFFSET: f32 = 3.0;
+/// Texels whose channels differ by this much are a radar car's colour.
+const CAR_CHROMA: u8 = 40;
 /// The room added between a word's letters, in capital heights.
 const WORD_SPACING: f32 = 0.05;
 /// The size a word is measured at before it is fitted.
@@ -89,7 +104,7 @@ struct Spot {
 }
 
 /// Redraws the words (under the vector font only: under the original look they stay the pack's)
-/// and the markers (under either) on those of `pages` that `packed` names, a pack's. The game's
+/// and the markers and the radar's cars (under either) on those of `pages` that `packed` names, a pack's. The game's
 /// own pages stay as they are.
 pub fn redraw(file: &FontFile, style: FontStyle, packed: &[(String, usize)], pages: &mut Pages) {
     let spot = |name: &str, character: u8| {
@@ -123,6 +138,20 @@ pub fn redraw(file: &FontFile, style: FontStyle, packed: &[(String, usize)], pag
         if let (Some(disc), Some(page)) = (Disc::of(spot), pages.get_mut(&spot.key)) {
             let scale = page.width() / spot.original.width();
             disc.draw(page, scale, &spot.glyph, radius, edge);
+        }
+    }
+
+    for font in CARS {
+        let cars: Vec<(usize, Spot)> = (HEADINGS.iter().enumerate())
+            .filter_map(|(turn, &c)| Some((turn, spot(font, c)?)))
+            .collect();
+        let Some((cabin, frame)) = car_colours(cars.iter().map(|(_, spot)| spot)) else {
+            continue;
+        };
+        for (turn, spot) in &cars {
+            if let Some(page) = pages.get_mut(&spot.key) {
+                draw_car(page, spot, *turn, cabin, frame);
+            }
         }
     }
 
@@ -174,6 +203,117 @@ fn rim_grey(discs: &[Spot]) -> [u8; 3] {
         }
     }
     sum.map(|sum| (sum / count.max(1)) as u8)
+}
+
+/// The colours of a radar car over all its headings: its cabin's, the brightest, and its
+/// frame's on the lit side; none without any colour.
+fn car_colours<'a>(cars: impl Iterator<Item = &'a Spot>) -> Option<([f32; 3], [f32; 3])> {
+    let texels: Vec<[u8; 3]> = cars
+        .flat_map(
+            |Spot {
+                 glyph, original, ..
+             }| {
+                (glyph.top..=glyph.bottom)
+                    .flat_map(|y| (glyph.left..=glyph.right).map(move |x| (x, y)))
+                    .map(|(x, y)| original.get(x as usize, y as usize))
+            },
+        )
+        .filter(|pixel| pixel[3] != 0)
+        .map(|[r, g, b, _]| [r, g, b])
+        .filter(|&colour| chroma(colour) >= CAR_CHROMA)
+        .collect();
+    let light = |colour: &[u8; 3]| f32::from(colour.iter().copied().max().unwrap_or(0));
+    let most = texels.iter().map(light).fold(0.0, f32::max);
+    let mean = |range: std::ops::RangeInclusive<f32>| {
+        let mut sum = [0.0f32; 3];
+        let mut count = 0.0f32;
+        for colour in texels.iter().filter(|c| range.contains(&(light(c) / most))) {
+            for (sum, channel) in sum.iter_mut().zip(colour) {
+                *sum += f32::from(*channel);
+            }
+            count += 1.0;
+        }
+        (count > 0.0).then(|| sum.map(|sum| sum / count))
+    };
+    let cabin = mean(0.9..=1.0)?;
+    Some((cabin, mean(0.5..=0.8).unwrap_or(cabin)))
+}
+
+/// Replaces a radar car's box by the car, `turn` eighths of a turn from the cabin down, in the
+/// middle of the game's.
+fn draw_car(page: &mut RgbaImage, spot: &Spot, turn: usize, cabin: [f32; 3], frame: [f32; 3]) {
+    let glyph = &spot.glyph;
+    let Some(ink) = ink_of(&spot.original, glyph, |pixel| pixel[3] != 0) else {
+        return;
+    };
+    let scale = page.width() / spot.original.width();
+    let k = scale as f32;
+    // The middle of the drawn texels, the car kept inside its box.
+    let (sin, cos) = (turn as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+    let reach = |a: f32, b: f32| f32::midpoint(CAR.0 * a.abs(), CAR.1 * b.abs()) - CAR_CORNER * 0.5;
+    let middle = |low: i32, high: i32, edge: i32, room: i32, reach: f32| {
+        let room = room as f32;
+        let reach = reach.min(room / 2.0);
+        (f32::midpoint(low as f32, high as f32 + 1.0) - edge as f32).clamp(reach, room - reach)
+    };
+    let x0 = middle(
+        ink.left,
+        ink.right,
+        glyph.left,
+        glyph.width(),
+        reach(sin, cos),
+    );
+    let y0 = middle(
+        ink.top,
+        ink.bottom,
+        glyph.top,
+        glyph.height(),
+        reach(cos, sin),
+    );
+
+    // The signed distance to a rectangle with round corners, negative inside.
+    let outside = |(along, across): (f32, f32), (length, width): (f32, f32), corner: f32| {
+        let a = along.abs() - length / 2.0 + corner;
+        let b = across.abs() - width / 2.0 + corner;
+        a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0) - corner
+    };
+    let covered = |distance: f32| (0.5 - distance * k).clamp(0.0, 1.0);
+    fill_box(page, scale, glyph, |x, y| {
+        let (dx, dy) = (x - x0, y - y0);
+        // Along towards the cabin, across to its side.
+        let (along, across) = (dy * cos - dx * sin, dx * cos + dy * sin);
+        let edge = outside((along, across), CAR, CAR_CORNER);
+        let line = covered(edge) * (1.0 - covered(edge + CAR_LINE));
+        let inside = covered(outside(
+            (along - CABIN_OFFSET, across),
+            CABIN,
+            CAR_CORNER * 0.5,
+        ));
+        let (colour, alpha) = if inside > line {
+            (cabin, inside)
+        } else {
+            (frame, line)
+        };
+        let [r, g, b] = colour.map(|channel| channel.round() as u8);
+        [r, g, b, (alpha * 255.0).round() as u8]
+    });
+}
+
+/// Replaces a glyph's box of a page `scale` times as large: `pixel` gives the colour at a place
+/// in the game's texels from the box's corner.
+fn fill_box(
+    page: &mut RgbaImage,
+    scale: usize,
+    glyph: &Glyph,
+    pixel: impl Fn(f32, f32) -> [u8; 4],
+) {
+    let k = scale as f32;
+    let (left, top) = (glyph.left as usize * scale, glyph.top as usize * scale);
+    for y in 0..glyph.height() as usize * scale {
+        for x in 0..glyph.width() as usize * scale {
+            page.row_mut(top + y)[left + x] = pixel((x as f32 + 0.5) / k, (y as f32 + 0.5) / k);
+        }
+    }
 }
 
 fn chroma([r, g, b]: [u8; 3]) -> u8 {
@@ -258,22 +398,16 @@ impl Disc {
     /// its borders smooth.
     fn draw(&self, page: &mut RgbaImage, scale: usize, glyph: &Glyph, radius: f32, edge: [u8; 3]) {
         let k = scale as f32;
-        let (left, top) = (glyph.left as usize * scale, glyph.top as usize * scale);
-        for y in 0..glyph.height() as usize * scale {
-            for x in 0..glyph.width() as usize * scale {
-                let across = (x as f32 + 0.5) / k - self.centre.0;
-                let down = (y as f32 + 0.5) / k - self.centre.1;
-                let distance = across.hypot(down);
-                // How much of the pixel lies within a circle.
-                let within = |radius: f32| ((radius - distance) * k + 0.5).clamp(0.0, 1.0);
-                let (inner, outer) = (within(radius - DISC_RIM), within(radius));
-                let fill = self.shade(distance);
-                let [r, g, b] =
-                    std::array::from_fn(|c| lerp(f32::from(edge[c]), fill[c], inner).round() as u8);
-                let alpha = (outer * 255.0).round() as u8;
-                page.row_mut(top + y)[left + x] = [r, g, b, alpha];
-            }
-        }
+        fill_box(page, scale, glyph, |x, y| {
+            let distance = (x - self.centre.0).hypot(y - self.centre.1);
+            // How much of the pixel lies within a circle.
+            let within = |radius: f32| ((radius - distance) * k + 0.5).clamp(0.0, 1.0);
+            let (inner, outer) = (within(radius - DISC_RIM), within(radius));
+            let fill = self.shade(distance);
+            let [r, g, b] =
+                std::array::from_fn(|c| lerp(f32::from(edge[c]), fill[c], inner).round() as u8);
+            [r, g, b, (outer * 255.0).round() as u8]
+        });
     }
 }
 

@@ -357,7 +357,8 @@ lui-même ce que l'agrandissement rend baveux :
     (« Rapport », « Gear », « Gang », « Marcha », « Marcia »), dans la police
     nette ; avec [fonts] style = "original", ils restent ceux du pack ;
   - les quatre pastilles du classement (bleue, orange, rouge, verte), en
-    ronds nets aux couleurs du jeu, quel que soit le réglage de [fonts].
+    ronds nets aux couleurs du jeu, quel que soit le réglage de [fonts] ;
+  - les petites voitures du radar, en tracé net, de même.
 
   [interface]
   redraw_cockpit = false
